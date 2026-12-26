@@ -23,6 +23,12 @@ def unpack(output, dest):
     with zipfile.ZipFile(path) as archive:
         assert archive.testzip() is None
         assert not any("/data/" in n or n.endswith((".sqlite", ".pid", ".log")) for n in archive.namelist())
+        assert not any(n.lower().startswith(("smartdisplay-player/runtime/packages/bin/",
+                                             "smartdisplay-player/runtime/packages/scripts/"))
+                       for n in archive.namelist()), "Unexpected build-machine CLI launchers"
+        for name in ("COPYING.GPLv2", "COPYING.GPLv3", "COPYING.LGPLv2.1", "COPYING.LGPLv3"):
+            assert archive.read("SmartDisplay-Player/licenses/" + name) == (ROOT / "portable/licenses" / name).read_bytes()
+        assert archive.read("SmartDisplay-Player/README.md") == (ROOT / "portable/Player.md").read_bytes()
         archive.extractall(dest)
     return dest / "SmartDisplay-Player"
 
@@ -63,6 +69,12 @@ def test_player(player):
                 page.wait_for_selector("#login .gd-original[role=img]", timeout=10000)
                 assert page.request.get(BASE + "/assets/hall/wordmark.png").body() == mark.read_bytes()
                 print("Private package wordmark, source bytes and loaded login logo PASS")
+            else:
+                assert page.request.get(BASE + "/assets/hall/wordmark.png").status == 404
+                label = page.locator("#login .gd-wordmark")
+                label.wait_for(state="visible", timeout=10000)
+                assert label.inner_text() == "广大医院" and not label.get_attribute("role")
+                print("Public package omits the private wordmark and displays the text name PASS")
             page.fill("[name=code]", (data / "setup.txt").read_text())
             for name, value in credentials.items():
                 page.fill(f"[name={name}]", value)

@@ -1,5 +1,16 @@
 # 本机验收记录
 
+## v2.0.0 公开版
+
+以下检查针对 [Windows x64 公开包](https://github.com/Jerry-Tang95/smart-display-control/releases/download/v2.0.0/SmartDisplay-Player-Windows-x64.zip)。文件大小为 80,141,127 字节，SHA-256 见[更新日志](CHANGELOG.md)。下文标注院内版的记录对应独立的本机包。
+
+| 项目 | 发布前实测 |
+| --- | --- |
+| 包内容 | CRC 通过，核对 1,574 个文件，其中 82 个应用文件逐字节比对。无专用院标、运行目录或构建电脑的命令行入口文件。 |
+| 公开版全屏 | `tests/portable.py` 在 8781 端口使用独立 Edge 窗口。确认院标资源返回 404、登录页显示文字“广大医院”。首次设置、医生导览、三维展台、返回轮播、音乐与视频、重复启动、停止和重启均通过。 |
+| v1.1.0 迁移 | 旧 ZIP 的 SHA-256 与 GitHub 发布附件一致。在回环端口 8819 用旧包建立虚构资料及计划，停机并完整复制数据到未启动的新包。原账号可登录，素材、音乐、场景、计划、默认及待机设置对照一致，旧目录数据保持原样。展厅入口仍需管理员主动发布。 |
+| 手机导览复测 | 当手机重新发送大屏当前已打开的项目时，旧测试可能仅凭同名标题提前点击下一页。脚本改为先等大屏回报本次指令版本及目标栏目，再检查详情和关联跳转。`tests/hall_paths.py` 连续三轮通过。 |
+
 测试日期 2026-12-26，北京时间。Windows x64、Python 3.12.8、SQLite 3.45.3、Edge 159.0.4402.78。测试端使用 Python 3.14.4 和 Playwright 1.58.0。各项均在独立测试目录和本机回环端口执行。管理页和播放页使用独立浏览器上下文，测试账号随机生成。互动版预览使用独立的 8786 端口。原 8765 实例保持停止，未使用真实运行数据。
 
 ## 13 项问题回归
@@ -132,4 +143,6 @@
 
 ## 截图
 
-[桌面播控中心](screenshots/dashboard.png) · [手机播控](screenshots/mobile.png) · [领导参观确认](screenshots/mobile-reception.png) · [电视场景](screenshots/reception.png) · [巡览短片](screenshots/tour.png) · [素材管理](screenshots/page-1.png) · [场景管理](screenshots/page-2.png) · [播放计划](screenshots/page-3.png) · [设备](screenshots/page-4.png) · [设置](screenshots/page-5.png) · [日志](screenshots/page-6.png)
+[桌面播控中心](screenshots/dashboard.png) · [手机播控](screenshots/mobile.png) · [颏成型筛选](screenshots/mobile-reception.png) · [大屏项目详情](screenshots/reception.png) · [欢迎轮播](screenshots/display.png) · [巡览短片](screenshots/tour.png)
+
+[互动展厅管理](screenshots/page-8.png) · [素材管理](screenshots/page-1.png) · [场景管理](screenshots/page-2.png) · [播放计划](screenshots/page-3.png) · [背景音乐](screenshots/page-7.png) · [设备](screenshots/page-4.png) · [设置](screenshots/page-5.png) · [日志](screenshots/page-6.png)

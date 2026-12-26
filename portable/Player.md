@@ -1,6 +1,10 @@
-# 广大医院互动展厅 · Windows x64 播放端
+# 广大医院互动展厅 v2.0.0 · Windows x64 播放端
 
 请在连接电视的电脑上完整解压到可写目录。要求 Windows 10/11 x64 和本机 Microsoft Edge。包内已包含 Python 3.12.10 与运行依赖，运行时无需安装 Python 或下载依赖。
+
+**从旧版升级时，先看下方的[迁移已有项目](#迁移已有项目)，在迁移完成前不要启动新包。** [查看 v2.0.0 版本说明](https://github.com/Jerry-Tang95/smart-display-control/releases/tag/v2.0.0)
+
+## 首次使用
 
 1. **仅本机播放**　双击 Start.cmd。它启动服务并用 Edge 全屏播放。首次启动会带入演示场景。
 2. **手机或其他电脑控制**　先请 IT 确认内网访问范围与 8765 端口。已有服务先双击 Stop.cmd，再双击 Start-LAN.cmd，按提示输入这台播放电脑的获准内网 IPv4 地址。主控端填入 data/LAN.txt 中的地址。请勿开放公网访问。
@@ -39,7 +43,7 @@
 1. 新装的写实人物和案例是 AI 观察示例。案例展示角度、光线和表情差异。内置人物不代表医院医生，项目仅为面诊话题。请先核对院方资料和展示权限，禁止上传病历、患者信息和可识别的患者影像。
 2. 在“素材管理”上传已批准的图片和视频，再在“互动展厅”新增医生、案例、项目和医院介绍。第一份素材为封面，前两份均为图片时可以并排及滑动对照。发布前核对姓名、职称、科室、关联项目与每条说明。
 3. 保存草稿并预览。补齐相应资料后取消“保留哪些内置内容”中对应栏目的勾选。正式发布会结束当前互动。常规轮播的素材单独在“场景管理”中更换，尤其是虚拟医生迎宾海报和巡览短片。请同时核对首页和互动体验中的 AI 示意。
-4. “院标与标准字”可选已上传的横版标识。透明单色图默认在深色画面反白。多色标识可选“深色画面使用原色白底”。本机安装包自带的 PNG 位于 `web/hall/wordmark.png`，标识文件独立于运行数据库。院内包请勿公开分享。
+4. GitHub 公开包使用“广大医院”文字。可在“院标与标准字”选择已获授权的横版标识并发布。透明单色图默认在深色画面反白。多色图可选“深色画面使用原色白底”。院内版另有本机专用标识，保存在 `web/hall/wordmark.png`，独立于运行数据库。请勿公开分享院内包。
 
 ## 摄像头与触控
 
@@ -53,10 +57,19 @@
 
 ## 迁移已有项目
 
-新解压目录首次启动使用独立数据。若要继续使用已有真实场景，请先在旧服务中备份，正常停止旧服务，将旧项目完整 data 目录复制到尚未启动的新解压目录中，再启动新包。保留旧副本以便回退。避免直接覆盖另一套已投入使用的数据库。
+1. 在旧版“系统设置”中备份，记下原启动方式。双击旧版 `Stop.cmd`，确认服务和播放窗口都已关闭，数据目录中没有残留的 `server.pid`、`player.pid` 和 `server.stop`。保留旧目录以便回退。
+2. 将新版解压到另一个可写目录。把旧版完整的 `data` 目录复制到新版 `SmartDisplay-Player` 文件夹内，与 `Start.cmd` 同级。院内电脑如有独立院标，也要另行保留并复制到新版相同位置。
+3. 仅本机播放时运行 `Start.cmd`。局域网控制请直接运行 `Start-LAN.cmd`，重新输入获准的内网地址。复制 `LAN.txt` 本身不会打开网络监听。刷新手机和电脑上的后台页面，用原账号登录，检查素材、计划、场景及大屏回报。
+4. 从 v1.1.0 升级后仍会沿用原轮播。管理员核对内容后，在“互动展厅”勾选“在自动轮播时显示触屏入口”并发布。需要回退时，先停止新服务，再启用保留的旧目录及其原始数据。
 
 ## 第三方组件
 
-互动示例的资料口径、三维模型、本机识别组件与许可见 [web/hall/CREDITS.md](web/hall/CREDITS.md)。相机、三维和触屏功能均不依赖在线服务。
+互动示例的资料来源、三维模型、本机识别组件及许可见解压目录中的 `web/hall/CREDITS.md`，也可在 [GitHub 上查看](https://github.com/Jerry-Tang95/smart-display-control/blob/v2.0.0/web/hall/CREDITS.md)。相机、三维和触屏功能均不依赖在线服务。
 
-Python 许可证见 runtime/LICENSE.txt，Python 依赖包及许可证保留在 runtime/packages，Lucide 许可见 web/package/LICENSE。PyAV 提供的视频解码组件包含 FFmpeg 库。组件及上游源码见 [Python](https://www.python.org/downloads/release/python-31210/)、[PyAV](https://github.com/PyAV-Org/PyAV/tree/v16.0.1)、[FFmpeg](https://ffmpeg.org/download.html)。本项目文档见 [GitHub](https://github.com/Jerry-Tang95/smart-display-control)。
+[Python 3.12.10](https://www.python.org/downloads/release/python-31210/) 许可证见 `runtime/LICENSE.txt`。Python 依赖与上游随附许可位于 `runtime/packages`，Lucide 许可见 `web/package/LICENSE`。
+
+音视频处理使用 [PyAV 16.0.1](https://github.com/PyAV-Org/PyAV/tree/v16.0.1) 的 Windows x64 发行包，包含 FFmpeg 8.0 及配套动态库。发行包中的库保留上游版本。不同组件分别适用各自的许可，相关 GNU 许可全文随包放在 `licenses` 目录中。
+
+- [FFmpeg 8.0 源码](https://ffmpeg.org/releases/ffmpeg-8.0.tar.xz) 与 [上游许可文件](https://github.com/FFmpeg/FFmpeg/tree/n8.0)
+- [PyAV 下载配置](https://github.com/PyAV-Org/PyAV/blob/v16.0.1/scripts/ffmpeg-latest.json) 及 [8.0-2 构建脚本、依赖版本和源码下载地址](https://github.com/PyAV-Org/pyav-ffmpeg/blob/8.0-2/scripts/build-ffmpeg.py)
+- [上游构建补丁](https://github.com/PyAV-Org/pyav-ffmpeg/tree/8.0-2/patches) 与 [Windows 构建流程](https://github.com/PyAV-Org/pyav-ffmpeg/blob/8.0-2/.github/workflows/build-ffmpeg.yml)

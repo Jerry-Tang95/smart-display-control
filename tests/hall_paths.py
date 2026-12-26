@@ -58,6 +58,9 @@ def guide(lab, phone, kind, group, expected):
         form.locator("[data-guide]").filter(has_text=expected).click()
     assert result.value.ok and result.value.request.post_data_json.get("jaw_group") == group
     phone.wait_for_selector("dialog", state="hidden")
+    # The same detail may already be on screen. Wait for this cue to land
+    # before clicking links, otherwise it can replace the next page mid-tap.
+    assert ack(lab, result.value.json()["version"])["hall"] == kind
     lab.tv.locator(".g-detail h1").filter(has_text=expected).wait_for()
 
 
