@@ -60,7 +60,11 @@ def guide(lab):
     page.wait_for_selector(".g-media.is-full")
     page.keyboard.press("Escape")
     assert not page.locator(".g-media.is-full").count()
-    guest(page, "add", "list")
+    guest(page, "add", "bookmark", "list")
+    assert "已选 2 项" in page.locator(".g-list").inner_text()
+    guest(page, "revisit:0")
+    assert "侧面的起伏" in page.locator(".g-detail h1").inner_text()
+    guest(page, "back", "forget:0")
     assert "已选 1 项" in page.locator(".g-list").inner_text()
     guest(page, "clear", "cases", "filter:jaw", "detail:0", "department:doctors")
     assert page.locator(".g-card").count() == 1
@@ -140,6 +144,21 @@ def editor(lab, page):
     guest(preview, "doctors")
     assert preview.locator(".g-card h2").inner_text() == "演示角色 <A>"
     preview.close()
+    # Same-specialty references are independent of presentation order.
+    page.click('[data-he="new:projects"]')
+    form.locator('[name="department"]').select_option("skin")
+    form.locator('[name="title"]').fill("肤质示意")
+    form.locator('[name="subtitle"]').fill("资料关联测试")
+    form.locator('[name="body"]').fill("这张卡片只用于验证项目导航。")
+    form.locator('[name="region-skin"]').check()
+    form.locator(".he-links summary").click()
+    form.locator('.he-links input').check()
+    form.locator('[data-he="pick:1"]').click()
+    form.locator('[type="submit"]').click()
+    page.wait_for_selector("dialog", state="hidden")
+    with page.expect_response(lambda r: r.url.endswith("/api/hall") and r.request.method == "POST"):
+        page.locator('.he-list [data-he="up:1"]').click()
+    assert lab.get("hall")["draft"]["cards"][0]["kind"] == "projects"
     publish(page)
     state = lab.get("status")["state"]
     ack(lab, state["version"])
@@ -150,7 +169,9 @@ def editor(lab, page):
     tv.wait_for_selector(".g-card")
     report(lab, "doctors")
     assert tv.locator(".g-card h2").inner_text() == "演示角色 <A>"
-    guest(tv, "detail:0", "media:1")
+    guest(tv, "detail:0", "linked:projects")
+    assert tv.locator(".g-detail h1").inner_text() == "肤质示意"
+    guest(tv, "linked:doctors", "media:1")
     movie = tv.locator("#hall video")
     movie.evaluate("e=>e.play()")
     wait(lambda: movie.evaluate("v=>v.currentTime>.3"))
@@ -175,8 +196,8 @@ def editor(lab, page):
 def priority(lab):
     tv = lab.tv
     tv.locator("#touchEntry").click()
-    guest(tv, "projects", "detail:0", "add")
-    wait(lambda: tv.locator(".g-ask em").count() == 1)
+    guest(tv, "projects", "detail:1", "add", "bookmark")
+    wait(lambda: tv.locator(".g-ask em").inner_text() == "2")
     lab.post("control", dict(action="switch", id=4, minutes=5))
     tv.wait_for_selector("#hall", state="hidden")
     assert not tv.locator("#touchEntry").is_visible()

@@ -33,6 +33,9 @@
     const listener = (node,name,fn,opts={})=>node.addEventListener(name,fn,{...opts,signal:controller.signal});
     const q = selector=>root.querySelector(selector);
     const questions = new Set();
+    const bookmarks = new Set();
+    const savedCount=()=>questions.size+bookmarks.size;
+    const clearSelection=()=>{questions.clear();bookmarks.clear()};
     const history = [];
     let view = {page:entry,detail:host.detail}, cleanup, timer, last = performance.now(), priorFocus, startPoint, disposed=false;
     if(host.detail!==undefined)history.push({page:entry});
@@ -93,7 +96,7 @@
       clearInterval(clock);
       clearTimeout(timer);
       stopMedia();
-      questions.clear();
+      clearSelection();
       history.length=0;
       root.replaceChildren();
       root.hidden=true;
@@ -106,12 +109,12 @@
         host.exit();
       } else {
         dismiss();
-        questions.clear();
+        clearSelection();
         go("home");
       }
     }
     function tick(){
-      if(disposed||(!host.exit && view.page==="home" && !questions.size && !view.slide))return;
+      if(disposed||(!host.exit && view.page==="home" && !savedCount() && !view.slide))return;
       const remaining=config.idle-Math.floor((performance.now()-last)/1000);
       if(remaining<=0)return finish();
       if(remaining<=15){
@@ -132,8 +135,8 @@
         ${b("home",brand,"g-brand",'aria-label="广大医院首页"')}
         ${host.draft?'<span class="g-badge">管理预览</span>':""}</div>
         <div class="g-row">
-        ${b("list",icon("clipboard-list")+'<span>面诊清单</span>'+(questions.size?"<em>"+questions.size+"</em>":""),"g-ask",'aria-label="面诊清单"')}
-        ${!host.exit && home&&!questions.size?circle("fullscreen",document.fullscreenElement?"minimize-2":"maximize-2","切换全屏"):
+        ${b("list",icon("clipboard-list")+'<span>面诊清单</span>'+(savedCount()?"<em>"+savedCount()+"</em>":""),"g-ask",'aria-label="面诊清单"')}
+        ${!host.exit && home&&!savedCount()?circle("fullscreen",document.fullscreenElement?"minimize-2":"maximize-2","切换全屏"):
           pill("finish","结束体验","x","exit")}
         </div>`;
       nav.innerHTML=routes.map(key=>{
@@ -171,14 +174,16 @@
       return `<div class="g-heading"><h1>${h(name)}</h1>${extra}</div>`;
     }
     function filters(){
+      if(view.subset)return `<div class="g-row"><small>${h(view.source)} · 相关资料</small>${pill("filter:","查看全部","layers")}</div>`;
       const dept=view.dept||"";
       return `<div class="g-filter" aria-label="按科室筛选">${Object.entries({"": "全部",...departments}).map(([id,label])=>
         b("filter:"+id,label,"",`aria-pressed="${dept===id}"`)).join("")}</div>`;
     }
     const capacity=4;
+    const filtered=()=>catalog[view.page].filter(c=>(!view.dept||view.dept===c.department)&&(!view.subset||view.subset.includes(c.id)));
     function grid(){
       const kind=view.page;
-      const entries=catalog[kind].filter(c=>!view.dept||view.dept===c.department);
+      const entries=filtered();
       const count=capacity, total=Math.ceil(entries.length/count);
       const group=clamp(view.group||0,0,Math.max(0,total-1));
       const shown=entries.slice(group*count,(group+1)*count);
@@ -255,9 +260,8 @@
     }
     function projects(){
       if(view.map&&hasMap)return faceMap();
-      const dept=view.dept||"";
-      const all=catalog.projects.filter(c=>!dept||c.department===dept);
-      const toggle=hasMap?pill("faceMap","看图找项目","scan-face","gold"):"";
+      const all=filtered();
+      const toggle=hasMap&&!view.subset?pill("faceMap","看图找项目","scan-face","gold"):"";
       return `<div class="g-gallery">
         <div class="g-heading"><div class="g-row"><h1>项目介绍</h1>${toggle}</div>${filters()}</div>
         <div class="g-projects">${all.map(projectTile).join("")||
@@ -312,11 +316,21 @@
         ${view.full?`<div class="g-full-caption">${h(c.title)} ${badge(c)}</div>`:""}
       </div>`;
     }
+    function linked(c,kind){
+      if(c.sample)return [];
+      return catalog[kind].filter(t=>!t.sample&&t.department===c.department&&
+        (t.related?.includes(c.ref)||c.related?.includes(t.ref)));
+    }
     function links(c){
       return ["cases","projects","doctors"].filter(k=>k!==c.kind).map(k=>{
+        const attachments=linked(c,k);
+        if(attachments.length){
+          const label={cases:"关联案例",projects:"关联项目",doctors:"关联医生"}[k];
+          return b("linked:"+k,icon(sections[k][1])+label+" · "+attachments.length,"g-link");
+        }
         const target=catalog[k].find(t=>c.topic!==undefined&&t.topic===c.topic&&t.department===c.department);
         if(!target&&!catalog[k].some(t=>t.department===c.department))return "";
-        const text={cases:"看相关案例",projects:"了解项目",doctors:"看科室医生"}[k];
+        const text={cases:target?"看相关案例":"同科案例",projects:target?"了解项目":"同科项目",doctors:"看科室医生"}[k];
         return b(target?`related:${k}:${target.id}`:"department:"+k,icon(sections[k][1])+text,"g-link");
       }).join("");
     }
@@ -326,7 +340,10 @@
       return `<div class="g-detail">
         ${galleryMedia(c)}
         <article>
-          <div class="g-kicker">${text}</div><h1>${h(c.title)}</h1>
+          <div class="g-detail-heading">
+            <div class="g-kicker">${text}</div>
+            ${b("bookmark",icon(bookmarks.has(c)?"bookmark-check":"bookmark")+(bookmarks.has(c)?"已收藏":"收藏"),"g-link",`aria-pressed="${bookmarks.has(c)}"`)}
+          </div><h1>${h(c.title)}</h1>
           <h3>${h(c.subtitle)}</h3><p>${h(c.body)}</p>
           ${c.question?b("add",`<span>${h(c.question)}<small>${saved?"已加入 · 查看清单":"加入面诊清单"}</small></span>${icon(saved?"check":"plus")}`,"g-question"):""}
           <div class="g-row">${c.kind==="hospital"?pill("hospital","回到医院介绍","landmark"):links(c)}
@@ -341,11 +358,17 @@
       const general=["有哪些不同选择，分别有什么限制和风险？","面诊前需要准备哪些资料？","后续复诊和护理如何安排？"];
       const items=[...new Set([...questions,...general])];
       return `<div class="g-list">
-        <div><div class="g-kicker">本次体验　/　已选 ${questions.size} 项</div>
+        <div><div class="g-kicker">本次体验　/　已选 ${savedCount()} 项</div>
         <h1>面诊清单</h1>
-        <p>把想了解的问题留在这里，面诊时可以直接给医生看。结束后自动清空。</p>
-        <div class="g-row">${pill("cases","继续看案例","images","gold")}${questions.size?pill("clear","清空选择","trash-2"):""}</div></div>
-        <div class="g-items">${items.map((t,i)=>b("item:"+i,`${icon(questions.has(t)?"check":"plus")}<span>${h(t)}</span>`,"",`aria-pressed="${questions.has(t)}"`)).join("")}</div>
+        <p>收藏想再看的资料，选好要问的问题。可以直接给医生看，本次体验结束后自动清空。</p>
+        <div class="g-row">${pill("cases","继续看案例","images","gold")}${savedCount()?pill("clear","清空选择","trash-2"):""}</div></div>
+        <div class="g-items">
+        ${bookmarks.size?`<div class="g-kicker">本次收藏 · ${bookmarks.size}</div>
+          ${[...bookmarks].map((t,i)=>`<div class="g-saved">
+            ${b("revisit:"+i,photo(t.media[0],"","",true)+`<span><small>${sections[t.kind][0]}${t.sample?"　·　AI 示意":""}</small>${h(t.title)}</span>`)}
+            ${circle("forget:"+i,"x","移除收藏")}</div>`).join("")}`:""}
+        <div class="g-kicker">面诊问题 · ${questions.size}</div>
+        ${items.map((t,i)=>b("item:"+i,`${icon(questions.has(t)?"check":"plus")}<span>${h(t)}</span>`,"",`aria-pressed="${questions.has(t)}"`)).join("")}</div>
       </div>`;
     }
     function render(){
@@ -399,8 +422,8 @@
       }
       if(action==="slide")return go("home",{slide:((view.slide||0)+n+heroes.length)%heroes.length},true);
       if(action==="group"){
-        const total=Math.ceil(catalog[view.page].filter(e=>!view.dept||e.department===view.dept).length/capacity);
-        return go(view.page,{dept:view.dept,group:((view.group||0)+n+total)%total},true);
+        const total=Math.ceil(filtered().length/capacity);
+        return go(view.page,{dept:view.dept,subset:view.subset,source:view.source,group:((view.group||0)+n+total)%total},true);
       }
       if(action==="tab")return go("hospital",{tab:n},true);
       if(action==="filter")return go(view.page,{dept:arg},true);
@@ -408,13 +431,18 @@
       if(action==="spot")return go("projects",{map:true,side:view.side,area:arg},true);
       if(action==="angle")return go("projects",{map:true,side:n,area:view.area},true);
       if(action==="directory")return go("projects",{},true);
-      if(action==="detail")return go(view.page,{detail:n,dept:view.dept});
+      if(action==="detail")return go(view.page,{detail:n,dept:view.dept,subset:view.subset});
       if(action==="department")return go(arg,{dept:c.department});
+      if(action==="linked"){
+        const targets=linked(c,arg);
+        if(targets.length===1)return go(arg,{detail:targets[0].id,dept:c.department});
+        return go(arg,{dept:c.department,source:c.title,subset:targets.map(t=>t.id)});
+      }
       if(action==="related")return go(arg,{detail:Number(sub),dept:c.department});
       if(action==="adjacent"){
-        const set=catalog[view.page].filter(t=>!view.dept||t.department===view.dept);
+        const set=filtered();
         const to=set[(set.indexOf(c)+n+set.length)%set.length];
-        return go(view.page,{detail:to.id,dept:view.dept},true);
+        return go(view.page,{detail:to.id,dept:view.dept,subset:view.subset},true);
       }
       if(action==="mode"||action==="media"){
         view.mode=action==="mode"?arg:"one";
@@ -450,7 +478,22 @@
         }
         return;
       }
-      if(action==="clear"){questions.clear();render();return}
+      if(action==="bookmark"){
+        if(bookmarks.has(c))bookmarks.delete(c);
+        else if(bookmarks.size<12)bookmarks.add(c);
+        else return notice("最多收藏 12 张卡片");
+        const selected=bookmarks.has(c),btn=q('[data-g="bookmark"]');
+        btn.innerHTML=icon(selected?"bookmark-check":"bookmark")+(selected?"已收藏":"收藏");
+        btn.setAttribute("aria-pressed",String(selected));
+        chrome();notice(selected?"已收藏到面诊清单":"已移出面诊清单");return;
+      }
+      if(action==="revisit"||action==="forget"){
+        const target=[...bookmarks][n];
+        if(!target)return;
+        if(action==="revisit")return go(target.kind,{detail:target.id});
+        bookmarks.delete(target);render();return;
+      }
+      if(action==="clear"){clearSelection();render();return}
       if(action==="item"){
         toggle(q(`[data-g="item:${n}"] span`).textContent);render();return;
       }

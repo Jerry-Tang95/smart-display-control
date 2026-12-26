@@ -122,6 +122,10 @@
 #hall .g-rail span{font-size:.7em}
 #hall .g-detail{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);height:100%;gap:4vw;padding:1.5vh 0;min-height:360px}
 #hall .g-detail article{display:flex;flex-direction:column;height:100%;overflow-y:auto;gap:1.55vh;padding-right:.65em;overscroll-behavior:contain}
+#hall .g-detail-heading{display:flex;align-items:center;justify-content:space-between;gap:.6em}
+#hall .g-detail-heading button{white-space:nowrap;flex:none;padding-inline:.55em}
+#hall .g-detail-heading button[aria-pressed=true]{background:var(--soft);border-radius:3em}
+#hall .g-heading .g-row small{overflow-wrap:anywhere;max-width:24em}
 #hall .g-detail h3{font-size:1.14em;letter-spacing:.045em;color:var(--gold)}
 #hall .g-detail p{font-size:.97em;line-height:1.85}
 #hall .g-detail .g-row{gap:.35em .85em}
@@ -168,6 +172,13 @@
 #hall .g-items{display:grid;gap:.7em;align-content:start;max-height:100%;overflow-y:auto}
 #hall .g-items button{padding:1.3em;border-radius:1em;border:1px solid var(--rule);font-size:1em;gap:1em;text-align:left;justify-content:flex-start;line-height:1.65}
 #hall .g-items button[aria-pressed="true"]{background:var(--soft);border-color:var(--gold);color:var(--gold)}
+#hall .g-saved{display:flex;align-items:center;gap:.8em;padding:.55em .9em .55em .55em;border:1px solid var(--rule);border-radius:1em;background:var(--panel)}
+#hall .g-saved button{border:none;background:none;overflow-wrap:anywhere;padding:0}
+#hall .g-saved button:first-child{flex:1;text-align:left}
+#hall .g-saved button:hover{color:var(--gold)}
+#hall .g-saved .g-round{justify-content:center;border:1px solid var(--rule);border-radius:50%}
+#hall .g-saved .g-photo{width:4.6em;height:4.6em;flex:none;border-radius:.7em}
+#hall .g-saved small{display:block;color:var(--gold);margin-bottom:.28em}
 #hall .g-expire{position:absolute;inset:0;z-index:12;background:#041a1bcf;display:grid;place-items:center;backdrop-filter:blur(16px)}
 #hall .g-expire>div{padding:2em;display:grid;gap:1em;text-align:center}
 #hall .g-expire h2{font:500 2em var(--serif)}

@@ -33,6 +33,11 @@ const hallAdmin = (() => {
     const data=await api("hall");
     if(!root.isConnected)return;
     const config=structuredClone(data.draft||data.live);
+    const assignRefs=()=>config.cards.forEach((card,index)=>{
+      card.ref??=index+1;
+      card.related??=[];
+    });
+    assignRefs();
     let saving=false;
     const list=()=>config.cards;
     function render() {
@@ -93,7 +98,7 @@ const hallAdmin = (() => {
         else {
           data.draft=null;
           if(action==="publish")data.live={...config,revision:result.edit};
-          else Object.assign(config,structuredClone(data.live));
+          else {Object.assign(config,structuredClone(data.live));assignRefs()}
         }
         render();
         toast({draft:"已保存到草稿，播放端保持不变",discard:"草稿已撤销",publish:config.enabled?"已发布到本地播放端":"已关闭互动展厅"}[action]);
@@ -118,17 +123,22 @@ const hallAdmin = (() => {
         if(confirm(message))await store("publish");
         return;
       }
-      const cards=list().slice();
+      const cards=structuredClone(list());
+      const unlink=ref=>cards.forEach(c=>c.related=c.related.filter(id=>id!==ref));
       if(op==="new"||op==="open"){
         if(op==="new"&&cards.length>=100)return toast("最多 100 张展示卡片");
         const index=op==="new"?cards.length:i;
-        return cardForm(cards[index]||{kind:arg,department:"jaw",media:[]},async card=>{
+        const nextRef=Math.max(0,...cards.map(c=>c.ref))+1;
+        const initial=cards[index]||{kind:arg,department:"jaw",media:[],ref:nextRef,related:[]};
+        return cardForm(initial,cards,async card=>{
+          unlink(card.ref);
           cards[index]=card;
           await store("draft",cards);
         });
       }
       if(op==="remove"){
-        if(!confirm("从草稿移除此卡片？素材库不受影响。"))return;
+        if(!confirm("从草稿移除此卡片和相关链接？素材库不受影响。"))return;
+        unlink(cards[i].ref);
         cards.splice(i,1);
       }else reorder(cards,i,op);
       await store("draft",cards);
@@ -141,7 +151,7 @@ const hallAdmin = (() => {
     if(items[index]&&items[j])[items[index],items[j]]=[items[j],items[index]];
   }
 
-  function cardForm(initial,save){
+  function cardForm(initial,cards,save){
     const {kind}=initial;
     const doctor=kind==="doctors";
     const media=structuredClone(initial.media);
@@ -158,6 +168,9 @@ const hallAdmin = (() => {
           <div class="actions">${Object.entries(G.regions).map(([key,label])=>check("region-"+key,label,initial.regions?.includes(key))).join("")}</div></div>`:""}
         <label>${doctor?"医生介绍":"内容介绍"}<textarea required name="body" rows="3" maxlength="400">${esc(initial.body)}</textarea></label>
         <label>可加入面诊清单的问题（选填）<input name="question" maxlength="80" value="${esc(initial.question)}"></label>
+        ${kind==="hospital"?"":`<details class="he-links"><summary>关联科室资料 · <span></span></summary>
+           <small>两张卡片可以互相跳转。仅勾选院方确认有关联的资料。变更科室会清除原有链接。</small>
+           <div></div></details>`}
         <div>
           <h3>关联图片和视频　<span id="he-count"></span></h3>
           <small>第一份为封面。前两份都是图片时，顾客可并排或滑动对照。</small>
@@ -177,6 +190,23 @@ const hallAdmin = (() => {
     const folder=form.elements.folder;
     const query=form.elements.filter;
     const submit=form.querySelector('[type="submit"]');
+    const relations=form.querySelector(".he-links");
+    const chosenLinks=new Set(cards.filter(c=>c.related.includes(initial.ref)||initial.related.includes(c.ref)).map(c=>c.ref));
+    const matches=()=>cards.filter(c=>c.department===form.elements.department.value&&c.kind!==kind);
+    function renderLinks(){
+      const options=matches();
+      relations.querySelector("div").innerHTML=options.map(card=>check("linked-"+card.ref,
+        title(card.kind)+" · "+esc(card.title),chosenLinks.has(card.ref))).join("")||
+          "<small>请先在同科室添加其他栏目的展示卡片。</small>";
+      const measure=()=>relations.querySelector("summary span").textContent=
+        "已选 "+relations.querySelectorAll("input:checked").length+" / "+options.length;
+      relations.onchange=measure;
+      measure();
+    }
+    if(relations){
+      form.elements.department.onchange=renderLinks;
+      renderLinks();
+    }
     const selection=()=>available.filter(m=>(!folder.value||m.category===groups[Number(folder.value)-1])
       &&m.name.toLowerCase().includes(query.value.trim().toLowerCase()))
       .sort((a,b)=>a.name.localeCompare(b.name,"zh-CN",{numeric:true})||a.id-b.id);
@@ -230,7 +260,8 @@ const hallAdmin = (() => {
       form.inert=true;
       try{
         const regions=Object.keys(G.regions).filter(key=>form.elements["region-"+key]?.checked);
-        await save({kind,department,title,subtitle,body,question:question.trim(),media,regions});
+        const related=relations?matches().filter(c=>form.elements["linked-"+c.ref].checked).map(c=>c.ref):[];
+        await save({kind,department,title,subtitle,body,question:question.trim(),media,regions,ref:initial.ref,related});
         if(form.isConnected)modal.close();
       }catch(error){
         alert.textContent=error.message;

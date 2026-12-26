@@ -36,6 +36,10 @@
 .he-pick small{display:block}
 .he-pick i{margin-left:auto;color:var(--blue)}
 #he-alert:empty{display:none}
+.he-links{border:1px solid var(--line);border-radius:8px;padding:12px}
+.he-links>div{display:grid;gap:10px;max-height:210px;overflow:auto;margin-top:12px}
+.he-links label{overflow-wrap:anywhere}
+.he-links input{flex:none}
 @media(max-width:640px){
   .hall-controls .actions,.he-add{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
   .hall-controls .actions button,.he-add button{padding:10px 4px;gap:5px}

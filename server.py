@@ -228,13 +228,20 @@ def hall_document(db, body):
         fail("最多可配置 100 张展厅卡片")
     config["samples"] = list(dict.fromkeys(samples))
     config["cards"] = []
-    for raw in cards:
+    by_ref = {}
+    for index, raw in enumerate(cards, start=1):
         if not isinstance(raw, dict) or raw.get("kind") not in HALL_KINDS:
             fail("展厅栏目无效")
         kind, department = raw["kind"], raw.get("department")
         if kind != "hospital" and department not in HALL_DEPARTMENTS:
             fail("请选择展示科室")
+        ref = number(raw.get("ref", index), 1, 2**31 - 1)
+        links = raw.get("related", [])
+        if ref in by_ref or not isinstance(links, list) or len(links) > 99:
+            fail("请检查展厅卡片编号与关联关系")
         card = dict(
+            ref=ref,
+            related=list(dict.fromkeys(number(target, 1, 2**31 - 1) for target in links)),
             kind=kind,
             department=department if kind != "hospital" else "",
             title=label(raw.get("title"), 32),
@@ -263,6 +270,13 @@ def hall_document(db, body):
             caption = label(item["caption"], 24) if item.get("caption") else ""
             card["media"].append(dict(id=mid, kind=row["kind"], caption=caption))
         config["cards"].append(card)
+        by_ref[ref] = card
+    for card in config["cards"]:
+        for link in card["related"]:
+            other = by_ref.get(link)
+            if (not other or other["kind"] == card["kind"]
+                    or other["department"] != card["department"]):
+                fail("只可关联同科室的其他栏目卡片")
     return config
 
 
