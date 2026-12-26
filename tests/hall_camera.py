@@ -1,4 +1,5 @@
 """Run real local inference with a virtual camera. No camera, microphone or personal data."""
+from acceptance import wait
 from support import Lab
 
 VIRTUAL_CAMERA = r"""
@@ -50,8 +51,13 @@ def click(page, *keys):
         page.locator(f'[data-g="{key}"]').first.click()
 
 
+def until(page, predicate):
+    # The production CSP deliberately disallows Playwright's eval-based polling.
+    wait(lambda: page.evaluate(predicate))
+
+
 def stopped(page):
-    page.wait_for_function("!labCamera.workers && labCamera.tracks.every(t=>t.readyState==='ended')")
+    until(page, "!labCamera.workers && labCamera.tracks.every(t=>t.readyState==='ended')")
 
 
 def camera(lab):
@@ -74,19 +80,19 @@ def camera(lab):
     page.evaluate("labCamera.type='delay'")
     click(page, "consent", "allow", "hospital")
     page.evaluate("labCamera.grant()")
-    page.wait_for_function("labCamera.tracks.length===1")
+    until(page, "labCamera.tracks.length===1")
     stopped(page)
     print("Opt-in, cancellation, permission denied, busy and late grant PASS")
     page.evaluate("labCamera.type='demo'")
     page.evaluate("labCamera.draw('expression')")
     click(page, "studio", "mirror", "consent", "allow")
     page.wait_for_selector(".g-feed:not([hidden])")
-    page.wait_for_function("labCamera.events.some(e=>e.smile < .2)")
+    until(page, "labCamera.events.some(e=>e.smile < .2)")
     page.evaluate("labCamera.draw('expression',1)")
-    page.wait_for_function("labCamera.events.some(e=>e.smile > .45)")
+    until(page, "labCamera.events.some(e=>e.smile > .45)")
     assert "本机镜像" in page.locator(".g-caption").inner_text()
     page.evaluate("labCamera.draw('expression',2)")
-    page.wait_for_function("labCamera.events.some(e=>e.count===2)")
+    until(page, "labCamera.events.some(e=>e.count===2)")
     assert not page.locator(".g-feed").is_visible()
     assert page.evaluate("""() => {
         const c=document.querySelector('.g-feed');
@@ -107,7 +113,7 @@ def camera(lab):
     click(page, "studio", "model", "consent", "allow")
     page.get_by_text("跟随中").wait_for()
     page.evaluate("labCamera.draw('nose',0)")
-    page.wait_for_function("labCamera.events.some(e=>Math.abs(e.yaw)>.18)")
+    until(page, "labCamera.events.some(e=>Math.abs(e.yaw)>.18)")
     click(page, "doctors")
     stopped(page)
     print("Head turn and on-leave shutdown PASS")
