@@ -631,15 +631,18 @@ def password(text, salt=None):
     )
 
 
-def user(db, request, admin=False):
-    token = digest(request.cookies.get("session", ""))
-    row = one(
+def session_user(db, token):
+    return one(
         db,
         """SELECT u.id,u.name,u.role FROM sessions s JOIN users u ON u.id=s.user_id
         WHERE s.token=? AND s.expires>? AND u.enabled=1""",
         token,
         time.time(),
     )
+
+
+def user(db, request, admin=False):
+    row = session_user(db, digest(request.cookies.get("session", "")))
     if not row:
         fail("请先登录", 401)
     if admin and row["role"] != "admin":
@@ -670,6 +673,15 @@ def limit_login(ip, now):
         attempts[ip] = recent
 
 
+def verify_staff(db, name, secret):
+    row = one(db, "SELECT * FROM users WHERE name=? AND enabled=1", name)
+    if not row or not secrets.compare_digest(
+        password(secret, row["password"].split(":")[0]), row["password"]
+    ):
+        fail("用户名或密码错误", 401)
+    return row
+
+
 @app.get("/api/setup")
 def setup():
     with transaction() as db:
@@ -692,11 +704,7 @@ def login(request: Request, body: dict):
                 (name, password(body.get("password"))),
             )
             db.execute("DELETE FROM system_settings WHERE key='setup'")
-        row = one(db, "SELECT * FROM users WHERE name=? AND enabled=1", name)
-        if not row or not secrets.compare_digest(
-            password(body.get("password"), row["password"].split(":")[0]), row["password"]
-        ):
-            fail("用户名或密码错误", 401)
+        row = verify_staff(db, name, body.get("password"))
         token = secrets.token_urlsafe(32)
         db.execute("INSERT INTO sessions VALUES(?,?,?)", (digest(token), row["id"], now + 43200))
         log(db, name, "登录")
@@ -866,6 +874,72 @@ def catalog(request: Request):
         return result
 
 
+def check_scene_switch(db, body):
+    scene = one(db, "SELECT revision FROM scenes WHERE id=? AND enabled=1", body["id"])
+    standby = body["id"] == int(setting(db, "standby"))
+    if (not scene or type(body.get("revision")) is not int or body["revision"] != scene["revision"]
+            or (body.get("confirm") is True) != standby):
+        fail("场景或待机设置已更新，请核对最新场景后再切换", 409)
+
+
+def picker_staff(db, request):
+    account = session_user(db, digest(request.cookies.get("session", "")))
+    if account:
+        return account
+    # The short-lived kiosk ticket cannot authenticate a management session.
+    return session_user(db, "picker:" + digest(request.cookies.get("picker", "")))
+
+
+@app.get("/api/scene-picker")
+def scene_picker(request: Request):
+    local(request)
+    with transaction() as db:
+        device(db, request)
+        return dict(
+            scenes=rows(db, "SELECT id,name,revision FROM scenes WHERE enabled=1 AND id<>? ORDER BY id",
+                        int(setting(db, "standby"))),
+            unlocked=bool(picker_staff(db, request)),
+            version=current(db)[1],
+        )
+
+
+@app.post("/api/scene-picker")
+def choose_scene(request: Request, body: dict):
+    local(request)
+    with transaction() as db:
+        device(db, request)
+        account = picker_staff(db, request)
+        ticket = None
+        if not account:
+            if "name" not in body:
+                fail("请先验证工作人员身份", 401)
+            now = time.time()
+            limit_login(request.client.host, now)
+            account = verify_staff(db, label(body["name"]), body.get("password"))
+            with attempt_lock:
+                attempts.pop(request.client.host, None)
+            ticket = secrets.token_urlsafe(32)
+        state = resolve(db)
+        if number(body.get("version"), 0, 2**53) != state["version"]:
+            fail("播放状态已更新，请重新选择场景", 409)
+        if body.get("action") == "switch":
+            command = dict(action="switch", id=number(body.get("id"), 1, 2**53),
+                           revision=body.get("revision"), minutes=15)
+            check_scene_switch(db, command)
+        elif body.get("action") == "auto" and state["manual"]:
+            command = dict(action="auto")
+        else:
+            fail("请选择播放场景或恢复自动")
+        result = resolve(db, command, account["name"])
+        response = JSONResponse(result)
+        if ticket:
+            db.execute("DELETE FROM sessions WHERE expires<?", (now,))
+            db.execute("INSERT INTO sessions VALUES(?,?,?)", ("picker:" + digest(ticket), account["id"], now + 60))
+            response.set_cookie("picker", ticket, path="/api/scene-picker", httponly=True,
+                                samesite="strict", secure=request.url.scheme == "https", max_age=60)
+        return response
+
+
 @app.post("/api/control")
 def control(request: Request, body: dict):
     with transaction() as db:
@@ -881,11 +955,7 @@ def control(request: Request, body: dict):
         # Browsers must identify the scene shown. Existing local scripts
         # without a browser Origin may still address the latest version by ID.
         if body["action"] == "switch" and ("revision" in body or request.headers.get("origin")):
-            scene = one(db, "SELECT revision FROM scenes WHERE id=? AND enabled=1", body["id"])
-            standby = body["id"] == int(setting(db, "standby"))
-            if (not scene or type(body.get("revision")) is not int or body["revision"] != scene["revision"]
-                    or (body.get("confirm") is True) != standby):
-                fail("场景或待机设置已更新，请核对最新场景后再切换", 409)
+            check_scene_switch(db, body)
         if body["action"] == "music" and "id" in body and account["role"] != "admin":
             number(body["id"], 0, 2**53)
             approved = allowed_music(current(db)[0])

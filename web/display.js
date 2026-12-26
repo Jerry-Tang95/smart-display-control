@@ -16,14 +16,22 @@ let applied = 0,
 let order = null, nextOrder = null, loadingIndex = 0;
 const pool = { IMG: [], VIDEO: [] };
 const background = new Audio();
+const picker = window.Guangda.scenePicker({
+  current: () => state,
+  submit: (command) => send("scene-picker", command),
+  receive,
+  refresh: poll,
+  exitHall: () => exhibit.close(),
+});
 const exhibit = window.Guangda.host(() => {
+  picker.close();
   // Keep the automatic timeline moving under the guest UI. Only its audio is suppressed.
   background.muted = !!exhibit.page;
   if (active?.tagName === "VIDEO")
     active.muted = !!exhibit.page || state.muted || active.volume === 0;
   if (startingVideo) videoSettings(startingVideo);
   report();
-});
+}, picker.toggle);
 let trackId = null, musicError = "", musicAttempt = 0;
 let musicPlaying = false;
 const now = () => performance.now() / 1000;
@@ -380,6 +388,7 @@ function receive(value) {
     }
   }
   state = value;
+  picker.sync(value);
   exhibit.sync(value);
   if (change) show(value.index);
   else if (startingVideo) videoSettings(startingVideo);
@@ -409,12 +418,13 @@ async function start() {
   setInterval(report, 2000);
 }
 document.addEventListener("click", (event) => {
-  if (event.target.closest("#hall, #touchActions")) return;
+  if (event.target.closest("#hall, #touchActions, #sceneEntry, #scenePicker")) return;
   if (!document.fullscreenElement)
     document.documentElement.requestFullscreen().catch(() => {});
   if (active) {
     fault = "";
     activate();
+    picker.toggle();
   }
 });
 start().catch(() => setTimeout(start, 3000));

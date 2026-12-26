@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="/assets/hall/exhibit.css" />
   <link rel="stylesheet" href="/assets/hall/air.css" />
   <link rel="stylesheet" href="/assets/hall/showcase.css" />
+  <link rel="stylesheet" href="/assets/scene-picker.css" />
   <style>
     * {
       cursor: none;
@@ -73,9 +74,9 @@
     }
     #touchActions button {
       border: 1px solid rgb(255 255 255 / 42%); border-radius: 4em; color: #fff8e5;
-      padding: .75em 1.3em; font: 500 clamp(14px, 2.4vmin, 52px) "Microsoft YaHei", sans-serif;
+      padding: .5em .95em; font: 500 clamp(14px, 1.8vmin, 38px) "Microsoft YaHei", sans-serif;
       touch-action: manipulation; cursor:pointer; min-height:44px;
-      background: rgb(9 44 41 / 30%);
+      background: rgb(9 34 34 / 18%);
       text-shadow: 0 1px 3px #001b1bcc, 0 0 1px #001b1b;
       box-shadow: 0 2px 10px #061d2414;
     }
@@ -94,17 +95,37 @@
         font-size: min(4.5vw, 2.53vh);
       }
       #touchActions {left:4vw;right:4vw;justify-content:center;gap:2vw}
-      #touchActions button {font-size:clamp(14px,3.25vmin,48px)}
+      #touchActions button {font-size:clamp(14px,2.45vmin,36px)}
     }
-    @media(max-width:430px){#touchActions button{padding:.62em .84em}}
+    @media(max-width:430px){#touchActions button{padding:.4em .72em}}
   </style>
   <div id="safe"><span>SMART DISPLAY</span><strong>广大医院</strong><small>欢迎莅临</small></div>
   <div id="welcomeMark" hidden></div>
   <div id="touchActions">
     <button type="button" id="moreEntry" hidden><i class="icon-arrow-up-right"></i> 查看详情</button>
-    <button type="button" id="touchEntry" hidden><i class="icon-pointer"></i> 轻触探索 · 广大医院</button>
+    <button type="button" id="touchEntry" hidden><i class="icon-pointer"></i> 轻触探索</button>
   </div>
   <main id="hall" aria-label="广大医院互动展厅" hidden></main>
+  <button type="button" id="sceneEntry" aria-controls="scenePicker" hidden>
+    <i class="icon-layers" aria-hidden="true"></i>切换场景
+  </button>
+  <section id="scenePicker" aria-label="切换播放场景" hidden>
+    <div class="scene-options" hidden>
+      <button type="button" class="scene-prev" aria-label="前面的场景" hidden><i class="icon-chevron-left"></i></button>
+      <div class="scene-list"></div>
+      <button type="button" class="scene-next" aria-label="后面的场景" hidden><i class="icon-chevron-right"></i></button>
+      <button type="button" class="scene-close" aria-label="收起场景选择"><i class="icon-x"></i></button>
+    </div>
+    <form class="scene-auth" autocomplete="off" hidden>
+      <strong></strong>
+      <input name="name" autocomplete="off" maxlength="100" placeholder="工作人员账号" aria-label="工作人员账号" required>
+      <input name="password" type="password" autocomplete="new-password" maxlength="128" placeholder="密码" aria-label="密码" required>
+      <button type="submit">确认</button>
+      <button type="button" class="scene-close">取消</button>
+      <small>验证后 60 秒内可直接切换场景</small>
+    </form>
+    <span class="scene-message" role="status" hidden></span>
+  </section>
   <script src="/assets/hall/catalog.js"></script>
   <script src="/assets/hall/brand.js"></script>
   <script src="/assets/hall/showcase.js"></script>
@@ -112,5 +133,6 @@
   <script src="/assets/hall/exhibit.js"></script>
   <script src="/assets/hall/app.js"></script>
   <script src="/assets/hall/host.js"></script>
+  <script src="/assets/scene-picker.js"></script>
   <script src="/assets/display.js"></script>
 </html>

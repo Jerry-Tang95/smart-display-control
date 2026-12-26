@@ -180,6 +180,7 @@
         ${b("home", "", "g-brand", 'aria-label="广大医院首页"')}
         ${host.draft ? '<span class="g-badge">管理预览</span>' : ""}</div>
         <div class="g-row">
+        ${host.chooseScene ? b("scenes", icon("layers") + "<span>切换场景</span>", "g-scenes", 'aria-label="切换场景" aria-controls="scenePicker"') : ""}
         ${b("list", icon("clipboard-list") + "<span>面诊清单</span>" + (savedCount() ? "<em>" + savedCount() + "</em>" : ""), "g-ask", 'aria-label="面诊清单"')}
         ${
           !host.exit && home && !savedCount()
@@ -710,6 +711,7 @@
       }
       if (action === "finish") return finish();
       if (!expire.hidden) return;
+      if (action === "scenes") return host.chooseScene?.();
       const c = current();
       if (action === "back" && view.full) return act("expand");
       if (action === "back") return back();

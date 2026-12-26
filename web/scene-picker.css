@@ -1,0 +1,188 @@
+/* The background is the live image or exhibit. Only individual controls are tinted. */
+#scenePicker,
+#sceneEntry {
+  --hit: clamp(44px, 5.1vmin, 112px);
+  --gap: clamp(5px, .75vmin, 18px);
+  position: fixed;
+  z-index: 24;
+  left: 4vw;
+  bottom: max(5vh, env(safe-area-inset-bottom));
+  max-width: 92vw;
+  width: max-content;
+  font: 500 clamp(15px, 1.8vmin, 38px)/1.25 "Microsoft YaHei", "PingFang SC", sans-serif;
+  color: white;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+#sceneEntry[hidden],
+#scenePicker[hidden],
+#scenePicker [hidden],
+#hall:not([hidden]) ~ #sceneEntry,
+#hall:has(.g-expire:not([hidden])) ~ #scenePicker {
+  display: none !important;
+}
+#touchActions:has(button:not([hidden])) ~ :is(#scenePicker, #sceneEntry) {
+  bottom: max(14vh, calc(5vh + var(--hit) + 12px));
+}
+#scenePicker.in-hall {
+  top: var(--below-header);
+  bottom: auto;
+  left: auto;
+  right: 4.8vw;
+  max-width: 90.4vw;
+}
+#scenePicker *,
+#sceneEntry {
+  box-sizing: border-box;
+}
+#scenePicker button,
+#sceneEntry,
+#hall .g-top .g-scenes {
+  border: 1px solid rgb(255 255 255 / 48%);
+  background: rgb(4 24 28 / 18%);
+  border-radius: 4em;
+  text-shadow: 0 1px 2px #001415, 0 0 4px #001415b8;
+  box-shadow: 0 1px 4px #001b1b18;
+  color: #fffdf6;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: .45em;
+  white-space: nowrap;
+  min-height: var(--hit, 44px);
+  padding: .47em .95em;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+#scenePicker button,
+#scenePicker input {
+  font: inherit;
+}
+#scenePicker button {
+  flex: none;
+  min-width: var(--hit);
+}
+#scenePicker i,
+#sceneEntry i {
+  cursor: inherit;
+  font-size: 1.1em;
+}
+#hall .g-top .g-scenes {
+  font-size: .9em;
+  flex: none;
+  padding: .55em .95em;
+}
+#scenePicker button[aria-current] {
+  color: #ffe9bd;
+  border-color: #ffe3ae;
+  background-color: rgb(26 29 17 / 16%);
+  box-shadow: inset 0 0 0 1px #ffdfa65e, 0 1px 4px #001b1b24;
+}
+#scenePicker button:is(:hover, :focus-visible),
+#sceneEntry:is(:hover, :focus-visible),
+#hall .g-scenes:is(:hover, :focus-visible) {
+  border-color: white;
+  background-color: rgb(3 22 25 / 28%);
+}
+#scenePicker button:disabled {
+  opacity: .42;
+  cursor: default;
+}
+#scenePicker .scene-options,
+#scenePicker .scene-list {
+  display: flex;
+  gap: var(--gap);
+  align-items: center;
+  min-width: 0;
+}
+#scenePicker .scene-list {
+  overscroll-behavior-inline: contain;
+  overflow-x: auto;
+  scrollbar-width: none;
+  touch-action: pan-x;
+  scroll-snap-type: x mandatory;
+}
+#scenePicker .scene-list button {
+  scroll-snap-align: start;
+  max-width: min(18em, 100%);
+  touch-action: pan-x;
+}
+#scenePicker .scene-list.paged button {
+  flex-basis: var(--item-width);
+  max-width: var(--item-width);
+  padding-inline: .32em;
+  gap: .3em;
+}
+#scenePicker .scene-list span {
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+#scenePicker .scene-options > button {
+  padding: 0;
+  height: var(--hit);
+}
+#scenePicker .scene-auth {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) minmax(0,1fr) auto auto;
+  width: min(36em, 90vw);
+  align-items: center;
+  gap: .6em;
+  padding: .9em;
+  background: rgb(4 26 28 / 68%);
+  border-radius: 1.2em;
+  border: 1px solid #ffffff5c;
+}
+#scenePicker .scene-auth strong,
+#scenePicker .scene-auth small {
+  grid-column: 1 / -1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#scenePicker input {
+  min-width: 0;
+  min-height: var(--hit);
+  padding: .5em .8em;
+  border: 1px solid #ffffff70;
+  border-radius: .65em;
+  background: #071c2173;
+  color: white;
+  cursor: text;
+  user-select: text;
+}
+#scenePicker input::placeholder { color: #f8fffecc; }
+#scenePicker .scene-message {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  font-size: .95em;
+  padding: .65em 1em;
+  border-radius: 1em;
+  background: rgb(6 32 36 / 32%);
+  text-shadow: 0 1px 3px #001718, 0 0 2px #001718;
+}
+@media (max-width: 880px), (orientation: portrait) {
+  #hall .g-top .g-scenes { padding: 0; width: 44px; }
+  #hall .g-top .g-scenes span { display: none; }
+}
+@media (max-width: 640px) {
+  #scenePicker .scene-auth { grid-template-columns: 1fr 1fr; }
+  #scenePicker .scene-auth input { grid-column: 1 / -1; }
+}
+@media (max-width: 425px) {
+  #scenePicker .scene-list button { font-size: 14px; }
+  #scenePicker .scene-list.paged button { padding-inline: .15em; }
+}
+@media (max-height: 450px) {
+  #scenePicker .scene-auth {
+    max-height: 64vh;
+    overflow: auto;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #scenePicker .scene-options { animation: scene-reveal .17s ease-out; }
+  @keyframes scene-reveal {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+}

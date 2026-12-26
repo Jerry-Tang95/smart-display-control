@@ -1,5 +1,5 @@
 // The paired player owns the timeline. Guest navigation never sends control commands.
-window.Guangda.host = function (onChange) {
+window.Guangda.host = function (onChange, chooseScene) {
   const root = document.querySelector("#hall");
   const entry = document.querySelector("#touchEntry");
   const extra = document.querySelector("#moreEntry");
@@ -19,7 +19,7 @@ window.Guangda.host = function (onChange) {
     activeItem,
     destination;
   const host = {
-    page: "", pending: false, error: "", sync, playing, decorate, setFallback,
+    page: "", pending: false, error: "", sync, playing, decorate, setFallback, close,
     get fallback() { return fallback; },
     get consumed() { return consumed; },
   };
@@ -103,7 +103,7 @@ window.Guangda.host = function (onChange) {
     host.error = "";
     entry.hidden = !available();
     entry.disabled = false;
-    entry.lastChild.textContent = " 轻触探索 · 广大医院";
+    entry.lastChild.textContent = " 轻触探索";
     playing(activeItem);
     onChange();
   }
@@ -133,6 +133,7 @@ window.Guangda.host = function (onChange) {
           detail,
           jawGroup,
           setAudio,
+          chooseScene,
           report: (current) => {
             if (host.page === current) return;
             host.page = current;
