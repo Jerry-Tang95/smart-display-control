@@ -4,7 +4,7 @@ const hallAdmin = (() => {
   const G=window.Guangda;
   const columns=G.defaults.samples;
   const routes=["home",...columns,"studio","model","close"];
-  const labels={home:"展厅首页",model:"3D 展台",close:"返回轮播",mirror:"表情镜",light:"光影花园",list:"面诊清单"};
+  const labels={home:"展厅首页",model:"3D 展台",close:"返回轮播",mirror:"微笑互动镜",light:"掌心花园",list:"面诊清单",browse:"隔空翻页"};
   const title=key=>G.sections[key]?.[0]||labels[key]||"";
   const icons={home:"house",model:"box",close:"monitor-play"};
   const press=(op,text,style="",disabled=false)=>`<button type="button" data-he="${op}" class="${style}" ${disabled?"disabled":""}>${text}</button>`;

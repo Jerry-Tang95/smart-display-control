@@ -109,6 +109,23 @@ def camera(lab):
     click(page, "stopCamera")
     stopped(page)
     print("Hand model, fingertip and wave PASS")
+    page.evaluate("labCamera.draw('palm',0,40)")
+    click(page, "studio", "browse", "album:doctors", "consent", "allow")
+    until(page, "labCamera.events.some(e=>e.palm>.55)")
+    assert page.locator(".g-count").inner_text() == "1 / 4"
+    page.evaluate("labCamera.draw('palm',0,280)")
+    page.get_by_text("2 / 4", exact=True).wait_for()
+    page.wait_for_timeout(1100)
+    assert page.locator(".g-count").inner_text() == "2 / 4"
+    for x in [240, 180, 130, 80, 40]:
+        page.evaluate("x=>labCamera.draw('palm',0,x)", x)
+        page.wait_for_timeout(110)
+    page.get_by_text("1 / 4", exact=True).wait_for()
+    click(page, "nextPage")
+    click(page, "readMore")
+    stopped(page)
+    assert page.locator(".g-detail h1").inner_text() == "整形外科医生"
+    print("Hands-free doctor navigation, detail and camera release PASS")
     page.evaluate("labCamera.draw('expression',0)")
     click(page, "studio", "model", "consent", "allow")
     page.get_by_text("跟随中").wait_for()

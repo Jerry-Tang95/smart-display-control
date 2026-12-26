@@ -102,11 +102,12 @@ def layout(browser):
                  (1024, 768), (1366, 768), (1920, 1080), (3840, 2160)):
         page.set_viewport_size(dict(width=w, height=h))
         for key in ("home", "cases", "detail:0", "mode:split", "projects", "faceMap",
-                    "doctors", "detail:1", "hospital", "studio", "mirror", "studio", "light", "list"):
+                    "doctors", "detail:1", "hospital", "studio", "browse", "album:doctors",
+                    "studio", "mirror", "studio", "light", "list"):
             tap(page, key)
             issues = page.evaluate("""()=>{
               const selectors=['#hall','.g-shell','.g-top','.g-main','.g-nav','.g-gallery','.g-detail',
-                '.g-map','.g-workshop','.g-list','.g-projects','.g-studio','.g-heading'];
+                '.g-map','.g-workshop','.g-list','.g-projects','.g-studio','.g-heading','.g-book'];
               return selectors.filter(s=>{
                 const el=document.querySelector(s);
                 return el&&el.scrollWidth>el.clientWidth+2

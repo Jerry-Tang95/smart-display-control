@@ -13,7 +13,7 @@
   }
 
   // A camera belongs to one visible activity. Async grants must not outlive that activity.
-  function camera(area,kind,context,receive,feed){
+  function camera(area,kind,context,receive,feed,flipping=false){
     const {config,base,touch}=context;
     const {pill}=G.ui;
     const video=document.createElement("video");
@@ -93,7 +93,7 @@
           if(result.ready){
             clearTimeout(timer);
             seen=performance.now();
-            msg.textContent=kind==="hand"?"举起一只手，让指尖靠近光点。":"请一人面向摄像头。";
+            msg.textContent=kind==="hand"?(flipping?"举起一只手，向左或向右挥动。":"举起一只手，让指尖靠近光点。"):"请一人面向摄像头。";
             loop=setInterval(async()=>{
               const at=performance.now();
               if(at-started>90000||at-seen>12000)return stop("本次摄像头体验已结束。");
@@ -119,7 +119,7 @@
           }else{
             absent=false;seen=performance.now();
             mirrorFrame(true);
-            msg.textContent=kind==="hand"?"移动指尖点亮花瓣，左右挥手换一组。":feed?"镜像中 · 微笑试试看":"跟随中 · 轻轻转动头部";
+            msg.textContent=kind==="hand"?(flipping?"挥手翻页中 · 可随时改用触控":"移动指尖点亮花瓣，左右挥手换一组。"):feed?"镜像中 · 微笑试试看":"跟随中 · 轻轻转动头部";
             receive({...result,at:sent});
           }
         };
@@ -142,17 +142,19 @@
     return ()=>stop();
   }
 
-  function menu(main){
+  function menu(main,ctx){
     const {photo,icon,b}=G.ui;
+    const flip=ctx.config.camera&&location.protocol!=="file:";
     const cards=[
       ["model","care","3D 立体展台","转动头模，点亮面部骨骼","box"],
       ["mirror","expression","微笑互动镜","看表情变化，让光点绽放","scan-face"],
-      ["light","palm","掌心花园","点亮花瓣，探索四个科室","hand"]
+      ["light","palm","掌心花园","点亮花瓣，探索四个科室","hand"],
+      ["browse","outline",flip?"隔空翻页":"展厅图册",flip?"挥手或轻触，浏览展厅图册":"左右滑动，浏览四个栏目","book-open"]
     ];
     main.innerHTML=`<div class="g-studio">
       <div class="g-heading"><h1>互动体验</h1><span class="g-kicker">轻触开启</span></div>
       <div class="g-studio-cards">${cards.map(([key,art,title,detail,ic])=>b(key,
-        photo({art,side:key==="mirror"?1:undefined})+
+        photo({art,side:key==="mirror"?1:key==="browse"?0:undefined})+
         `<div>${icon(ic)}<h2>${title}</h2><span>${detail}</span></div>`,"g-activity")).join("")}
       </div>
       <small>不使用摄像头也可体验。演示画面仅供互动，不用于诊断或效果预测。</small>
@@ -384,6 +386,25 @@
     return ()=>{stop();effect.dispose()};
   }
 
+  // Fast movement can interrupt tracking for a frame. Keep a short rolling
+  // window, tolerate a brief gap and consume each complete wave only once.
+  function wave(turn){
+    let recent=[],until=0;
+    return sample=>{
+      const {at,palm}=sample;
+      if(at<until)return;
+      if(recent.length&&at-recent.at(-1).at>360)recent=[];
+      recent=recent.filter(point=>at-point.at<=680);
+      const start=recent.find(point=>Math.abs(point.palm-palm)>.24);
+      if(!start){
+        recent.push({at,palm});
+        return;
+      }
+      recent=[];until=at+1000;
+      turn(palm<start.palm?1:-1);
+    };
+  }
+
   function light(main,ctx){
     const {pill,b,clamp,photo,icon}=G.ui;
     const keys=Object.keys(G.departments);
@@ -405,7 +426,7 @@
     const track=petals(canvas,false), tip=main.querySelector(".g-tip");
     const buttons=Array.from(field.querySelectorAll("button"));
     const lit=new Set();
-    let current=-1,prev=null,cooldown=0,burst,prefer=-1,hover=0;
+    let current=-1,burst,prefer=-1,hover=0;
     function update(i){
       current=i;
       const dept=keys[i];
@@ -440,15 +461,15 @@
       if(i!==-1&&i!==current&&(!hand||at-hover>270))update(i);
       track.bloom(x,y,.38);
     }
+    const checkWave=wave(step=>{
+      update((Math.max(0,current)+step+4)%4);
+      ctx.touch();
+    });
     const stop=camera(main.querySelector(".g-camera"),"hand",ctx,r=>{
-      if(!r){tip.hidden=true;prev=null;prefer=-1;return}
+      if(!r){tip.hidden=true;prefer=-1;return}
       const x=clamp((r.x-.5)*1.4+.5,0,1),y=clamp((r.y-.5)*1.4+.5,0,1);
       follow(x,y,r.at,true);
-      if(!prev||r.at-prev.at>640)prev=r;
-      if(r.at>cooldown&&Math.abs(r.palm-prev.palm)>.24){
-        update((Math.max(0,current)+(r.palm>prev.palm?1:3))%4);
-        cooldown=r.at+1000;prev=r;ctx.touch();
-      }
+      checkWave(r);
     });
     field.onpointermove=e=>{
       if(e.pointerType==="mouse"&&!e.buttons)return;
@@ -472,5 +493,97 @@
     };
     return ()=>{stop();clearInterval(burst);track.dispose()};
   }
-  G.studio=(main,page,ctx)=>({studio:menu,model,mirror,light})[page](main,ctx);
+  function browse(main,ctx){
+    const {b,icon,pill,circle,h,photo,clamp}=G.ui;
+    const {view,catalog}=ctx;
+    const flip=ctx.config.camera&&location.protocol!=="file:";
+    const columns=Object.keys(catalog).filter(key=>catalog[key].length);
+    if(!columns.length){
+      main.innerHTML='<div class="g-empty">请先添加展厅卡片。</div>';
+      return;
+    }
+    const items=()=>{
+      const all=catalog[view.kind];
+      return view.dept?all.filter(c=>c.department===view.dept):all;
+    };
+    view.kind=columns.includes(view.kind)?view.kind:columns[0];
+    view.index??=0;
+    main.innerHTML=`<div class="g-browse">
+       <div class="g-heading"><h1>${flip?"隔空翻页":"展厅图册"}</h1>
+       <div class="g-filter">${columns.map(key=>b("album:"+key,G.sections[key][0])).join("")}</div></div>
+       <div class="g-book">
+         <div class="g-spread"></div>
+         <article>
+           <div class="g-book-text"></div>
+           <div class="g-row">
+             ${circle("previousPage","chevron-left","上一页")}
+             <strong class="g-count"></strong>
+             ${circle("nextPage","chevron-right","下一页")}
+             ${pill("readMore","查看详情","arrow-up-right","gold")}
+           </div>
+           <div class="g-swipe"><div>${icon("arrow-left")}<span>向左翻下一页</span></div>
+             <div class="g-track"><span></span></div><div><span>向右翻上一页</span>${icon("arrow-right")}</div></div>
+           <div class="g-camera"></div>
+           <small>${flip?"可直接滑动画面。开启隔空互动后，举起一只手，左右挥动即可翻页。":"左右滑动画面，或用箭头翻页。点开详情，可以把喜欢的资料加入面诊清单。"}</small>
+         </article>
+       </div></div>`;
+    const q=s=>main.querySelector(s);
+    const spread=q(".g-spread"),indicator=q(".g-track span");
+    function turn(step=0){
+      const cards=items();
+      if(!cards.length)return;
+      view.index=(view.index+step+cards.length)%cards.length;
+      const c=cards[view.index];
+      const pair=c.kind==="cases"&&c.media.length>=2&&c.media.slice(0,2).every(m=>m.kind==="image");
+      const media=c.media.slice(0,pair?2:1);
+      const credit=c.sample?{doctors:"AI 虚拟人物 · 非本院医生",cases:"AI 示意 · 非疗效展示",hospital:"AI 意境图 · 非院区实景",projects:"AI 示意 · 具体项目请咨询医生"}[c.kind]:"";
+      spread.innerHTML=media.map(m=>`<div class="g-frame">
+        ${photo(m,"",c.title,m.kind==="video")}
+        ${m.caption?`<span class="g-caption">${h(m.caption)}</span>`:""}
+        </div>`).join("")+(credit?`<span class="g-badge">${credit}</span>`:"");
+      spread.classList.toggle("pair",pair);
+      q(".g-book-text").innerHTML=`<div class="g-kicker">${G.departments[c.department]||"广大医院"}　/　${G.sections[c.kind][0]}</div>
+        <h1>${h(c.title)}</h1><p>${h(c.subtitle)}</p>`;
+      q(".g-count").textContent=(view.index+1)+" / "+cards.length;
+      main.querySelectorAll(".g-filter button").forEach(el=>el.setAttribute("aria-pressed",el.dataset.g==="album:"+view.kind&&!view.dept));
+      main.querySelectorAll(".g-round").forEach(el=>el.disabled=cards.length<2);
+      if(step!==0){
+        ctx.touch();
+        if(!matchMedia("(prefers-reduced-motion: reduce)").matches){
+          spread.animate([{opacity:.35,transform:"translateX("+step*2+"%)"},{opacity:1,transform:"none"}],{duration:260,easing:"ease-out"});
+        }
+      }
+    }
+    let start=null;
+    const checkWave=wave(step=>{if(items().length>1)turn(step)});
+    spread.onpointerdown=e=>{
+      if(e.isPrimary){
+        spread.setPointerCapture(e.pointerId);
+        start={x:e.clientX,y:e.clientY};
+      }
+    };
+    spread.onpointercancel=()=>start=null;
+    spread.onpointerup=e=>{
+      if(!start)return;
+      const delta=e.clientX-start.x;
+      if(Math.abs(delta)>48&&Math.abs(e.clientY-start.y)<Math.abs(delta)*.6)turn(delta>0?-1:1);
+      start=null;
+    };
+    q(".g-browse").onclick=e=>{
+      const act=e.target.closest("button")?.dataset.g;
+      if(act==="previousPage"||act==="nextPage")turn(act==="previousPage"?-1:1);
+      if(act?.startsWith("album:")){
+        view.kind=act.split(":")[1];view.index=0;view.dept="";
+        turn();
+      }
+      if(act==="readMore")ctx.go(view.kind,{detail:items()[view.index].id,dept:view.dept});
+    };
+    turn();
+    return camera(q(".g-camera"),"hand",ctx,r=>{
+      if(!r){indicator.style.left="50%";return}
+      indicator.style.left=clamp(r.palm*100,1,99)+"%";
+      checkWave(r);
+    },null,true);
+  }
+  G.studio=(main,page,ctx)=>({studio:menu,model,mirror,light,browse})[page](main,ctx);
 })();

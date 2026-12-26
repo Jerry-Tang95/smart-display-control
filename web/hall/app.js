@@ -129,7 +129,7 @@
     }
     function chrome() {
       const home=view.page==="home", section=view.page;
-      const studio=["studio","mirror","model","light"].includes(section);
+      const studio=["studio","mirror","model","light","browse"].includes(section);
       header.innerHTML=`<div class="g-row">
         ${home?"":circle("back","arrow-left","返回")}
         ${b("home",brand,"g-brand",'aria-label="广大医院首页"')}
@@ -197,8 +197,9 @@
           <h2>${h(c.title)}</h2>
           </div><span class="g-jump">${icon("arrow-up-right")}</span>`,"g-card");
       }).join("");
+      const browse=config.camera&&entries.length>1&&!view.subset?pill("browse","隔空翻页","hand","gold"):"";
       return `<div class="g-gallery">
-        ${heading(sections[kind][0],filters())}
+        <div class="g-heading"><div class="g-row"><h1>${sections[kind][0]}</h1>${browse}</div>${filters()}</div>
         ${cards?`<div class="g-tiles" data-count="${shown.length}">${cards}</div>`:`<div class="g-empty">该科室还没有发布内容。${pill("filter:","查看全部","layers")}</div>`}
         <div class="g-meta"><span>${shown.some(c=>c.sample)?guide[kind]:"详细信息以院方公示为准。"}</span>${pager}</div>
       </div>`;
@@ -293,7 +294,7 @@
       const paired=all.length>=2&&all[0].kind==="image"&&all[1].kind==="image";
       const mode=view.mode||(paired?(c.slide?"split":"pair"):"one");
       const caption=(m,i)=>h(m.caption||"画面 "+(i+1));
-      const img=(m,i)=>`<div class="g-frame">${photo(m,"",caption(m,i))}<span class="g-caption">${caption(m,i)}</span></div>`;
+      const img=(m,i)=>`<div class="g-frame">${photo(m,"",caption(m,i))}${all.length>1||m.caption?`<span class="g-caption">${caption(m,i)}</span>`:""}</div>`;
       let display;
       if(mode==="pair")display=img(all[0],0)+img(all[1],1);
       else if(mode==="split")display=`<div class="g-split">
@@ -373,6 +374,8 @@
     }
     function render(){
       stopMedia();
+      clearTimeout(timer);
+      q(".g-toast").hidden=true;
       root.dataset.page=view.page;
       root.classList.toggle("is-expanded",!!view.full);
       chrome();
@@ -382,7 +385,7 @@
       const article=q(".g-detail article");
       if(article)article.inert=!!view.full;
       if(!pages[view.page]){
-        cleanup=G.studio(main,view.page,{go,config,touch,notice,base});
+        cleanup=G.studio(main,view.page,{go,config,touch,notice,base,view,catalog});
       }
       const input=q(".g-split input");
       if(input)input.oninput=()=>input.parentElement.style.setProperty("--cut",input.value+"%");
@@ -431,6 +434,7 @@
       if(action==="spot")return go("projects",{map:true,side:view.side,area:arg},true);
       if(action==="angle")return go("projects",{map:true,side:n,area:view.area},true);
       if(action==="directory")return go("projects",{},true);
+      if(action==="browse")return go("browse",{kind:catalog[view.page]?view.page:"cases",dept:view.dept});
       if(action==="detail")return go(view.page,{detail:n,dept:view.dept,subset:view.subset});
       if(action==="department")return go(arg,{dept:c.department});
       if(action==="linked"){

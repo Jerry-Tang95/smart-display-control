@@ -787,7 +787,7 @@ def report(request: Request, body: dict):
         if music.get("playing") and not (state["music"]["enabled"] and music.get("id")):
             fail("背景音乐回报与开关状态不符")
         hall = body.get("hall", "")
-        if hall and (not hall_open(state) or hall not in (*HALL_ROUTES[:-1], "list", "mirror", "light")):
+        if hall and (not hall_open(state) or hall not in (*HALL_ROUTES[:-1], "list", "mirror", "light", "browse")):
             fail("展厅状态与当前指令不符")
         status = dict(
             version=version,
