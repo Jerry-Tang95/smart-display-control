@@ -695,7 +695,7 @@ function editScene(id, copy = false) {
       check("enabled", "启用场景", s.enabled) +
       "</div>" +
       '<div class="folder-picker"><div class="row"><select id="folderChoice" aria-label="素材文件夹" class="gap">' +
-      options([["", "选择素材文件夹"], ...groups.map((group,i) => [i, group.name + " · " + group.items.length + " 份"])], "") +
+      options([["", "选择素材文件夹"], ...groups.map((group,i) => [String(i), group.name + " · " + group.items.length + " 份"])], "") +
       "</select>" + btn("添加整个文件夹", "appendFolder", "", "primary") +
       '</div><small id="folderHint">按文件名顺序添加已启用素材，保存后固定清单。</small></div>' +
       '<details><summary>单独添加素材</summary><div class="row"><select id="choice" class="gap" aria-label="单个素材">' +

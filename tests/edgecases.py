@@ -51,7 +51,7 @@ def exercise(lab):
     page.click('nav [data-id="2"]')
     page.click('[data-action=editScene][data-id="1"]')
     page.drag_and_drop('dialog [data-index="0"]', 'dialog [data-index="2"]')
-    page.click("dialog .primary")
+    page.click("dialog form > button.primary")
     page.wait_for_selector("dialog", state="hidden")
     assert lab.get("catalog")["scenes"][0]["items"][-1]["id"] == 1
     print("Drag and drop PASS")

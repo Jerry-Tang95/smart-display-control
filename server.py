@@ -838,7 +838,9 @@ def update(resource: str, request: Request, body: dict):
                 if not isinstance(ids, list) or not ids:
                     fail("请先选择素材")
                 ids = {number(item, 1, 2**53) for item in ids}
-                affected = db.executemany("UPDATE media SET category=? WHERE id=?", [(category, i) for i in ids])
+                affected = db.executemany(
+                    "UPDATE media SET category=? WHERE id=?", [(category, i) for i in ids]
+                )
                 if affected.rowcount != len(ids):
                     fail("有素材已被删除，请刷新后重试", 409)
                 message = f"移动 {len(ids)} 份素材到文件夹 {category}"

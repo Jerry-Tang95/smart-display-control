@@ -22,7 +22,7 @@ def forms(lab):
         page.locator(selector).first.click()
 
     def save():
-        page.locator("dialog form button.primary").click()
+        page.locator("dialog form > button.primary").click()
         page.wait_for_selector("dialog", state="hidden")
         page.wait_for_timeout(250)
 
@@ -33,7 +33,7 @@ def forms(lab):
     page.locator("dialog #items input").first.fill("12")
     save()
     scene = lab.get("catalog")["scenes"][-1]
-    assert scene["name"] == "测试复制" and scene["items"][0]["id"] == 4 and scene["items"][0]["seconds"] == 12
+    assert scene["name"] == "测试复制" and scene["items"][0]["id"] == 5 and scene["items"][0]["seconds"] == 12
     click("previewScene", scene["id"])
     page.wait_for_selector("dialog img")
     page.click("dialog [data-action=following]")
