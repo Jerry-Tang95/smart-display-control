@@ -153,6 +153,8 @@ const hallAdmin = (() => {
           ${field("title",doctor?"医生姓名":"标题",initial.title,"text",'maxlength="32"')}
         </div>
         ${field("subtitle",doctor?"经院方核对的职称与方向":"副标题",initial.subtitle,"text",'maxlength="60"')}
+        ${kind==="projects"?`<div><h3>看图找项目 · 关联部位</h3><small>可多选。留空时仅在项目目录展示。</small>
+          <div class="actions">${Object.entries(G.regions).map(([key,label])=>check("region-"+key,label,initial.regions?.includes(key))).join("")}</div></div>`:""}
         <label>${doctor?"医生介绍":"内容介绍"}<textarea required name="body" rows="3" maxlength="400">${esc(initial.body)}</textarea></label>
         <label>可加入面诊清单的问题（选填）<input name="question" maxlength="80" value="${esc(initial.question)}"></label>
         <div>
@@ -226,7 +228,8 @@ const hallAdmin = (() => {
       submit.disabled=true;
       form.inert=true;
       try{
-        await save({kind,department,title,subtitle,body,question:question.trim(),media});
+        const regions=Object.keys(G.regions).filter(key=>form.elements["region-"+key]?.checked);
+        await save({kind,department,title,subtitle,body,question:question.trim(),media,regions});
         if(form.isConnected)modal.close();
       }catch(error){
         alert.textContent=error.message;

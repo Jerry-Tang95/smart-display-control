@@ -64,6 +64,15 @@ def guide(lab):
     assert "虚拟人物" in page.locator("article").inner_text()
     guest(page, "hospital", "tab:1")
     assert "1973" in page.locator(".g-story").inner_text()
+    guest(page, "projects", "faceMap", "angle:1")
+    assert page.locator(".g-site").count() == 7
+    for area in ("eyes", "brow", "cheek", "jaw", "skin", "chin", "nose"):
+        guest(page, "spot:" + area)
+        assert page.locator(".g-map-results .g-project").count() > 0
+    page.locator(".g-map-results .g-project").first.click()
+    guest(page, "back")
+    assert page.locator(".g-mark.chosen .g-site").inner_text() == "鼻部"
+    assert page.locator('[data-g="angle:1"]').get_attribute("aria-pressed") == "true"
     guest(page, "studio", "mirror", "smile")
     assert not page.locator('[data-g="consent"]').count()  # Paired camera defaults to off.
     guest(page, "showExpression")

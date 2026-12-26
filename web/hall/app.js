@@ -197,14 +197,69 @@
         <div class="g-meta"><span>${shown.some(c=>c.sample)?guide[kind]:"详细信息以院方公示为准。"}</span>${pager}</div>
       </div>`;
     }
+    function projectTile(c) {
+      return b("detail:"+c.id,`${photo(c.media[0],"","",true)}
+          <span><small>${departments[c.department]}</small>
+          <strong>${h(c.title)}</strong><span>${h(c.subtitle)}</span></span>${icon("chevron-right")}`,"g-project");
+    }
+    // Positions belong to the two fixed, fictional studio portraits only. They
+    // are never computed from a guest's face or from an uploaded photograph.
+    const spots={
+      brow:[[51,28],[25,28],11,22],
+      eyes:[[65,38],[27,38],89,30],
+      nose:[[49,46],[17,46],11,39],
+      cheek:[[68,45],[39,44],89,48],
+      skin:[[37,48],[30,51],11,56],
+      jaw:[[67,58],[47,59],89,66],
+      chin:[[51,64],[23,63],11,73]
+    };
+    const hasMap=catalog.projects.some(c=>c.regions?.length);
+    function faceMap() {
+      const side=view.side||0;
+      const areas=Object.keys(spots).filter(key=>catalog.projects.some(c=>c.regions?.includes(key)));
+      const selected=areas.includes(view.area)?view.area:areas.includes("jaw")?"jaw":areas[0];
+      const projects=catalog.projects.filter(c=>c.regions?.includes(selected));
+      const marks=areas.map(key=>{
+        const point=spots[key];
+        const [u,y]=point[side],[,,lx,ly]=point,x=12.5+u*.75;
+        const text=G.regions[key];
+        const pressed=key===selected;
+        return `<div class="g-mark ${pressed?"chosen":""}">
+          <svg aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none">
+          <path d="M${lx} ${ly}H${(lx+x)/2}L${x} ${y}"/></svg>
+          ${b("spot:"+key,text,"g-site",`aria-pressed="${pressed}" style="left:${lx}%;top:${ly}%"`)}
+          ${b("spot:"+key,"<i></i>","g-beacon",`aria-label="${text}位置" tabindex="-1" style="left:${x}%;top:${y}%"`)}
+          </div>`;
+      }).join("");
+      return `<div class="g-map">
+        <div class="g-map-panel">
+          <div class="g-plane">
+            ${photo({art:"outline",side},"","AI 部位示意")}
+            ${marks}
+          </div>
+          <span class="g-badge">AI 示意</span>
+          <div class="g-angles">
+           ${b("angle:0","正面","",`aria-pressed="${!side}"`)}
+           ${b("angle:1","侧面","",`aria-pressed="${!!side}"`)}
+          </div>
+        </div>
+        <article>
+          <div class="g-row"><div class="g-kicker">项目介绍</div>${pill("directory","全部项目","list")}</div>
+          <h1>${G.regions[selected]} <small>${pad(projects.length)} 项</small></h1>
+          <p>点亮感兴趣的部位，选择项目看案例、认识医生。</p>
+          <div class="g-map-results">${projects.map(projectTile).join("")}</div>
+          <small>${guide.projects}</small>
+        </article>
+      </div>`;
+    }
     function projects(){
+      if(view.map&&hasMap)return faceMap();
       const dept=view.dept||"";
       const all=catalog.projects.filter(c=>!dept||c.department===dept);
+      const toggle=hasMap?pill("faceMap","看图找项目","scan-face","gold"):"";
       return `<div class="g-gallery">
-        ${heading("项目介绍",filters())}
-        <div class="g-projects">${all.map(c=>b("detail:"+c.id,`${photo(c.media[0],"","",true)}
-          <span><small>${departments[c.department]}</small>
-          <strong>${h(c.title)}</strong><span>${h(c.subtitle)}</span></span>${icon("chevron-right")}`,"g-project")).join("")||
+        <div class="g-heading"><div class="g-row"><h1>项目介绍</h1>${toggle}</div>${filters()}</div>
+        <div class="g-projects">${all.map(projectTile).join("")||
           '<div class="g-empty">该科室暂无项目</div>'}</div>
         <div class="g-meta">${guide.projects}</div>
       </div>`;
@@ -348,6 +403,10 @@
       }
       if(action==="tab")return go("hospital",{tab:n},true);
       if(action==="filter")return go(view.page,{dept:arg},true);
+      if(action==="faceMap")return go("projects",{map:true});
+      if(action==="spot")return go("projects",{map:true,side:view.side,area:arg},true);
+      if(action==="angle")return go("projects",{map:true,side:n,area:view.area},true);
+      if(action==="directory")return go("projects",{},true);
       if(action==="detail")return go(view.page,{detail:n,dept:view.dept});
       if(action==="department")return go(arg,{dept:c.department});
       if(action==="related")return go(arg,{detail:Number(sub),dept:c.department});

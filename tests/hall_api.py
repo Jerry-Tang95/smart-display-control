@@ -43,6 +43,7 @@ def publish(lab):
     for bad in (dict(idle=0), dict(idle=True), dict(camera=2), dict(cards=[None]),
                 dict(cards=[dict(item(mid), media=[])]), dict(cards=[item(mid + 9000)]),
                 dict(cards=[dict(item(mid), department="unknown")]), dict(samples=[]),
+                dict(cards=[dict(item(mid), kind="projects", regions=["invalid"])]),
                 dict(cards=[dict(item(mid), media=item(mid)["media"] * 2)])):
         rejected = dict(doc, config=dict(config, **bad))
         assert lab.admin.post("/api/hall", data=rejected).status == 400, bad.keys()

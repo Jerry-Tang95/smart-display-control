@@ -176,6 +176,7 @@ def allowed_music(state):
 
 HALL_KINDS = ("cases", "projects", "doctors", "hospital")
 HALL_DEPARTMENTS = ("jaw", "plastic", "aesthetic", "skin")
+HALL_REGIONS = ("brow", "eyes", "nose", "cheek", "skin", "jaw", "chin")
 HALL_ROUTES = ("home", *HALL_KINDS, "studio", "model", "close")
 
 
@@ -230,6 +231,11 @@ def hall_document(db, body):
             question=label(raw["question"], 80) if raw.get("question") else "",
             media=[],
         )
+        if kind == "projects":
+            regions = raw.get("regions", [])
+            if not isinstance(regions, list) or any(key not in HALL_REGIONS for key in regions):
+                fail("请选择有效的项目部位")
+            card["regions"] = list(dict.fromkeys(regions))
         files = raw.get("media")
         if not isinstance(files, list) or not 1 <= len(files) <= 12:
             fail("每张展厅卡片需关联 1 至 12 份素材")
