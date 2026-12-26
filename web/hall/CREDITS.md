@@ -8,11 +8,13 @@
 
 ## 三维科普模型
 
+“整体轮廓”使用 Blender Studio 发布的独立头部雕塑 [Head (Sculpting) — Realistic by Dan Ulrich](https://commons.wikimedia.org/wiki/File:Head_(Sculpting)_-_Realistic_by_Dan_Ulrich_(CC0).stl)，[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)。原始 84,544,084 字节 STL 由 tools/pack-sculpture.py 核验文件并简化为 69,000 个三角面，前端用程序添加眼球几何、雕塑材质和等高线。这一视图与骨骼视图分别使用独立通用素材，没有配准或测量功能。
+
 BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International.
 
 [许可](https://creativecommons.org/licenses/by/4.0/) · [原始数据](https://dbarchive.biosciencedbc.jp/en/bodyparts3d/download.html) · [原始授权页](https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html) · [OMF Atlas](https://github.com/zuxine/OMFAtlas) · [Human Atlas](https://github.com/ashemag/human-atlas/tree/7a383d3ee2759e3ddf157c704fb8814fd0c50bcb)
 
-本项目从已有 OMF Atlas 数据副本选择 BodyParts3D 4.0 的皮肤、外耳、左右颧骨、左右上颌骨和下颌骨。源数据已做坐标转换及颈部裁剪，外耳来自 Human Atlas 简化网格。使用 tools/pack-head.mjs 重新居中并量化坐标和索引，在浏览器中平滑、着色、分层并调整显示比例。仅为通用教学示意，和人物照片没有对应关系。没有使用患者检查数据。著作权人与许可人未为本展厅背书。
+本项目从已有 OMF Atlas 数据副本选择 BodyParts3D 4.0 的皮肤、外耳、左右颧骨、左右上颌骨、下颌骨及周围颅骨。源数据已做坐标转换及颈部裁剪，外耳来自 Human Atlas 简化网格。使用 tools/pack-head.mjs 重新居中并量化坐标和索引，在浏览器中平滑、着色、分层并调整显示比例。仅为通用教学示意，和人物照片没有对应关系。没有使用患者检查数据。著作权人与许可人未为本展厅背书。
 
 ## 本机视觉识别
 

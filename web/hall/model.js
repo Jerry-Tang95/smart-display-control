@@ -26,24 +26,54 @@
     varying vec3 vnormal;
     uniform int layer;
     uniform float fade;
+    uniform float bandwidth;
     void main(){
       vec3 n=normalize(vnormal);
       if(n.z<0.)n=-n;
-      vec3 key=normalize(vec3(-0.64,0.88,0.58));
-      float light=clamp((dot(key,n)+.14)/1.14,.0,1.);
+      vec3 key=normalize(vec3(-0.66,0.83,0.74));
+      float light=clamp((dot(key,n)+.22)/1.22,.0,1.);
       float fill=max(0.,dot(normalize(vec3(.85,.24,-.3)),n));
       float gleam=pow(max(0.,dot(normalize(key+vec3(0.,0.,1.)),n)),18.);
       float rim=pow(1.-n.z,2.);
-      vec3 cool=vec3(.23,.37,.36), bright=vec3(1.,.97,.86);
-      if(layer==1){cool=vec3(.44,.23,.09);bright=vec3(1.,.82,.46);}
-      vec3 color=mix(cool,bright,sqrt(light))+.5*fill*vec3(.98,.82,.57)+.1*gleam+.19*rim;
+      vec3 cool=vec3(.055,.19,.20), bright=vec3(.78,.92,.83);
+      if(layer==1){cool=vec3(.55,.24,.08);bright=vec3(1.,.83,.49);}
+      vec3 color=mix(cool,bright,pow(light,.86))+.64*fill*vec3(1.,.81,.53)+.12*gleam+.22*rim;
       float alpha=fade;
       if(layer==2){
-        color=vec3(.49,.91,.87)*(.45+.38*light+.42*rim);
-        alpha+=.32*rim;
+        float line=pow(.5+.5*cos(local.y*1.35),9.);
+        color=vec3(.51,.90,.88)*(.50+.36*light+.39*rim);
+        alpha+=.45*rim+.045*line;
       }
-      // Subtle fade at the open inferior neck crop.
-      alpha*=smoothstep(-143.,-103.,local.y);
+      if(layer==3){
+        color=vec3(.37,.79,.73)*(.24+.6*light+.43*rim);
+      }
+      if(layer==0){
+        color=mix(color,vec3(.96,.78,.56)*(.24+.76*light),.26);
+        color+=vec3(.02,.09,.08)*pow(1.-n.z,1.1);
+        color+=vec3(.9,.67,.33)*pow(max(0.,dot(n,normalize(vec3(.98,.44,.05)))),8.)*.42;
+        if(bandwidth>0.){
+          // Contours are a surface treatment, anchored to the 3D vertices.
+          float phase=local.y+.14*local.z+.0018*local.x*local.x;
+          float line=smoothstep(.81,.995,cos(phase*1.36));
+          float ring=smoothstep(.975,1.,cos(phase*.272));
+          float points=smoothstep(.956,.997,cos(local.x*1.75))*line;
+          color=vec3(.012,.083,.092)+vec3(.13,.49,.46)*pow(light,.84)+.32*fill*vec3(1.,.67,.39);
+          color+=vec3(.3,.83,.85)*(.2*line+.26*ring+.55*points)*bandwidth*(.45+.5*n.z);
+          color+=vec3(.9,.69,.36)*(.52*rim+.23*gleam+1.2*pow(max(0.,dot(n,normalize(vec3(.99,.5,.08)))),7.));
+        }
+      }
+      if(layer==4){
+        // Carved irises stay in object space when the bust is turned.
+        vec2 eye=vec2(abs(local.x)-31.9,local.y-18.9);
+        float d=length(eye);
+        float ring=smoothstep(2.1,3.,d)*(1.-smoothstep(4.5,5.7,d));
+        vec3 iris=vec3(.068,.15,.14)+ring*vec3(.27,.29,.18);
+        vec3 stone=vec3(.82,.91,.82)*(.6+.4*light);
+        color=mix(iris,stone,smoothstep(5.4,5.9,d))*(1.-.4*smoothstep(0.,5.,eye.y));
+        color+=.69*pow(max(0.,dot(normalize(key+vec3(0.,0.,1.)),n)),155.);
+        if(bandwidth>0.)color=color*vec3(.34,.59,.63)+vec3(.01,.046,.04)+ring*vec3(.08,.06,.02);
+      }
+      alpha*=smoothstep(-133.,-100.,local.y);
       gl_FragColor=vec4(color,alpha);
     }`;
   function geometry({n,vertices,id}){
@@ -92,11 +122,25 @@
         norms[i]/=len;norms[i+1]/=len;norms[i+2]/=len;
       }
     }
-    unit();soften(norms,id==="FJ2810"?.38:.18);unit();
+    unit();soften(norms,id==="FJ2810"?.38:id==="bust"?.6:.18);unit();
     return {coords,norms,indices};
   }
+  function eyes(){
+    const coords=[],norms=[],indices=[];
+    for(const side of [-1,1]){
+      for(let i=0;i<=32;i++)for(let j=0;j<=48;j++){
+        const u=(i/32-.5)*Math.PI,v=j/24*Math.PI;
+        const x=Math.cos(u)*Math.cos(v),y=Math.sin(u),z=Math.cos(u)*Math.sin(v);
+        const k=coords.length/3;
+        coords.push(side*31.9+x*13.1,18.5+y*13.1,70+z*13.1);
+        norms.push(x,y,z);
+        if(i<32&&j<48)indices.push(k,k+49,k+1,k+1,k+49,k+50);
+      }
+    }
+    return {coords:new Float32Array(coords),norms:new Float32Array(norms),indices:new Uint16Array(indices)};
+  }
   function renderer(canvas,model){
-    const gl=canvas.getContext("webgl",{alpha:true,antialias:true,premultipliedAlpha:false});
+    const gl=canvas.getContext("webgl",{alpha:true,antialias:true,premultipliedAlpha:true});
     if(!gl)throw Error("WebGL unavailable");
     const program=gl.createProgram();
     for(const [type,source] of [[gl.VERTEX_SHADER,vert],[gl.FRAGMENT_SHADER,frag]]){
@@ -110,15 +154,16 @@
     gl.useProgram(program);
     const at=name=>gl.getAttribLocation(program,name), uni=name=>gl.getUniformLocation(program,name);
     const p=at("pos"),n=at("normal"),r=uni("rot"),s=uni("scale"),l=uni("layer"),f=uni("fade");
+    const bandwidth=uni("bandwidth");
     const buffers=[];
     function buffer(data,target=gl.ARRAY_BUFFER){
       const b=gl.createBuffer();buffers.push(b);
       gl.bindBuffer(target,b);gl.bufferData(target,data,gl.STATIC_DRAW);return b;
     }
     const groups={};
-    for(const [key,parts] of Object.entries(model)){
+    for(const [key,parts] of Object.entries({...model,portrait:[G.sculpture],eyes:[{geometry:eyes()}]})){
       groups[key]=parts.map(part=>{
-        const {coords,norms,indices}=geometry(part);
+        const {coords,norms,indices}=part.geometry??=geometry(part);
         return [buffer(coords),buffer(norms),buffer(indices,gl.ELEMENT_ARRAY_BUFFER),indices.length];
       });
     }
@@ -134,19 +179,31 @@
       }
     }
     return {
-      paint({yaw,tilt,zoom,part}){
+      paint({yaw,tilt,zoom,part,context,contours}){
         const {width:w,height:h}=canvas;
         const factor=zoom*Math.min(h/147,w/124);
         gl.viewport(0,0,w,h);
         gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
         gl.uniform2f(r,yaw,tilt);gl.uniform2f(s,factor/w,factor/h);
-        if(part==="surface")draw("surface",0,1);
-        else{
+        gl.uniform1f(bandwidth,contours?Math.min(factor/4,1):0);
+        if(part==="surface"){
+          gl.colorMask(false,false,false,false);draw("portrait",0,1);
+          gl.colorMask(true,true,true,true);draw("portrait",0,1);
+          draw("eyes",4,1);
+        }else{
+          if(context>0){
+            const surroundings=["reference","upper","lower","cheek"].filter(key=>key!==part);
+            gl.colorMask(false,false,false,false);
+            surroundings.forEach(key=>draw(key,3,1));
+            gl.colorMask(true,true,true,true);
+            surroundings.forEach(key=>draw(key,3,.65*context));
+            gl.clear(gl.DEPTH_BUFFER_BIT);
+          }
           draw(part,1,1);
           gl.clear(gl.DEPTH_BUFFER_BIT);
           // Depth prepass avoids accumulating translucent internal surfaces.
           gl.colorMask(false,false,false,false);draw("surface",2,1);
-          gl.colorMask(true,true,true,true);draw("surface",2,.24);
+          gl.colorMask(true,true,true,true);draw("surface",2,.11);
         }
       },
       dispose(){
@@ -165,11 +222,33 @@
     });
     size.observe(canvas);
     const pointers=new Map();
+    let animation=0;
+    function paint(){
+      cancelAnimationFrame(animation);
+      animation=requestAnimationFrame(()=>scene.paint(data));
+    }
+    function transition(from){
+      if(matchMedia("(prefers-reduced-motion: reduce)").matches)return paint();
+      cancelAnimationFrame(animation);
+      const target={...data},start=performance.now();
+      const angle=target.yaw-from.yaw;
+      const shortest=Math.atan2(Math.sin(angle),Math.cos(angle));
+      const animate=at=>{
+        const t=G.ui.clamp((at-start)/440,0,1),progress=t*t*(3-2*t);
+        data.yaw=from.yaw+shortest*progress;
+        data.tilt=from.tilt+(target.tilt-from.tilt)*progress;
+        data.zoom=from.zoom+(target.zoom-from.zoom)*progress;
+        scene.paint(data);
+        if(t<1)animation=requestAnimationFrame(animate);
+      };
+      animation=requestAnimationFrame(animate);
+    }
     let pinch;
     const distance=()=>{
       const [a,b]=[...pointers.values()];return Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);
     };
     canvas.onpointerdown=e=>{
+      cancelAnimationFrame(animation);
       canvas.setPointerCapture(e.pointerId);
       pointers.set(e.pointerId,e);
       if(pointers.size===2)pinch=distance();
@@ -184,9 +263,9 @@
         data.yaw+=(e.clientX-prev.clientX)*5/canvas.clientWidth;
         data.tilt=G.ui.clamp(data.tilt-(e.clientY-prev.clientY)*3/canvas.clientHeight,-.75,.75);
       }
-      scene.paint(data);
+      paint();
     };
     canvas.onlostpointercapture=canvas.onpointercancel=canvas.onpointerup=e=>pointers.delete(e.pointerId);
-    return {paint:()=>scene.paint(data),dispose(){size.disconnect();scene.dispose()}};
+    return {paint,transition,dispose(){cancelAnimationFrame(animation);size.disconnect();scene.dispose()}};
   };
 })();

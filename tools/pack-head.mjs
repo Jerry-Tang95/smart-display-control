@@ -7,6 +7,10 @@ const [, , source, dest] = process.argv;
 const { parts } = JSON.parse(fs.readFileSync(path.join(source, "hi.json")));
 const groups = {
   surface: ["FJ2810", "FJ2811"],
+  reference: [
+    "FJ3200","FJ3265","FJ3272","FJ3274","FJ3281","FJ3309",
+    "FJ3371","FJ3378","FJ3380","FJ3386","FJ3394"
+  ],
   cheek: ["FJ3287", "FJ3392"],
   upper: ["FJ3269", "FJ3375"],
   lower: ["FJ3289"]

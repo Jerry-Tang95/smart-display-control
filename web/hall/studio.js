@@ -3,7 +3,7 @@
   const G=window.Guangda;
   let atlas;
   function sculpture(){
-    return atlas??=Promise.all(["model.js","atlas.js"].map(name=>new Promise((resolve,reject)=>{
+    return atlas??=Promise.all(["model.js","atlas.js","sculpture.js"].map(name=>new Promise((resolve,reject)=>{
       const script=document.createElement("script");
       script.src=G.base+name;
       script.onload=resolve;
@@ -161,7 +161,7 @@
   function model(main,ctx){
     const {icon,b,circle,pill,clamp}=G.ui;
     const parts={
-      surface:["整体轮廓","左右拖动头模，观察正面、斜侧面和侧面的轮廓。",-.55],
+      surface:["整体轮廓","左右拖动，双指缩放。点选下方部位，切换到骨骼示意。",-.55],
       cheek:["颧骨","选中左右颧骨，转到斜侧方，看看它们在面中部的位置。",-.6],
       upper:["上颌骨","转动模型，看看上颌骨与鼻部、眼眶之间的位置关系。",-.45],
       lower:["下颌骨","从耳前沿着下颌骨的下缘，找到正中的颏部。",-.97]
@@ -177,18 +177,27 @@
         <div class="g-kicker">3D 立体展台　/　颌面外科</div>
         <h1>整体轮廓</h1><p>${parts.surface[1]}</p>
         <div class="g-parts">${Object.entries(parts).map(([id,[name]])=>b("part:"+id,name,"",`aria-pressed="${id==="surface"}"`)).join("")}</div>
+        <label class="g-opacity" hidden>独立观察<input type="range" min="0" max="100" value="60" aria-label="周围骨骼显示程度">周围骨骼</label>
+        <div class="g-finish g-row">${b("weave","等高线","","aria-pressed=true")}${b("jade","玉石质感","","aria-pressed=false")}</div>
         <div class="g-camera"></div>
         ${pill("departmentCases","浏览颌面外科案例","images","gold")}
-        <small>人体解剖参考模型 · 仅供科普<br>BodyParts3D © The Database Center for Life Science · CC BY 4.0</small>
+        <small>外观雕塑与解剖模型独立展示，均为科普示意。<br>BodyParts3D © The Database Center for Life Science · CC BY 4.0</small>
       </article>
     </div>`;
     const canvas=main.querySelector("canvas");
-    const data={yaw:-.55,tilt:0,zoom:1,part:"surface"};
+    const data={yaw:-.55,tilt:0,zoom:1,part:"surface",context:.6,contours:true};
     let scene,disposed=false,stop;
+    const strength=main.querySelector(".g-opacity input");
+    strength.oninput=()=>{
+      data.context=strength.valueAsNumber/100;
+      scene?.paint();
+    };
     const set=key=>{
       data.part=key;data.yaw=parts[key][2];data.tilt=0;
       main.querySelector("h1").textContent=parts[key][0];
       main.querySelector("p").textContent=parts[key][1];
+      strength.parentElement.hidden=key==="surface";
+      stage.querySelector(".g-finish").hidden=key!=="surface";
       main.querySelectorAll(".g-parts button").forEach(el=>el.setAttribute("aria-pressed",el.dataset.g==="part:"+key));
     };
     const stage=main.querySelector(".g-model");
@@ -196,6 +205,11 @@
       const action=e.target.closest("button")?.dataset.g;
       if(!action)return;
       if(action==="departmentCases")return ctx.go("cases",{dept:"jaw"});
+      const previous={...data};
+      if(action==="weave"||action==="jade"){
+        data.contours=action==="weave";
+        for(const button of stage.querySelectorAll(".g-finish button"))button.setAttribute("aria-pressed",button.dataset.g===action);
+      }
       if(action.startsWith("part:"))set(action.split(":")[1]);
       if(["left","right","front","reset"].includes(action)){
         data.yaw=({left:-1.45,right:1.45,front:0,reset:parts[data.part][2]})[action];
@@ -203,7 +217,9 @@
         if(action==="reset")data.zoom=1;
       }
       if(["closer","farther"].includes(action))data.zoom=clamp(data.zoom+(action==="closer"?.18:-.18),.7,1.9);
-      scene?.paint();
+      if(["left","right","front","reset"].includes(action)||action.startsWith("part:"))
+        scene?.transition(previous);
+      else scene?.paint();
     };
     function fallback(){
       if(disposed)return;
@@ -211,6 +227,8 @@
       scene?.dispose();scene=null;
       stage.querySelector(".g-stage").innerHTML=G.ui.photo({art:"outline",side:1})+'<span class="g-caption">AI 侧面示意 · 三维图形暂不可用</span>';
       stage.querySelector(".g-parts").hidden=true;
+      stage.querySelector(".g-finish").hidden=true;
+      strength.parentElement.hidden=true;
       stage.querySelector(".g-camera").hidden=true;
       stage.querySelector("p").textContent="可以先从示意案例查看正面和侧面。";
     }
