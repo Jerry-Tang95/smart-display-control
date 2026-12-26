@@ -3,6 +3,15 @@ const hallAdmin = (() => {
   "use strict";
   const G = window.Guangda;
   const columns = G.defaults.samples;
+  const jawGroups = Object.entries(G.jawGroups || {});
+  const jawLabels = (card) => card.department === "jaw"
+    ? jawGroups.filter(([id]) => card.jaw_groups?.includes(id)).map(([, label]) => label).join("、")
+    : "";
+  function cardScope(card) {
+    const dept = G.departments[card.department] || "广大医院";
+    const groups = jawLabels(card);
+    return groups ? dept + " · " + groups : dept;
+  }
   const routes = ["home", ...columns, "studio", "model", "close"];
   const labels = {
     home: "展厅首页",
@@ -90,10 +99,13 @@ const hallAdmin = (() => {
     dialog(
       "在大屏展示资料",
       `<div class="he-guide">
-      <label>搜索已发布内容<input type="search" placeholder="医生姓名、方向、项目或案例" autocomplete="off" maxlength="100"></label>
+      <label>搜索已发布内容<input type="search" placeholder="医生姓名、子分类、项目或案例" autocomplete="off" maxlength="100"></label>
       <div class="fields">
       ${select("kind", "栏目", [["", "全部栏目"], ...kinds.map((k) => [k, title(k)])], "")}
       ${select("dept", "科室", [["", "全部科室"], ...Object.entries(G.departments)], "")}
+      <div class="he-guide-jaw" hidden>
+        ${select("jaw_group", "子分类", [["", "全部子分类"], ...jawGroups], "")}
+      </div>
       </div>
       <small role="status"></small>
       <div class="he-choices"></div>
@@ -103,16 +115,21 @@ const hallAdmin = (() => {
     const root = modal.querySelector(".he-guide");
     const kind = root.querySelector("[name=kind]");
     const dept = root.querySelector("[name=dept]");
+    const group = root.querySelector("[name=jaw_group]");
+    const groupField = root.querySelector(".he-guide-jaw");
     const search = root.querySelector("input");
     const choices = root.querySelector(".he-choices");
     const normalise = (s) => s.toLowerCase().replace(/\s/g, "");
     function show() {
+      group.disabled = groupField.hidden = dept.value !== "jaw";
+      if (group.disabled) group.value = "";
       const term = normalise(search.value);
       const rows = all
         .map((card, i) => {
-          if ((kind.value && kind.value !== card.kind) || (dept.value && dept.value !== card.department))
+          if ((kind.value && kind.value !== card.kind) || (dept.value && dept.value !== card.department)
+              || (group.value && !card.jaw_groups?.includes(group.value)))
             return "";
-          const scope = G.departments[card.department] || "广大医院";
+          const scope = cardScope(card);
           if (!normalise(scope + title(card.kind) + card.title + card.subtitle).includes(term)) return "";
           return `<button type="button" data-guide="${i}">
           ${icon(G.sections[card.kind][1])}<span>
@@ -187,7 +204,7 @@ const hallAdmin = (() => {
       const covers = list()
         .map(
           (card, i) => `<div class="he-entry">${thumb(card.media[0].id)}<div>
-        <small>${title(card.kind)} · ${G.departments[card.department] || "广大医院"} · ${card.media.length} 份素材</small>
+        <small>${title(card.kind)} · ${cardScope(card)} · ${card.media.length} 份素材</small>
         <h3>${esc(card.title)}</h3><span>${esc(card.subtitle)}</span></div>
         <div class="actions">${press("open:" + i, "编辑")}${move(i, list().length)}</div></div>`,
         )
@@ -370,6 +387,13 @@ const hallAdmin = (() => {
           ${kind === "hospital" ? "" : select("department", "科室", Object.entries(G.departments), initial.department)}
           ${field("title", doctor ? "医生姓名" : "标题", initial.title, "text", 'maxlength="32"')}
         </div>
+        ${kind === "hospital" ? "" : `<fieldset class="he-jaw-groups" hidden disabled>
+          <legend>颌面外科子分类</legend>
+          <div>${jawGroups.map(([id, label]) => `<label class="check">
+            <input type="checkbox" name="jaw_groups" value="${id}" ${initial.jaw_groups?.includes(id) ? "checked" : ""}>${label}
+          </label>`).join("")}</div>
+          <small>可多选。留空时仍在颌面外科展示。</small>
+        </fieldset>`}
         ${field("subtitle", doctor ? "经院方核对的职称与方向" : "副标题", initial.subtitle, "text", 'maxlength="60"')}
         ${
           kind === "projects"
@@ -423,7 +447,7 @@ const hallAdmin = (() => {
           .map((card) =>
             check(
               "linked-" + card.ref,
-              title(card.kind) + " · " + esc(card.title),
+              [title(card.kind), jawLabels(card), esc(card.title)].filter(Boolean).join(" · "),
               chosenLinks.has(card.ref),
             ),
           )
@@ -435,8 +459,16 @@ const hallAdmin = (() => {
       measure();
     }
     if (relations) {
-      form.elements.department.onchange = renderLinks;
-      renderLinks();
+      const groupField = form.querySelector(".he-jaw-groups");
+      const updateDepartment = () => {
+        groupField.hidden = groupField.disabled = form.elements.department.value !== "jaw";
+        if (groupField.disabled) {
+          for (const input of groupField.elements) input.checked = false;
+        }
+        renderLinks();
+      };
+      form.elements.department.onchange = updateDepartment;
+      updateDepartment();
     }
     const selection = () =>
       available
@@ -507,7 +539,8 @@ const hallAdmin = (() => {
         alert.textContent = "请关联至少一份素材。";
         return;
       }
-      const { department = "", title, subtitle, body, question } = Object.fromEntries(new FormData(form));
+      const fields = new FormData(form);
+      const { department = "", title, subtitle, body, question } = Object.fromEntries(fields);
       submit.disabled = true;
       form.inert = true;
       try {
@@ -520,6 +553,7 @@ const hallAdmin = (() => {
         await save({
           kind,
           department,
+          ...(department === "jaw" ? { jaw_groups: fields.getAll("jaw_groups") } : {}),
           title,
           subtitle,
           body,

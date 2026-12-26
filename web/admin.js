@@ -279,6 +279,41 @@ const durationOptions = [
   [60, "接管 60 分钟"],
   [0, "直到手动恢复"],
 ];
+let shufflePending = false;
+function shuffleUnavailable(state) {
+  if (state.hall?.standby) return "待机时不能随机播放";
+  if (state.mode === "安全保底") return "安全保底时不能随机播放";
+  const items = state.scene.items;
+  return items.some((item) => item.id !== items[0].id) ? "" : "随机播放需要当前场景有至少两种不同素材";
+}
+function playbackActions(state) {
+  const active = !!state.shuffle?.length;
+  const reason = shuffleUnavailable(state);
+  const hint = active
+    ? "点击关闭，按场景原顺序继续播放"
+    : "从下一条开始随机播放当前场景的素材，保留原始顺序";
+  return `<div class="play-actions">
+    ${admin() ? btn(icon("moon") + "待机", "switch", catalog.standby) : ""}
+    <button type="button" data-action="shuffle" data-id="${+!active}" aria-pressed="${active}"
+      title="${reason || hint}" ${reason ? 'aria-describedby="shuffle-note"' : ""}
+      ${reason || shufflePending ? "disabled" : ""}>
+      ${icon("shuffle")}随机播放<span class="shuffle-switch" aria-hidden="true"></span>
+    </button>
+    ${btn(icon("rotate-ccw") + "恢复自动", "auto", "", "primary")}
+  </div>${reason ? `<small id="shuffle-note">${reason}</small>` : ""}`;
+}
+async function setShuffle(enabled) {
+  if (shufflePending || !status || shuffleUnavailable(status.state)) return;
+  shufflePending = true;
+  $('[data-action="shuffle"]').disabled = true;
+  try {
+    await control("shuffle", undefined, undefined, { enabled, cursor: status.state.cursor });
+  } finally {
+    shufflePending = false;
+    const button = $('[data-action="shuffle"]');
+    if (button && status) button.disabled = !!shuffleUnavailable(status.state);
+  }
+}
 function dashboard() {
   const { screen, state } = status,
     r = screen.report;
@@ -289,6 +324,7 @@ function dashboard() {
     state.version,
     r.version,
     r.index,
+    r.order,
     r.ended,
     r.muted,
     screen.online,
@@ -300,6 +336,8 @@ function dashboard() {
   ]);
   if (key !== signature) {
     signature = key;
+    // The report indexes the published scene, even when the player reshuffles each round.
+    const order = r.order?.length ? r.order : state.shuffle?.length ? state.shuffle : scene?.items.keys();
     const minutes = $("#minutes")?.value ?? 15;
     const section = screen.online && hallAdmin.title(r.hall);
     const title = section || (screen.online ? r.scene || "等待电视回报" : "电视离线");
@@ -322,10 +360,7 @@ function dashboard() {
       })
       .join("");
     main.innerHTML =
-      bar(
-        (admin() ? btn(icon("moon") + "待机", "switch", catalog.standby) : "") +
-          btn(icon("rotate-ccw") + "恢复自动", "auto", "", "primary"),
-      ) +
+      bar(playbackActions(state)) +
       hallAdmin.controls(state, screen) +
       '<div class="grid"><section class="monitor panel"><div class="line"><h2>' +
       icon("monitor") +
@@ -379,26 +414,26 @@ function dashboard() {
           " 条素材 · " +
           (scene.loop ? "循环播放" : "单次播放")
         : "等待同步") +
-      '</span></div><div class="items">' +
-      (scene?.items
-        .map(
-          (entry, i) =>
-            '<button type="button" data-action="preview" data-id="' +
-            entry.id +
-            '" class="item ' +
-            (r.index === i ? "playing" : "") +
-            '">' +
-            thumb(entry.id) +
-            '<span class="item-title"><strong class="ell">' +
-            esc(entry.name) +
-            "</strong><small>" +
-            itemTime(entry) +
-            (r.index === i ? " · " + (r.ended ? "已结束" : r.paused ? "已暂停" : "播放中") : "") +
-            "</small></span>" +
-            icon("expand") +
-            "</button>",
-        )
-        .join("") || "") +
+      "</span></div>" +
+      (scene && state.shuffle?.length
+        ? '<small class="shuffle-info">随机播放已开启 · ' +
+          (scene.loop ? "每轮重新打乱顺序" : "仅播放一轮") +
+          "。切换场景、切换计划或恢复自动后按原顺序播放。</small>"
+        : "") +
+      '<div class="items">' +
+      (scene
+        ? Array.from(order, (i) => {
+            const entry = scene.items[i];
+            const playing = r.index === i;
+            const progress = r.ended ? "已结束" : r.paused ? "已暂停" : "播放中";
+            return `<button type="button" data-action="preview" data-id="${entry.id}" class="item ${playing ? "playing" : ""}">
+              ${thumb(entry.id)}
+              <span class="item-title"><strong class="ell">${esc(entry.name)}</strong>
+              <small>${itemTime(entry)}${playing ? " · " + progress : ""}</small></span>
+              ${icon("expand")}
+            </button>`;
+          }).join("")
+        : "") +
       "</div></section>";
     if (actual && state.manual) {
       const end = state.manual.until;
@@ -1271,6 +1306,7 @@ async function remove(resource, id) {
   toast("已删除");
 }
 const actions = {
+  shuffle: setShuffle,
   exhibit: (id) => control("exhibit", undefined, undefined, {target: hallAdmin.routes[id]}),
   guide: hallAdmin.guide,
   nav: async (id) => {

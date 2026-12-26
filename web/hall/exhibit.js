@@ -68,7 +68,9 @@
     const { h, b, photo, icon } = G.ui;
     const [id, , , , , topic] = region;
     const options = ctx.catalog.projects.filter((c) => c.regions?.includes(id));
-    const focus = options.find((c) => !c.sample) || options.find((c) => c.topic === topic) || options[0];
+    const focus = options.find((c) => !c.sample) ||
+      (id === "chin" && options.find((c) => c.jaw_groups?.includes("genioplasty"))) ||
+      options.find((c) => c.topic === topic) || options[0];
     const dept = focus?.department;
     const shortcuts = ["cases", "projects", "doctors"]
       .map((kind, i) => {

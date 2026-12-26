@@ -70,6 +70,10 @@ def publish(lab):
         dict(cards=[dict(item(mid), media=[])]),
         dict(cards=[item(mid + 9000)]),
         dict(cards=[dict(item(mid), department="unknown")]),
+        dict(cards=[dict(item(mid), jaw_groups="orthognathic")]),
+        dict(cards=[dict(item(mid), jaw_groups=["unknown"])]),
+        dict(cards=[dict(item(mid), department="skin", jaw_groups=["maxillofacial"])]),
+        dict(cards=[dict(item(mid), kind="hospital", jaw_groups=["genioplasty"])]),
         dict(samples=[]),
         dict(cards=[dict(item(mid), kind="projects", regions=["invalid"])]),
         dict(cards=[dict(item(mid), related=[1])]),
@@ -120,6 +124,18 @@ def publish(lab):
     assert device.get("/api/exhibit").status == 403 and device.get(f"/media/{mid}").status == 403
     lab.post("control", dict(action="auto"))
     assert device.get("/api/exhibit").json() == live
+    groups = ["orthognathic", "genioplasty"]
+    tagged = dict(config, cards=[dict(item(mid), jaw_groups=[*groups, groups[0]])])
+    doc.update(lab.post("hall", dict(doc, config=tagged, action="draft")))
+    assert lab.get("hall")["draft"]["cards"][0]["jaw_groups"] == groups
+    assert "jaw_groups" not in lab.get("guide")["cards"][0]
+    assert device.get("/api/exhibit").json() == live
+    doc.update(lab.post("hall", dict(doc, config=tagged)))
+    assert device.get("/api/exhibit").json()["cards"][0]["jaw_groups"] == groups
+    entry = lab.get("guide")["cards"][0]
+    assert set(entry) == {"kind", "department", "title", "subtitle", "jaw_groups"}
+    assert entry["jaw_groups"] == groups
+    print("Jaw group validation, draft isolation and published guide metadata PASS")
     doc.update(lab.post("hall", dict(doc, config=dict(config, cards=[], enabled=0))))
     assert lab.admin.get("/api/guide").status == 409
     assert device.get("/api/exhibit").status == 403 and device.get(f"/media/{mid}").status == 403

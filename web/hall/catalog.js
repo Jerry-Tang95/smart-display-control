@@ -3,6 +3,7 @@
   "use strict";
   const base = new URL(".", document.currentScript.src).href;
   const departments = { jaw: "颌面外科", plastic: "整形外科", aesthetic: "无创科", skin: "皮肤科" };
+  const jawGroups = { orthognathic: "正颌", maxillofacial: "颌面", genioplasty: "颏成型" };
   const regions = {
     brow: "额部",
     eyes: "眼周",
@@ -109,6 +110,7 @@
       "正面、侧面与动态观察",
       "从不同视角描述你最在意的面部关系。可以先看正面中线，再看侧面上下颌的位置，最后说说日常有哪些困扰。",
       "我需要做哪些检查，才能了解上下颌的情况？",
+      "jaw", "orthognathic",
     ],
     [
       1,
@@ -117,22 +119,25 @@
       "耳下转折与下巴之间的线条",
       "从耳下转角沿下颌缘向前观察。在立体展台切换左右视角，可以看到同一段轮廓从不同方向呈现的形态。",
       "面诊会怎样区分骨骼轮廓和软组织的影响？",
+      "jaw", "maxillofacial",
     ],
     [
-      0,
+      1,
       "cheek",
       "颧骨与颧弓",
       "面中部的宽度与转折",
       "关注正面时的外侧轮廓，也看看斜侧方颧部与面颊的衔接。可以在立体展台单独点亮颧骨，再转到侧面。",
       "我在意的是正面宽度还是斜侧面的突出感？",
+      "jaw", "maxillofacial",
     ],
     [
-      1,
+      0,
       "chin",
-      "颏部形态",
+      "颏成型与颏部形态",
       "下巴的长度、位置与衔接",
       "先找到下巴的正中位置，换到侧面，观察它和嘴唇、颈部之间的相对关系。把自己想保留的特点也告诉医生。",
       "颏部面诊时需要同时看哪些角度？",
+      "jaw", "genioplasty",
     ],
     [
       2,
@@ -205,7 +210,7 @@
     [
       "jaw",
       "颌面外科医生",
-      "面部轮廓 · 正颌方向",
+      "正颌 · 颌面 · 颏成型",
       "想了解的是正侧面比例、颧部，还是下颌缘？可以先在立体展台找到相应位置，再带着问题面诊。",
     ],
     [
@@ -231,6 +236,7 @@
   const catalog = {
     cases: portraits.map(([department, art, title, subtitle, a, b, body, question], i) => ({
       department,
+      jaw_groups: art === "outline" ? ["orthognathic", "genioplasty"] : art === "jaw" ? ["maxillofacial"] : [],
       title,
       subtitle,
       body,
@@ -239,18 +245,20 @@
       topic: i,
       slide: ["expression", "eyes", "skin"].includes(art),
     })),
-    projects: topics.map(([i, areas, title, subtitle, body, question, department]) => ({
+    projects: topics.map(([i, areas, title, subtitle, body, question, department, group]) => ({
       department: department || portraits[i][0],
+      jaw_groups: group ? [group] : [],
       title,
       subtitle,
       body,
       question,
       regions: areas.split(" "),
-      media: [split(portraits[i][1], 1)],
+      media: [split(portraits[i][1], group && (areas === "cheek" || areas === "jaw chin") ? 0 : 1)],
       topic: i,
     })),
     doctors: team.map(([department, title, subtitle, body], i) => ({
       department,
+      jaw_groups: department === "jaw" ? Object.keys(jawGroups) : [],
       title,
       subtitle,
       body,
@@ -292,5 +300,5 @@
     return result;
   };
   const defaults = { camera: 1, idle: 90, samples: Object.keys(catalog), cards: [] };
-  window.Guangda = { base, build, departments, sections, defaults, regions };
+  window.Guangda = { base, build, departments, jawGroups, sections, defaults, regions };
 })();

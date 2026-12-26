@@ -10,6 +10,9 @@ let applied = 0,
   fault = "",
   ended = false,
   busy = false;
+// The scene and report index always use the original published positions.
+// Only the traversal order changes, including while the server is offline.
+let order = null, nextOrder = null, loadingIndex = 0;
 const pool = { IMG: [], VIDEO: [] };
 const background = new Audio();
 const exhibit = window.Guangda.host(() => {
@@ -52,6 +55,7 @@ function report() {
     hall: exhibit.page,
     id: active?.item.id,
     index,
+    order: order || undefined,
     position: position(),
     duration: duration(),
     ended,
@@ -153,19 +157,61 @@ function release(el) {
   el.style.transition = "";
   if (pool[el.tagName].length < 3) pool[el.tagName].push(el);
 }
+function shuffledRound(items, last) {
+  const result = items.map((_, i) => i);
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [result[i], result[j]] = [result[j], result[i]];
+  }
+  const first = result.findIndex((i) => items[i].id !== items[last].id);
+  if (first > 0) [result[0], result[first]] = [result[first], result[0]];
+  // A new round must not replay the previous permutation when alternatives exist.
+  if (result.length > 2 && result.every((pos, i) => pos === order[i]))
+    [result[1], result[2]] = [result[2], result[1]];
+  return result;
+}
+function followingIndex(current, commit = false) {
+  const items = state.scene.items;
+  if (!order) return (current + 1) % items.length;
+  const slot = order.indexOf(current) + 1;
+  if (slot < order.length) return order[slot];
+  nextOrder ??= shuffledRound(items, current);
+  const first = nextOrder[0];
+  if (commit) {
+    order = nextOrder;
+    nextOrder = null;
+  }
+  return first;
+}
+function lastInRound() {
+  return index === (order ? order[order.length - 1] : state.scene.items.length - 1);
+}
+function prepareFollowing() {
+  release(next);
+  next = null;
+  const items = state.scene.items;
+  if (items.length > 1 && (state.scene.loop || !lastInRound()))
+    next = preload(items[followingIndex(index)]);
+}
 function advance() {
   if (busy || state.paused) return;
-  if (!state.scene.loop && index === state.scene.items.length - 1) {
+  if (!state.scene.loop && lastInRound()) {
     ended = true;
     syncMusic();
     report();
     return;
   }
-  show((index + 1) % state.scene.items.length);
+  show(followingIndex(index, true));
 }
 async function activate() {
+  if (busy) return;
+  if (!active) {
+    // Preserve the recovery timer when a command arrives on the fallback screen.
+    applied = state.version;
+    report();
+    return;
+  }
   clearTimeout(timer);
-  if (!active || busy) return;
   const el = active,
     version = state.version;
   syncMusic();
@@ -183,7 +229,7 @@ async function activate() {
           await el.play();
           fault = "浏览器限制有声播放，请在播放端点击启用音频";
         } catch {
-          return show(index, 1);
+          return skipFailed(index);
         }
       }
     }
@@ -197,12 +243,32 @@ async function activate() {
   applied = version;
   report();
 }
-async function show(target, failures = 0) {
+function skipFailed(target, failed = new Set()) {
+  failed.add(target);
+  const list = state.scene.items;
+  const slot = order ? order.indexOf(target) : target;
+  // A failed tail must not start a second pass through a single-run scene.
+  if (!state.scene.loop && slot === list.length - 1 && active?.cursor === state.cursor && !failed.has(index)) {
+    busy = false;
+    ended = true;
+    fault = "已跳过故障素材";
+    return activate();
+  }
+  // Keep the permutation fixed during recovery. A new shuffle could skip
+  // the only playable file or count the same broken file twice.
+  let nextSlot = (slot + 1) % list.length;
+  if (failed.size < list.length) {
+    while (failed.has(order ? order[nextSlot] : nextSlot)) nextSlot = (nextSlot + 1) % list.length;
+  }
+  return show(order ? order[nextSlot] : nextSlot, failed);
+}
+async function show(target, failed = new Set()) {
   const run = ++generation,
     list = state.scene.items;
   clearTimeout(timer);
   busy = true;
-  if (!list.length || failures >= list.length) {
+  loadingIndex = target;
+  if (!list.length || failed.size >= list.length) {
     release(next);
     next = null;
     release(active);
@@ -213,7 +279,7 @@ async function show(target, failures = 0) {
     applied = state.version;
     busy = false;
     report();
-    timer = setTimeout(() => show(0), 15000);
+    timer = setTimeout(() => show(order?.[0] ?? 0), 15000);
     return;
   }
   const item = list[target];
@@ -229,7 +295,7 @@ async function show(target, failures = 0) {
   if (run !== generation) return release(el);
   if (!loaded) {
     release(el);
-    return show((target + 1) % list.length, failures + 1);
+    return skipFailed(target, failed);
   }
   const old = active;
   el.style.objectFit = state.scene.fit;
@@ -244,27 +310,39 @@ async function show(target, failures = 0) {
     else release(old);
   }
   active = el;
+  active.cursor = state.cursor;
   exhibit.playing(el.item);
   index = target;
   elapsed = started = 0;
   ended = busy = false;
-  fault = failures ? "已跳过故障素材" : "";
+  fault = failed.size ? "已跳过故障素材" : "";
   el.onended = advance;
   el.onerror = () => {
-    if (el === active && !busy) show((index + 1) % list.length, 1);
+    if (el === active && !busy) skipFailed(index);
   };
-  const following = list[(target + 1) % list.length];
-  if (list.length > 1 && (state.scene.loop || target < list.length - 1))
-    next = preload(following);
+  prepareFollowing();
   await activate();
 }
 function receive(value) {
   if (state && value.version <= state.version) return;
   const change = value.cursor !== state?.cursor;
+  const reordered = !!value.shuffle !== !!order;
+  if (change || reordered) {
+    order = value.shuffle || null;
+    nextOrder = value.next_order || null;
+    const anchor = busy ? loadingIndex : index;
+    if (!change && order && (busy || active) && order[0] !== anchor) {
+      // The screen may have advanced while the operator's request was in flight.
+      order = [anchor, ...order.filter((i) => i !== anchor)];
+    }
+  }
   state = value;
   exhibit.sync(value);
   if (change) show(value.index);
-  else if (!busy) activate();
+  else if (!busy) {
+    if (reordered && active) prepareFollowing();
+    activate();
+  }
 }
 async function poll() {
   try {

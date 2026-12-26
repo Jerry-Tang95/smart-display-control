@@ -123,6 +123,15 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
+.he-guide-jaw { min-width: 0; }
+@media (min-width: 511px) {
+  .he-guide .fields:has(.he-guide-jaw:not([hidden])) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 510px) {
+  .he-guide-jaw { grid-column: 1 / -1; }
+}
 .he-guide label,
 .he-guide input,
 .he-guide select {
@@ -358,6 +367,37 @@
 #he-card {
   grid-template-columns: minmax(0, 1fr);
 }
+.he-jaw-groups {
+  margin: 0;
+  padding: 8px 0 0;
+  border: 0;
+  min-width: 0;
+}
+.he-jaw-groups legend {
+  padding: 0;
+  font-size: 13px;
+  color: #405d55;
+}
+.he-jaw-groups > div {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.he-jaw-groups .check {
+  min-height: 44px;
+  cursor: pointer;
+  justify-content: center;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.he-jaw-groups .check:has(:checked) {
+  background: var(--pale);
+  border-color: #68a298;
+  color: var(--deep);
+  font-weight: 600;
+}
+.he-jaw-groups input { margin: 0; flex: none; }
 #he-card textarea {
   font: inherit;
   font-size: 14px;

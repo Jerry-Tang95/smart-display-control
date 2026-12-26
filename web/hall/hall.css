@@ -474,6 +474,48 @@
   flex-direction: column;
   gap: 3.2vh;
 }
+#hall .g-gallery:has(.g-jaw-groups) {
+  gap: clamp(7px, 1.5vh, 36px);
+}
+#hall .g-jaw-groups {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: .45em;
+  border-block: 1px solid var(--rule);
+  padding: .24em 0;
+}
+#hall .g-jaw-groups::before {
+  content: "颌面外科";
+  font-size: .85em;
+  color: var(--dim);
+  letter-spacing: .14em;
+  margin-inline: .7em 1.4em;
+}
+#hall .g-jaw-groups button {
+  position: relative;
+  min-height: max(44px, 2.7em);
+  padding: 0 1.5em;
+  color: #c6dcd6;
+  letter-spacing: .08em;
+}
+#hall .g-jaw-groups button[aria-pressed="true"] {
+  color: var(--gold);
+  background: linear-gradient(transparent, #f3d9a815);
+}
+#hall .g-jaw-groups button[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 -.24em;
+  height: 2px;
+  background: var(--gold);
+}
+#hall .g-jaw-groups ~ .g-projects .g-empty { grid-column: 1 / -1; }
+@media (max-width: 720px) {
+  #hall .g-jaw-groups::before { display: none; }
+  #hall .g-jaw-groups { gap: 0; }
+  #hall .g-jaw-groups button { flex: 1; padding-inline: .1em; }
+}
 #hall .g-filter,
 #hall .g-tools,
 #hall .g-rail {
@@ -615,14 +657,14 @@
   position: absolute;
   inset: 0;
 }
-#hall .g-project > span:not(.g-photo) {
+#hall .g-project > span:not(.g-photo, .g-badge) {
   display: grid;
   gap: 0.13em;
   flex: 1;
   min-width: 0;
   color: var(--dim);
 }
-#hall .g-project > span > * {
+#hall .g-project > span:not(.g-badge) > * {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -641,6 +683,68 @@
 }
 #hall .g-project > i {
   color: var(--gold);
+}
+#hall .g-featured {
+  align-content: stretch;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: minmax(122px, 1fr);
+  gap: var(--gap);
+}
+#hall .g-featured .g-project {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(111deg, #476b5c44, #1d4b4426);
+  padding: 0 1.25em 0 0;
+  gap: 1.3em;
+}
+#hall .g-featured .g-photo {
+  width: 44%;
+  border-radius: 0;
+}
+#hall .g-featured:has(> :nth-child(3)) .g-photo { width: min(36%, 22vh); }
+#hall .g-featured .g-project .g-project-copy { gap: .55em; }
+#hall .g-featured strong { font: 500 1.4em/1.4 var(--serif); }
+#hall .g-featured small { letter-spacing: .1em; }
+#hall .g-featured .g-summary { display: none; }
+#hall .g-featured .g-project:only-child {
+  grid-column: 1 / -1;
+  gap: 4vw;
+  padding-right: 4vw;
+  font-size: 1.2em;
+}
+#hall .g-featured :only-child.g-project .g-photo { width: min(40%, 47vh); }
+#hall .g-featured :only-child.g-project .g-summary {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  margin-top: 1em;
+  line-height: 1.85;
+}
+@media (max-aspect-ratio: 6/5), (max-width: 920px) {
+  #hall .g-projects.g-featured { grid-template-columns: 1fr; }
+  #hall .g-projects.g-featured .g-photo { width: min(34%, 19vh); }
+  #hall .g-featured .g-project:only-child {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 0;
+    gap: 0;
+  }
+  #hall .g-featured .g-project:only-child .g-photo { flex: 1; width: 100%; }
+  #hall .g-featured .g-project:only-child .g-project-copy {
+    padding: 1em 3em 1.2em 1em;
+    flex: none;
+  }
+  #hall .g-featured .g-project:only-child > i { position: absolute; bottom: 2.8em; right: 1em; }
+  #hall .g-featured .g-project:only-child .g-summary { display: none; }
+  #hall .g-jaw-groups ~ .g-tiles[data-count="1"] { grid-template-columns: 1fr; }
+  #hall .g-jaw-groups ~ .g-tiles:is([data-count="1"], [data-count="2"]) { grid-template-rows: 100%; }
+}
+@media (max-width: 600px) {
+  #hall .g-featured .g-project { gap: .8em; padding-right: .65em; font-size: .95em; }
+  #hall .g-featured .g-project:only-child { font-size: 1em; }
+  #hall .g-featured strong { font-size: 1.2em; }
 }
 #hall .g-story .g-shade {
   background:

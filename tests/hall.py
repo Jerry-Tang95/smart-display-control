@@ -138,7 +138,13 @@ def editor(lab, page):
     page.click('[data-he="new:doctors"]')
     form = page.locator("#he-card")
     fit(page)
+    form.locator('[name="department"]').select_option("jaw")
+    groups = form.locator('[name="jaw_groups"]')
+    assert groups.count() == 3 and groups.first.is_visible()
+    groups.first.check()
+    groups.last.check()
     form.locator('[name="department"]').select_option("skin")
+    assert groups.first.is_hidden() and not groups.first.is_checked()
     form.locator('[name="title"]').fill("演示角色 <A>")
     form.locator('[name="subtitle"]').fill("皮肤科 · 虚拟示意")
     form.locator('[name="body"]').fill("这张卡片只用于验证展示流程。")
@@ -159,6 +165,7 @@ def editor(lab, page):
     page.wait_for_selector(".he-list .he-entry")
     draft = lab.get("hall")["draft"]
     assert draft["logo"] == image and draft["original"] == 1
+    assert "jaw_groups" not in draft["cards"][0]
     assert tv.request.get(f"/media/{image}").status == 403
     assert [m["id"] for m in draft["cards"][0]["media"]] == [image, video]
     assert draft["cards"][0]["media"][1]["caption"] == "介绍视频"
@@ -229,6 +236,7 @@ def assisted(lab, page):
     for term, kind, dept, result in (
         ("角 色", "doctors", "skin", "演示角色 <A>"),
         ("肤质示意", "projects", "skin", "肤质示意"),
+        ("", "projects", "jaw", "颏成型与颏部形态"),
         ("面部提升", "projects", "plastic", "面部提升"),
         ("医院沿革", "hospital", "", "医院沿革"),
     ):
@@ -239,6 +247,14 @@ def assisted(lab, page):
         form.locator("[name=kind]").select_option(kind)
         form.locator("[name=dept]").select_option(dept)
         form.locator("input").fill(term)
+        group = form.locator("[name=jaw_group]")
+        if dept == "jaw":
+            assert group.is_visible()
+            group.select_option("maxillofacial")
+            assert form.locator("[data-guide]").count() == 2
+            group.select_option("genioplasty")
+        else:
+            assert group.is_hidden()
         fit(page)
         assert form.locator("[data-guide]").count() == 1
         form.locator("[data-guide]").click()

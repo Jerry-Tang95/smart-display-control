@@ -121,6 +121,46 @@ def compare(browser):
     print("Touch pull, long press, paired zoom, bookmarks, return and reset PASS")
 
 
+def jaw_groups(browser):
+    page, errors = variant(browser)
+    tap(page, "projects", "filter:jaw")
+    tabs = page.locator(".g-jaw-groups button")
+    assert tabs.all_text_contents() == ["全部", "正颌", "颌面", "颏成型"]
+    titles = page.locator(".g-project strong")
+    assert titles.count() == 4
+    for width, height in ((320, 568), (390, 844), (1080, 1920), (1440, 900), (3840, 2160)):
+        page.set_viewport_size(dict(width=width, height=height))
+        for tab in tabs.all():
+            box = tab.bounding_box()
+            assert box["height"] >= 44 and 0 <= box["x"] < box["x"] + box["width"] <= width
+        tap(page, "jawGroup:orthognathic")
+        assert titles.all_text_contents() == ["正颌与面部比例"]
+        tap(page, "jawGroup:maxillofacial")
+        assert titles.all_text_contents() == ["下颌角与下颌缘", "颧骨与颧弓"]
+        tap(page, "jawGroup:genioplasty")
+        assert titles.all_text_contents() == ["颏成型与颏部形态"]
+        assert page.locator(".g-project").evaluate("e=>e.scrollWidth<=e.clientWidth+1")
+    tap(page, "faceMap")
+    assert titles.all_text_contents() == ["颏成型与颏部形态"]
+    tap(page, "directory", "detail:3", "related:cases:0")
+    assert page.locator(".g-detail h1").inner_text() == "侧面的起伏"
+    assert not page.locator(".g-next").count()
+    tap(page, "department:doctors")
+    assert page.locator(".g-jaw-groups [aria-pressed=true]").inner_text() == "颏成型"
+    assert page.locator(".g-card h2").all_text_contents() == ["颌面外科医生"]
+    tap(page, "filter:skin")
+    assert not tabs.count() and page.locator(".g-card h2").inner_text() == "皮肤科医生"
+    tap(page, "cases", "filter:jaw", "jawGroup:maxillofacial")
+    assert page.locator(".g-card h2").all_text_contents() == ["耳下的转折"]
+    tap(page, "detail:1", "back")
+    assert page.locator(".g-jaw-groups [aria-pressed=true]").inner_text() == "颌面"
+    tap(page, "jawGroup:")
+    assert page.locator(".g-card").count() == 2
+    assert not errors, errors
+    page.close()
+    print("Jaw group tabs, filtered map, cases, doctors and return on five viewports PASS")
+
+
 if __name__ == "__main__":
     with sync_playwright() as pw:
         app = pw.chromium.launch(
@@ -128,4 +168,5 @@ if __name__ == "__main__":
         )
         optics(app)
         compare(app)
+        jaw_groups(app)
         app.close()

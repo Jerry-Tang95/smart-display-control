@@ -20,9 +20,14 @@ VIRTUAL_CAMERA = r"""
   const frame=document.createElement("canvas");
   frame.width=640;frame.height=480;
   const ctx=frame.getContext("2d");
+  const artwork=new Map();
   counters.draw=async (art,side=0,x=140)=>{
-    const img=new Image();img.src="/assets/hall/art/"+art+".webp";
-    await img.decode();
+    let img=artwork.get(art);
+    if(!img){
+      img=new Image();img.src="/assets/hall/art/"+art+".webp";
+      await img.decode();
+      artwork.set(art,img);
+    }
     ctx.fillStyle="#2a3737";ctx.fillRect(0,0,640,480);
     if(side===2)ctx.drawImage(img,0,26,640,428);
     else if(art==="palm")ctx.drawImage(img,x,0,320,480);
@@ -122,9 +127,14 @@ def camera(lab):
     page.get_by_text("2 / 4", exact=True).wait_for()
     page.wait_for_timeout(1100)
     assert page.locator(".g-count").inner_text() == "2 / 4"
-    for x in [240, 180, 130, 80, 40]:
-        page.evaluate("x=>labCamera.draw('palm',0,x)", x)
-        page.wait_for_timeout(110)
+    # Sweep at camera speed. Fetching and decoding a new image on every frame
+    # or waiting for five Python round trips can turn a wave into a long hold.
+    page.evaluate("""async () => {
+        for (const x of [240, 180, 130, 80, 40]) {
+            await labCamera.draw('palm', 0, x);
+            await new Promise(resolve => setTimeout(resolve, 110));
+        }
+    }""")
     page.get_by_text("1 / 4", exact=True).wait_for()
     click(page, "nextPage")
     click(page, "readMore")

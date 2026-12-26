@@ -213,10 +213,31 @@
         .join("")}</div>`;
     }
     const capacity = 4;
+    const scope = () => ({ dept: view.dept, jawGroup: view.jawGroup });
+    function jawFilters() {
+      if (view.dept !== "jaw" || view.subset) return "";
+      const choices = { "": "全部", ...G.jawGroups };
+      return `<div class="g-jaw-groups" role="group" aria-label="颌面外科子分类">
+        ${Object.entries(choices).map(([id, label]) =>
+          b("jawGroup:" + id, label, "", `aria-pressed="${(view.jawGroup || "") === id}"`)
+        ).join("")}</div>`;
+    }
+    function departmentName(card) {
+      if (card.department !== "jaw" || !card.jaw_groups?.length) return departments[card.department];
+      const group = view.jawGroup || (card.jaw_groups.length === 1 && card.jaw_groups[0]);
+      return group ? departments.jaw + " · " + G.jawGroups[group] : departments.jaw;
+    }
     const filtered = () =>
       catalog[view.page].filter(
-        (c) => (!view.dept || view.dept === c.department) && (!view.subset || view.subset.includes(c.id)),
+        (c) => (!view.dept || view.dept === c.department) && (!view.subset || view.subset.includes(c.id))
+          && (!view.jawGroup || c.jaw_groups?.includes(view.jawGroup)),
       );
+    function emptyResults() {
+      const group = G.jawGroups[view.jawGroup];
+      return `<div class="g-empty">${group
+        ? "「" + group + "」暂无已分类的" + sections[view.page][0] + "。" + pill("jawGroup:", "查看颌面外科全部", "layers")
+        : "该科室还没有发布内容。" + pill("filter:", "查看全部", "layers")}</div>`;
+    }
     function grid() {
       const kind = view.page;
       if (view.duo)
@@ -237,7 +258,7 @@
       const cards = shown
         .map((c) => {
           const isDoc = kind === "doctors",
-            dept = departments[c.department];
+            dept = departmentName(c);
           return b(
             "detail:" + c.id,
             `${photo(c.media[0], "", c.title, true)}
@@ -260,17 +281,20 @@
           : "";
       return `<div class="g-gallery">
         <div class="g-heading"><div class="g-row"><h1>${sections[kind][0]}</h1>${browse}</div>${filters()}</div>
-        ${cards ? `<div class="g-tiles" data-count="${shown.length}">${cards}</div>` : `<div class="g-empty">该科室还没有发布内容。${pill("filter:", "查看全部", "layers")}</div>`}
+        ${jawFilters()}
+        ${cards ? `<div class="g-tiles" data-count="${shown.length}">${cards}</div>` : emptyResults()}
         ${catalog[kind].length > 1 && entries.length ? G.exhibit.tray(catalog[kind][view.pick]) : ""}
         <div class="g-meta"><span>${shown.some((c) => c.sample) ? guide[kind] : "详细信息以院方公示为准。"}</span>${pager}</div>
       </div>`;
     }
-    function projectTile(c) {
+    function projectTile(c, featured = false) {
       return b(
         "detail:" + c.id,
         `${photo(c.media[0], "", "", true)}
-          <span><small>${departments[c.department]}</small>
-          <strong>${h(c.title)}</strong><span>${h(c.subtitle)}</span></span>${icon("chevron-right")}`,
+          ${featured ? badge(c) : ""}
+          <span class="g-project-copy"><small>${departmentName(c)}</small>
+          <strong>${h(c.title)}</strong><span>${h(c.subtitle)}</span>
+          ${featured ? `<span class="g-summary">${h(c.body)}</span>` : ""}</span>${icon("chevron-right")}`,
         "g-project",
       );
     }
@@ -285,14 +309,14 @@
       jaw: [[67, 58], [47, 59], 89, 66],
       chin: [[51, 64], [23, 63], 11, 73],
     };
-    const hasMap = catalog.projects.some((c) => c.regions?.length);
     function faceMap() {
+      const candidates = filtered();
       const side = view.side || 0;
       const areas = Object.keys(spots).filter((key) =>
-        catalog.projects.some((c) => c.regions?.includes(key)),
+        candidates.some((c) => c.regions?.includes(key)),
       );
       const selected = areas.includes(view.area) ? view.area : areas.includes("jaw") ? "jaw" : areas[0];
-      const projects = catalog.projects.filter((c) => c.regions?.includes(selected));
+      const projects = candidates.filter((c) => c.regions?.includes(selected));
       const marks = areas
         .map((key) => {
           const point = spots[key];
@@ -322,22 +346,25 @@
           </div>
         </div>
         <article>
-          <div class="g-row"><div class="g-kicker">项目介绍</div>${pill("directory", "全部项目", "list")}</div>
+          <div class="g-row"><div class="g-kicker">${G.jawGroups[view.jawGroup] || "项目介绍"}</div>${pill("directory", view.dept ? "项目列表" : "全部项目", "list")}</div>
           <h1>${G.regions[selected]} <small>${pad(projects.length)} 项</small></h1>
           <p>在面部滑动，沿途查看不同部位的项目。</p>
-          <div class="g-map-results">${projects.map(projectTile).join("")}</div>
+          <div class="g-map-results">${projects.map((c) => projectTile(c)).join("")}</div>
           <small>${guide.projects}</small>
         </article>
       </div>`;
     }
     function projects() {
-      if (view.map && hasMap) return faceMap();
       const all = filtered();
+      const featured = view.dept === "jaw" && !view.subset && all.length > 0 && all.length <= 4;
+      const hasMap = all.some((c) => c.regions?.length);
+      if (view.map && hasMap) return faceMap();
       const toggle = hasMap && !view.subset ? pill("faceMap", "看图找项目", "scan-face", "gold") : "";
       return `<div class="g-gallery">
         <div class="g-heading"><div class="g-row"><h1>项目介绍</h1>${toggle}</div>${filters()}</div>
-        <div class="g-projects">${
-          all.map(projectTile).join("") || '<div class="g-empty">该科室暂无项目</div>'
+        ${jawFilters()}
+        <div class="g-projects${featured ? " g-featured" : ""}">${
+          all.map((c) => projectTile(c, featured)).join("") || emptyResults()
         }</div>
         <div class="g-meta">${guide.projects}</div>
       </div>`;
@@ -451,7 +478,8 @@
             return b("linked:" + k, icon(sections[k][1]) + label + " · " + attachments.length, "g-link");
           }
           const target = catalog[k].find(
-            (t) => c.topic !== undefined && t.topic === c.topic && t.department === c.department,
+            (t) => c.topic !== undefined && t.topic === c.topic && t.department === c.department
+              && (!view.jawGroup || t.jaw_groups?.includes(view.jawGroup)),
           );
           if (!target && !catalog[k].some((t) => t.department === c.department)) return "";
           const text = {
@@ -471,7 +499,7 @@
       const c = current(),
         saved = questions.has(c.question);
       const text =
-        c.kind === "doctors" && c.sample ? "科室导览 · AI 虚拟人物" : departments[c.department] || "广大医院";
+        c.kind === "doctors" && c.sample ? "科室导览 · AI 虚拟人物" : departmentName(c) || "广大医院";
       return `<div class="g-detail">
         ${galleryMedia(c)}
         <article>
@@ -484,8 +512,8 @@
           <div class="g-row">${c.kind === "hospital" ? pill("hospital", "回到医院介绍", "landmark") : links(c)}
           ${c.department === "jaw" ? b("model", icon("box") + "3D 观察", "g-link") : ""}</div>
           ${c.sample ? `<small class="g-hint">${guide[c.kind]}</small>` : ""}
-          <div class="g-next">${b("adjacent:-1", icon("arrow-left") + "上一条", "", "data-step='-1'")}
-            ${b("adjacent:1", "下一条" + icon("arrow-right"), "", "data-step='1'")}</div>
+          ${filtered().length > 1 ? `<div class="g-next">${b("adjacent:-1", icon("arrow-left") + "上一条", "", "data-step='-1'")}
+            ${b("adjacent:1", "下一条" + icon("arrow-right"), "", "data-step='1'")}</div>` : ""}
         </article>
       </div>`;
     }
@@ -684,7 +712,7 @@
         return go(
           view.page,
           {
-            dept: view.dept,
+            ...scope(),
             subset: view.subset,
             source: view.source,
             pick: view.pick,
@@ -695,25 +723,26 @@
       }
       if (action === "tab") return go("hospital", { tab: n }, true);
       if (action === "specialty") return go("projects", { dept: arg });
+      if (action === "jawGroup") return go(view.page, { dept: "jaw", jawGroup: arg, pick: view.pick }, true);
       if (action === "filter") return go(view.page, { dept: arg, pick: view.pick }, true);
-      if (action === "faceMap") return go("projects", { map: true });
-      if (action === "spot") return go("projects", { map: true, side: view.side, area: arg }, true);
-      if (action === "angle") return go("projects", { map: true, side: n, area: view.area }, true);
-      if (action === "directory") return go("projects", {}, true);
+      if (action === "faceMap") return go("projects", { ...scope(), map: true });
+      if (action === "spot") return go("projects", { ...scope(), map: true, side: view.side, area: arg }, true);
+      if (action === "angle") return go("projects", { ...scope(), map: true, side: n, area: view.area }, true);
+      if (action === "directory") return go("projects", scope(), true);
       if (action === "browse")
-        return go("browse", { kind: catalog[view.page] ? view.page : "cases", dept: view.dept });
-      if (action === "detail") return go(view.page, { detail: n, dept: view.dept, subset: view.subset });
-      if (action === "department") return go(arg, { dept: c.department });
+        return go("browse", { kind: catalog[view.page] ? view.page : "cases", ...scope() });
+      if (action === "detail") return go(view.page, { detail: n, ...scope(), subset: view.subset });
+      if (action === "department") return go(arg, { dept: c.department, jawGroup: view.jawGroup });
       if (action === "linked") {
         const targets = linked(c, arg);
         if (targets.length === 1) return go(arg, { detail: targets[0].id, dept: c.department });
         return go(arg, { dept: c.department, source: c.title, subset: targets.map((t) => t.id) });
       }
-      if (action === "related") return go(arg, { detail: Number(sub), dept: c.department });
+      if (action === "related") return go(arg, { detail: Number(sub), dept: c.department, jawGroup: view.jawGroup });
       if (action === "adjacent") {
         const set = filtered();
         const to = set[(set.indexOf(c) + n + set.length) % set.length];
-        return go(view.page, { detail: to.id, dept: view.dept, subset: view.subset }, true);
+        return go(view.page, { detail: to.id, ...scope(), subset: view.subset }, true);
       }
       if (action === "mode" || action === "media") {
         view.mode = action === "mode" ? arg : "one";

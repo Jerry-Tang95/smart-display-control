@@ -894,9 +894,11 @@
     }
     function items() {
       const all = catalog[view.kind];
-      const filtered = view.dept && all.filter((c) => c.department === view.dept);
+      const filtered = view.dept && all.filter((c) => c.department === view.dept &&
+        (!view.jawGroup || c.jaw_groups?.includes(view.jawGroup)));
       if (filtered?.length) return filtered;
       view.dept = "";
+      view.jawGroup = "";
       return all;
     }
     view.kind = columns.includes(view.kind) ? view.kind : columns[0];
@@ -1037,6 +1039,7 @@
         view.kind = arg;
         view.index = 0;
         view.dept = "";
+        view.jawGroup = "";
         reading = false;
         turn();
       } else if (act === "airCard") {
@@ -1049,7 +1052,7 @@
       } else if (act === "airReturn") read(false);
       else if (act === "readMore" && linger) read(true);
       else if (act === "readMore" || act === "airOpen")
-        ctx.go(view.kind, c.story ? { tab: c.id } : { detail: c.id, dept: view.dept });
+        ctx.go(view.kind, c.story ? { tab: c.id } : { detail: c.id, dept: view.dept, jawGroup: view.jawGroup });
     }
     let resumeWave;
     function restartWave() {

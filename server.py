@@ -4,6 +4,7 @@ import json
 import logging
 import math
 import os
+import random
 import re
 import secrets
 import shutil
@@ -178,6 +179,7 @@ HALL_KINDS = ("cases", "projects", "doctors", "hospital")
 # Keep in step with the local catalogue. tests/hall.py checks each section.
 HALL_SAMPLES = {"cases": 8, "projects": 12, "doctors": 4, "hospital": 3}
 HALL_DEPARTMENTS = ("jaw", "plastic", "aesthetic", "skin")
+JAW_GROUPS = ("orthognathic", "maxillofacial", "genioplasty")
 HALL_REGIONS = ("brow", "eyes", "nose", "cheek", "skin", "jaw", "chin")
 HALL_ROUTES = ("home", *HALL_KINDS, "studio", "model", "close")
 
@@ -262,6 +264,13 @@ def hall_document(db, body):
             question=label(raw["question"], 80) if raw.get("question") else "",
             media=[],
         )
+        groups = raw.get("jaw_groups", [])
+        if (not isinstance(groups, list) or len(groups) > len(JAW_GROUPS)
+                or any(group not in JAW_GROUPS for group in groups)
+                or (groups and card["department"] != "jaw")):
+            fail("请选择有效的颌面外科子分类")
+        if groups:
+            card["jaw_groups"] = list(dict.fromkeys(groups))
         if kind == "projects":
             regions = raw.get("regions", [])
             if not isinstance(regions, list) or any(key not in HALL_REGIONS for key in regions):
@@ -290,6 +299,84 @@ def hall_document(db, body):
                     or other["department"] != card["department"]):
                 fail("只可关联同科室的其他栏目卡片")
     return config
+
+
+def random_order(items, anchor, *, start=False, previous=None):
+    """Permute playlist positions, retaining per-occurrence timing and music."""
+    order = list(range(len(items)))
+    if start:
+        order.remove(anchor)
+    random.shuffle(order)
+    # Avoid an immediate repeat even if the scene intentionally uses one file twice.
+    for i, pos in enumerate(order):
+        if items[pos]["id"] != items[anchor]["id"]:
+            order[0], order[i] = order[i], order[0]
+            break
+    if start:
+        order.insert(0, anchor)
+        if len(order) > 2 and order[1] == (anchor + 1) % len(items):
+            # Make the change apparent on the default three-image playlist.
+            for i in range(2, len(order)):
+                if items[order[i]]["id"] != items[anchor]["id"]:
+                    order[1], order[i] = order[i], order[1]
+                    break
+    elif len(order) > 2 and order == previous:
+        order[1], order[2] = order[2], order[1]
+    return order
+
+
+def playback_order(db, state, old, command, changed):
+    """Keep the active order separate from the immutable published scene."""
+    action = command.get("action") if command else None
+    items = state["scene"]["items"]
+    if not changed and old.get("shuffle") and not state["hall"].get("standby"):
+        state["shuffle"] = old["shuffle"]
+        for key in ("previous_order", "next_order"):
+            if key in old:
+                state[key] = old[key]
+    if action not in ("next", "prev", "replay", "shuffle"):
+        return
+    report = json.loads(one(db, "SELECT report FROM devices WHERE id=?", DEVICE)[0])
+    if report.get("cursor") != state["cursor"]:
+        report = {}
+    index = report.get("index", state["index"])
+    if not items:
+        fail("当前没有可播放素材")
+    if not 0 <= index < len(items):
+        index = state["index"]
+    if action == "shuffle":
+        enabled = number(command.get("enabled"), 0, 1)
+        if number(command.get("cursor"), 0, 2**53) != state["cursor"]:
+            fail("播放内容已切换，请刷新后重试", 409)
+        if enabled and (state["hall"].get("standby") or len({i["id"] for i in items}) < 2):
+            fail("请在含两种以上素材的非待机场景中开启随机播放")
+        if bool(enabled) == bool(state.get("shuffle")):
+            return
+        # No new cursor: keep the current frame, pause, soundtrack and guest session.
+        state["index"] = index
+        if enabled:
+            state["shuffle"] = random_order(items, index, start=True)
+        else:
+            for key in ("shuffle", "previous_order", "next_order"):
+                state.pop(key, None)
+        return
+
+    step = {"next": 1, "prev": -1, "replay": 0}[action]
+    if state.get("shuffle"):
+        order = report.get("order") or state["shuffle"]
+        before = report.get("previous_order") if report.get("order") else state.get("previous_order")
+        after = state.get("next_order") if order == state["shuffle"] else None
+        pos = order.index(index) + step
+        if pos == len(order):
+            before, order, after = order, after or random_order(items, index, previous=order), None
+        elif pos < 0 and before:
+            before, order, after = None, before, order
+        state.update(shuffle=order, previous_order=before, next_order=after)
+        state["index"] = order[pos % len(order)]
+    else:
+        state["index"] = (index + step) % len(items)
+    state["cursor"] += 1
+    state["paused"] = False
 
 
 def resolve(db, command=None, actor="调度"):
@@ -347,12 +434,14 @@ def resolve(db, command=None, actor="调度"):
             fail("场景不可用或没有可播放素材")
         scene = dict(id=-1, name="安全保底", items=[], loop=1, muted=1, volume=0, fit="contain", fade=0)
         mode, manual = "安全保底", None
-    changed = scene != old.get("scene") or action in ("switch", "insert", "auto") or mode != old.get("mode")
+    plan_id = plans[0]["id"] if plans else None
+    changed = (scene != old.get("scene") or action in ("switch", "insert", "auto")
+               or mode != old.get("mode") or (bool(old.get("shuffle")) and not manual and plan_id != old.get("plan")))
     state = dict(
         scene=scene,
         mode=mode,
         manual=manual,
-        plan=plans[0]["id"] if plans else None,
+        plan=plan_id,
         master=int(setting(db, "volume", 100)),
         paused=False if changed else old.get("paused", False),
         muted=bool(scene["muted"]) if changed else old.get("muted", True),
@@ -366,15 +455,8 @@ def resolve(db, command=None, actor="调度"):
         state["hall"]["welcome"] = True
     if scene["id"] == int(setting(db, "standby")):
         state["hall"]["standby"] = True
-    if action in ("next", "prev", "replay"):
-        report = json.loads(one(db, "SELECT report FROM devices WHERE id=?", DEVICE)[0])
-        index = report.get("index", 0) if report.get("cursor") == state["cursor"] else state["index"]
-        if not scene["items"]:
-            fail("当前没有可播放素材")
-        state["index"] = (index + {"next": 1, "prev": -1, "replay": 0}[action]) % len(scene["items"])
-        state["cursor"] += 1
-        state["paused"] = False
-    elif action in ("pause", "resume"):
+    playback_order(db, state, old, command, changed)
+    if action in ("pause", "resume"):
         state["paused"] = action == "pause"
     elif action == "mute":
         state["muted"] = not state["muted"]
@@ -398,7 +480,7 @@ def resolve(db, command=None, actor="调度"):
             if target in live["samples"]:
                 count += HALL_SAMPLES[target]
             state["cue"]["detail"] = number(command["detail"], 0, count - 1)
-    elif action and action not in ("switch", "insert", "auto", "music"):
+    elif action and action not in ("switch", "insert", "auto", "music", "shuffle", "next", "prev", "replay"):
         fail("未知指令")
     if (not command and not changed and old.get("cue") and old.get("hall") == state["hall"]
             and old["cue"]["until"] > now):
@@ -700,11 +782,11 @@ def guide_index(request: Request):
         if not hall_open(current(db)[0]):
             fail("请先启用展厅并恢复常规自动播放", 409)
         live = hall_live(db)
-        fields = ("kind", "department", "title", "subtitle")
+        fields = ("kind", "department", "title", "subtitle", "jaw_groups")
         return dict(
             revision=live["revision"],
             samples=live["samples"],
-            cards=[{k: c[k] for k in fields} for c in live["cards"]],
+            cards=[{k: c[k] for k in fields if k in c} for c in live["cards"]],
         )
 
 
@@ -849,6 +931,18 @@ def report(request: Request, body: dict):
             music=dict(id=music.get("id"), playing=music.get("playing") is True,
                        error=str(music.get("error", ""))[:160]),
         )
+        if state.get("shuffle"):
+            order = body.get("order")
+            if (not isinstance(order, list) or len(order) != len(items)
+                    or any(type(pos) is not int for pos in order) or set(order) != set(range(len(items)))):
+                fail("随机播放顺序无效，请刷新播放端")
+            status["order"] = order
+            if previous.get("cursor") == state["cursor"] and previous.get("order"):
+                status["previous_order"] = (
+                    previous.get("previous_order") if previous["order"] == order else previous["order"]
+                )
+            else:
+                status["previous_order"] = state.get("previous_order")
         if previous.get("version") != version or previous.get("error") != status["error"]:
             log(db, "展厅主屏", f"#{version} " + (status["error"] or "已执行 · " + status["scene"]))
         if status["music"]["error"] and previous.get("music", {}).get("error") != status["music"]["error"]:
