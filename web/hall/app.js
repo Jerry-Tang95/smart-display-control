@@ -185,7 +185,7 @@
         ${
           !host.exit && home && !savedCount()
             ? circle("fullscreen", document.fullscreenElement ? "minimize-2" : "maximize-2", "切换全屏")
-            : pill("finish", "结束体验", "x", "exit")
+            : b("finish", icon("x") + "<span>结束体验</span>", "g-pill exit", 'aria-label="结束体验"')
         }
         </div>`;
       q(".g-brand").append(brand);

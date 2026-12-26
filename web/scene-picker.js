@@ -23,6 +23,7 @@ window.Guangda.scenePicker = function ({ current, submit, receive, refresh, exit
     request = null;
     selection = null;
     root.hidden = true;
+    hall.classList.remove("choosing-scene");
     options.hidden = true;
     form.hidden = true;
     message.hidden = true;
@@ -47,12 +48,14 @@ window.Guangda.scenePicker = function ({ current, submit, receive, refresh, exit
     next.disabled = list.scrollLeft + list.clientWidth >= list.scrollWidth - 1;
   }
   function position() {
+    hall.classList.toggle("choosing-scene", !hall.hidden && !options.hidden);
     if (!hall.hidden) {
       const header = hall.querySelector(".g-top");
       root.style.setProperty("--below-header", header.getBoundingClientRect().bottom + "px");
     }
     if (options.hidden) return;
     previous.hidden = next.hidden = true;
+    list.scrollLeft = 0;
     list.classList.remove("paged");
     if (list.scrollWidth > list.clientWidth + 1) {
       previous.hidden = next.hidden = false;
@@ -139,6 +142,7 @@ window.Guangda.scenePicker = function ({ current, submit, receive, refresh, exit
   }
   function verify() {
     options.hidden = true;
+    position();
     form.hidden = false;
     form.elements.name.focus({ preventScroll: true });
     idle();
@@ -160,6 +164,7 @@ window.Guangda.scenePicker = function ({ current, submit, receive, refresh, exit
       if (response.status === 401 && form.hidden) return verify();
       if (response.status === 409) {
         options.hidden = form.hidden = true;
+        position();
         form.reset();
         refresh();
       }
@@ -181,6 +186,8 @@ window.Guangda.scenePicker = function ({ current, submit, receive, refresh, exit
   previous.onclick = () => move(-1);
   next.onclick = () => move(1);
   root.querySelectorAll(".scene-close").forEach((button) => { button.onclick = close; });
+  // Selecting the active item removes its button before the click reaches the player.
+  root.addEventListener("click", (event) => event.stopPropagation());
   root.addEventListener("pointerdown", () => clearTimeout(hideTimer));
   root.addEventListener("input", idle);
   root.addEventListener("pointermove", idle);

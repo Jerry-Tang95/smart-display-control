@@ -31,6 +31,15 @@
   right: 4.8vw;
   max-width: 90.4vw;
 }
+/* Reuse the header's space so the exhibit's filters, cards and navigation stay clear. */
+#hall.choosing-scene .g-top > .g-row:last-child {
+  visibility: hidden;
+}
+#hall.choosing-scene ~ #scenePicker {
+  top: calc(var(--below-header) / 2);
+  transform: translateY(-50%);
+  max-width: 59vw;
+}
 #scenePicker *,
 #sceneEntry {
   box-sizing: border-box;
@@ -164,6 +173,14 @@
 @media (max-width: 880px), (orientation: portrait) {
   #hall .g-top .g-scenes { padding: 0; width: 44px; }
   #hall .g-top .g-scenes span { display: none; }
+}
+@media (max-width: 880px) {
+  #hall.choosing-scene .g-top > .g-row:first-child { visibility: hidden; }
+  #hall.choosing-scene ~ #scenePicker { max-width: 90.4vw; }
+}
+@media (max-width: 370px) {
+  #hall .g-top:has(.g-scenes) .exit { padding: 0; width: 44px; }
+  #hall .g-top:has(.g-scenes) .exit span { display: none; }
 }
 @media (max-width: 640px) {
   #scenePicker .scene-auth { grid-template-columns: 1fr 1fr; }
