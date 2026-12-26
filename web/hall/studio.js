@@ -223,7 +223,7 @@
     };
     function fallback(){
       if(disposed)return;
-      canvas.onwebglcontextlost=null;
+      canvas.removeEventListener("webglcontextlost",fallback);
       scene?.dispose();scene=null;
       try{
         const replacement=canvas.cloneNode(false);
@@ -244,7 +244,7 @@
       if(disposed)return;
       try{
         scene=G.model(canvas,data);
-        canvas.onwebglcontextlost=fallback;
+        canvas.addEventListener("webglcontextlost",fallback,{once:true});
       }catch{fallback()}
       if(scene)stop=camera(main.querySelector(".g-camera"),"face",ctx,result=>{
         if(!result)return;
@@ -253,7 +253,7 @@
         scene?.paint();
       });
     }).catch(fallback);
-    return ()=>{disposed=true;stop?.();canvas.onwebglcontextlost=null;scene?.dispose()};
+    return ()=>{disposed=true;stop?.();canvas.removeEventListener("webglcontextlost",fallback);scene?.dispose()};
   }
   // A kinetic petal field. Coordinates are normalised so the same gesture works on either orientation.
   function petals(canvas,mirror){
