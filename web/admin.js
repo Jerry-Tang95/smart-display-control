@@ -437,29 +437,47 @@ async function reload() {
   await refresh();
   render(page);
 }
-function media() {
+function folders() {
+  const groups = new Map();
+  for (const item of catalog.media) {
+    if (!groups.has(item.category)) groups.set(item.category, []);
+    groups.get(item.category).push(item);
+  }
+  return groups;
+}
+function folderInput(value = "") {
+  const names = [...folders().keys()].filter(Boolean);
+  return '<label>素材文件夹<input name="category" maxlength="60" list="folderNames" placeholder="选择已有文件夹或输入新名称" value="' +
+    esc(value) + '"></label><datalist id="folderNames">' + options(names.map(name => [name, name])) + '</datalist>';
+}
+function media(folder = "") {
+  const groups = folders();
+  const choices = [...groups].map(([name, items]) => [
+    name || "__uncategorized__", (name || "未分类") + " · " + items.length + " 份"
+  ]);
   main.innerHTML =
-    bar(btn(icon("upload") + "上传素材", "upload", "", "primary")) +
-    '<div class="bar"><input id="search" placeholder="搜索名称、标签、分类"><select id="kind">' +
-    options(
-      [
-        ["", "全部类型"],
-        ["image", "图片"],
-        ["video", "视频"],
-      ],
-      "",
-    ) +
-    '</select><select id="category">' +
-    options(
-      [
-        ["", "全部分类"],
-        ...Array.from(
-          new Set(catalog.media.map((m) => m.category).filter(Boolean)),
-        ).map((c) => [c, c]),
-      ],
-      "",
-    ) +
-    '</select></div><div class="tiles"></div>';
+    bar(btn(icon("folder-up") + "上传文件夹", "uploadFolder") + btn(icon("upload") + "上传素材", "upload", "", "primary")) +
+    '<div class="bar"><select id="category" aria-label="素材文件夹">' +
+    options([["", "全部文件夹"], ...choices], folder) +
+    '</select><input id="search" placeholder="搜索名称、标签、文件夹"><select id="kind" aria-label="素材类型">' +
+    options([["", "全部类型"], ["image", "图片"], ["video", "视频"]], "") +
+    '</select><span class="gap"></span><label class="check"><input type="checkbox" id="selectAll">全选当前结果</label>' +
+    btn("移动到文件夹", "moveMedia") + '</div><div class="tiles"></div>';
+  const all = $("#selectAll");
+  const move = $('[data-action="moveMedia"]');
+  const syncSelection = () => {
+    const count = $(".tiles").querySelectorAll("input:checked").length;
+    const total = $(".tiles").querySelectorAll("input").length;
+    all.checked = count > 0 && count === total;
+    all.indeterminate = count > 0 && count < total;
+    move.disabled = count === 0;
+    move.textContent = count ? "移动到文件夹 (" + count + ")" : "移动到文件夹";
+  };
+  all.onchange = () => {
+    $(".tiles").querySelectorAll("input").forEach(el => el.checked = all.checked);
+    syncSelection();
+  };
+  $(".tiles").onchange = syncSelection;
   const filter = () => {
     const query = $("#search").value.toLowerCase();
     $(".tiles").innerHTML =
@@ -467,7 +485,7 @@ function media() {
         .filter(
           (m) =>
             (!$("#kind").value || m.kind === $("#kind").value) &&
-            (!$("#category").value || m.category === $("#category").value) &&
+            (!$("#category").value || (m.category || "__uncategorized__") === $("#category").value) &&
             [m.name, m.tags, m.category]
               .join(" ")
               .toLowerCase()
@@ -475,7 +493,7 @@ function media() {
         )
         .map(
           (m) =>
-            '<article class="tile"><div data-action="preview" data-id="' +
+            '<article class="tile"><label class="pick"><input type="checkbox" aria-label="选择素材" value="' + m.id + '"></label><div data-action="preview" data-id="' +
             m.id +
             '">' +
             thumb(m.id) +
@@ -501,27 +519,57 @@ function media() {
             "</div></div></article>",
         )
         .join("") || "暂无匹配素材";
+    syncSelection();
   };
   $("#search").oninput = $("#kind").onchange = $("#category").onchange = filter;
   filter();
 }
-function upload() {
+function moveMedia() {
+  const ids = [...$(".tiles").querySelectorAll("input:checked")].map(el => +el.value);
+  dialog("移动 " + ids.length + " 份素材", folderInput(), async data => {
+    await api("folders", { ids, category: data.category });
+  });
+  modal.querySelector("[name=category]").required = true;
+}
+function upload(directory = false) {
+  const current = $("#category").value;
   dialog(
-    "上传素材",
+    directory ? "上传文件夹" : "上传素材",
     "<p>仅上传经审核的公开内容，禁止上传患者信息。单个文件上限 " +
-      size(catalog.limit) +
-      '。</p><input id="files" type="file" multiple accept=".jpg,.jpeg,.webp,.png,.mp4"><div id="uploads"></div>',
+      size(catalog.limit) + "。</p>" +
+      folderInput(current === "__uncategorized__" ? "" : current) +
+      (directory ? '<p class="muted">选择电脑上的文件夹，默认使用其名称，包括子文件夹内的图片和视频。</p>' : "") +
+      '<input id="files" type="file" multiple ' + (directory ? "webkitdirectory" : "") +
+      ' accept=".jpg,.jpeg,.webp,.png,.mp4"><div id="uploads"></div>',
   );
+  const destination = modal.querySelector("[name=category]");
   $("#files").onchange = async (e) => {
-    const files = Array.from(e.target.files);
-    e.target.disabled = true;
+    const selected = Array.from(e.target.files);
+    const files = selected.filter(file => /\.(jpe?g|png|webp|mp4)$/i.test(file.name));
+    const skipped = selected.length - files.length;
+    const output = $("#uploads");
+    if (!files.length) {
+      output.textContent = "没有可上传的图片或 MP4 视频";
+      return;
+    }
+    if (directory && !destination.value.trim()) {
+      destination.value = files[0].webkitRelativePath.split("/")[0];
+    }
+    const category = destination.value.trim();
+    if (category.length > 60) {
+      output.textContent = "文件夹名称最多 60 个字符，请修改后重新选择";
+      return;
+    }
+    output.textContent = skipped ? "已跳过 " + skipped + " 个不支持的文件" : "";
+    e.target.disabled = destination.disabled = true;
+    let uploaded = 0;
     for (const file of files) {
       const row = document.createElement("div");
       row.className = "listrow";
       row.textContent = file.name;
       const progress = document.createElement("progress");
       row.append(progress);
-      $("#uploads").append(row);
+      output.append(row);
       try {
         await new Promise((resolve, reject) => {
           const xhr = new XMLHttpRequest();
@@ -536,16 +584,23 @@ function upload() {
           xhr.onerror = () => reject(Error("连接中断"));
           xhr.responseType = "json";
           const form = new FormData();
-          form.append("file", file);
+          form.append("file", file, file.name);
+          form.append("category", category);
           xhr.send(form);
         });
+        uploaded++;
         row.textContent = file.name + " · 上传完成";
       } catch (error) {
         row.textContent = file.name + " · " + error.message;
       }
     }
-    e.target.disabled = false;
-    await reload();
+    e.target.disabled = destination.disabled = false;
+    if (uploaded) {
+      catalog = await api("catalog");
+      if (page === 1) media(category);
+    }
+    toast("上传成功 " + uploaded + " 份，失败 " + (files.length - uploaded) + " 份");
+
   };
 }
 function metadata(id) {
@@ -553,7 +608,7 @@ function metadata(id) {
   dialog(
     "编辑素材",
     field("name", "名称", m.name) +
-      field("category", "分类", m.category, "text", "data-optional") +
+      folderInput(m.category) +
       field("tags", "标签", m.tags, "text", "data-optional") +
       check("enabled", "启用素材", m.enabled),
     (data) => api("metadata", { ...data, id }),
@@ -614,9 +669,12 @@ function editScene(id, copy = false) {
     items: [],
   };
   const items = structuredClone(s.items);
-  const choices = catalog.media
-    .filter((m) => m.enabled)
-    .map((m) => [m.id, m.name]);
+  const order = new Intl.Collator("zh-CN", { numeric: true });
+  const groups = [...folders()].map(([name, members]) => ({
+    name: name || "未分类",
+    items: members.filter(m => m.enabled).sort((a,b) => order.compare(a.name,b.name) || a.id-b.id),
+  })).filter(group => group.items.length);
+  const choices = catalog.media.filter(m => m.enabled).map(m => [m.id, m.name]);
   dialog(
     id && !copy ? "编辑场景" : "新建场景",
     field("name", "场景名称", copy ? s.name + " 副本" : s.name) +
@@ -636,11 +694,13 @@ function editScene(id, copy = false) {
       check("muted", "静音", s.muted) +
       check("enabled", "启用场景", s.enabled) +
       "</div>" +
-      '<div class="row"><select id="choice" class="gap">' +
-      options(choices) +
-      "</select>" +
-      btn("添加素材", "append") +
-      '</div><div id="items"></div>',
+      '<div class="folder-picker"><div class="row"><select id="folderChoice" aria-label="素材文件夹" class="gap">' +
+      options([["", "选择素材文件夹"], ...groups.map((group,i) => [i, group.name + " · " + group.items.length + " 份"])], "") +
+      "</select>" + btn("添加整个文件夹", "appendFolder", "", "primary") +
+      '</div><small id="folderHint">按文件名顺序添加已启用素材，保存后固定清单。</small></div>' +
+      '<details><summary>单独添加素材</summary><div class="row"><select id="choice" class="gap" aria-label="单个素材">' +
+      options(choices) + "</select>" + btn("添加素材", "append") +
+      '</div></details><div id="items"></div>',
     (data) =>
       api("scenes", {
         ...data,
@@ -652,6 +712,15 @@ function editScene(id, copy = false) {
   );
   let source;
   const draw = () => {
+    const selected = new Set(items.map(item => item.id));
+    const group = groups[$("#folderChoice").value];
+    const count = group?.items.filter(m => !selected.has(m.id)).length || 0;
+    const button = $('[data-action="appendFolder"]');
+    button.disabled = !count || items.length + count > 500;
+    $("#folderHint").textContent = group
+      ? items.length + count > 500 ? "场景最多 500 份素材，请分组添加" :
+        count ? "可添加 " + count + " 份，已在列表中的素材会跳过" : "该文件夹的素材已全部添加"
+      : "按文件名顺序添加已启用素材，保存后固定清单。";
     $("#items").innerHTML = items
       .map((item, i) => {
         const m = find(catalog.media, item.id);
@@ -701,6 +770,15 @@ function editScene(id, copy = false) {
     if (!button) return;
     const index = +button.dataset.id;
     switch (button.dataset.action) {
+      case "appendFolder": {
+        const group = groups[$("#folderChoice").value];
+        const existing = new Set(items.map(item => item.id));
+        const added = group.items.filter(m => !existing.has(m.id));
+        items.push(...added.map(m => ({ id: m.id, seconds: 10 })));
+        const input = modal.querySelector("[name=name]");
+        if (!input.value.trim()) input.value = group.name;
+        break;
+      }
       case "append":
         if ($("#choice").value)
           items.push({ id: +$("#choice").value, seconds: 10 });
@@ -717,6 +795,7 @@ function editScene(id, copy = false) {
     }
     draw();
   };
+  $("#folderChoice").onchange = draw;
   draw();
 }
 function previewScene(id) {
@@ -1010,7 +1089,9 @@ const actions = {
   },
   close: () => modal.close(),
   reload,
-  upload,
+  upload: () => upload(),
+  uploadFolder: () => upload(true),
+  moveMedia,
   preview,
   metadata,
   editScene,

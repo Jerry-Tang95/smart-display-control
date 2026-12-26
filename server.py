@@ -15,7 +15,7 @@ from datetime import datetime
 from pathlib import Path
 
 import av
-from fastapi import FastAPI, Request, UploadFile
+from fastapi import FastAPI, Form, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -638,11 +638,18 @@ def inspect_media(path, suffix, mime):
     return kind, width, height, duration
 
 
+def folder_name(value):
+    if not isinstance(value, str) or len(value.strip()) > 60:
+        fail("文件夹名称最多 60 个字符")
+    return value.strip()
+
+
 @app.post("/api/media")
-def upload(request: Request, file: UploadFile):
+def upload(request: Request, file: UploadFile, category: str = Form("")):
     with transaction() as db:
         account = user(db, request, True)
     name = label(file.filename, 180)
+    category = folder_name(category)
     suffix = Path(name).suffix.lower()
     if any(ch in name for ch in "/\\:") or not file.size or file.size > LIMIT:
         fail("文件名或大小不符合限制")
@@ -673,11 +680,11 @@ def upload(request: Request, file: UploadFile):
             temp.replace(target)
             preview.replace(str(target) + ".thumb.jpg")
             item = db.execute(
-                """INSERT INTO media(filename,name,kind,bytes,width,height,duration,created)
-                VALUES(?,?,?,?,?,?,?,?)""",
-                (target.name, name, kind, file.size, width, height, duration, time.time()),
+                """INSERT INTO media(filename,name,kind,bytes,width,height,duration,created,category)
+                VALUES(?,?,?,?,?,?,?,?,?)""",
+                (target.name, name, kind, file.size, width, height, duration, time.time(), category),
             ).lastrowid
-            log(db, account["name"], "上传 " + name)
+            log(db, account["name"], "上传 " + name + (" · " + category if category else ""))
         return {"id": item}
     except BaseException:
         target.unlink(missing_ok=True)
@@ -825,6 +832,16 @@ def update(resource: str, request: Request, body: dict):
                         (name, password(body["password"]), role),
                     )
                 message = "更新账号 " + name
+            elif resource == "folders":
+                category = label(body["category"], 60)
+                ids = body["ids"]
+                if not isinstance(ids, list) or not ids:
+                    fail("请先选择素材")
+                ids = {number(item, 1, 2**53) for item in ids}
+                affected = db.executemany("UPDATE media SET category=? WHERE id=?", [(category, i) for i in ids])
+                if affected.rowcount != len(ids):
+                    fail("有素材已被删除，请刷新后重试", 409)
+                message = f"移动 {len(ids)} 份素材到文件夹 {category}"
             elif resource == "metadata":
                 mid = number(body["id"], 1, 2**53)
                 if not one(db, "SELECT 1 FROM media WHERE id=?", mid):
@@ -837,7 +854,7 @@ def update(resource: str, request: Request, body: dict):
                     check_reference(db, mid)
                 db.execute(
                     "UPDATE media SET name=?,category=?,tags=?,enabled=? WHERE id=?",
-                    (name, body["category"][:60], body["tags"][:200], int(body["enabled"]), mid),
+                    (name, folder_name(body["category"]), body["tags"][:200], int(body["enabled"]), mid),
                 )
                 message = "编辑素材 " + name
             else:
