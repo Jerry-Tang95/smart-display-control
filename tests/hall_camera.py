@@ -1,4 +1,5 @@
 """Run real local inference with a virtual camera. No camera, microphone or personal data."""
+
 from acceptance import wait
 from support import Lab
 
@@ -65,8 +66,12 @@ def camera(lab):
     errors = []
     forbidden = []
     page.on("pageerror", lambda exc: errors.append(str(exc)))
-    page.on("request", lambda r: forbidden.append(r.method)
-            if r.method != "GET" or not r.url.startswith(lab.url + "/") else None)
+    page.on(
+        "request",
+        lambda r: forbidden.append(r.method)
+        if r.method != "GET" or not r.url.startswith(lab.url + "/")
+        else None,
+    )
     page.set_default_timeout(12000)
     page.add_init_script(VIRTUAL_CAMERA)
     page.goto(lab.url + "/assets/hall/index.html")

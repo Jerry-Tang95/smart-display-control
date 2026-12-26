@@ -3,6 +3,7 @@
 Development only. Requires numpy, trimesh and fast-simplification 0.2.0.
 Usage: py -3.14 tools/pack-sculpture.py <original .stl> web/hall/sculpture.js
 """
+
 import argparse
 import base64
 import hashlib
@@ -24,7 +25,11 @@ def pack(vertices, faces):
         raise ValueError("Geometry outside packing range")
     payload = quantised.astype("<i2").tobytes() + faces.astype("<u2").tobytes()
     model = dict(id="bust", n=len(points), vertices=base64.b64encode(payload).decode("ascii"))
-    return "// Blender Studio / Dan Ulrich, CC0. See CREDITS.md.\nwindow.Guangda.sculpture=" + json.dumps(model) + ";\n"
+    return (
+        "// Blender Studio / Dan Ulrich, CC0. See CREDITS.md.\nwindow.Guangda.sculpture="
+        + json.dumps(model)
+        + ";\n"
+    )
 
 
 if __name__ == "__main__":

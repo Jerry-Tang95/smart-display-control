@@ -6,7 +6,7 @@
   let config = G.defaults;
   if (draft) {
     try {
-      const response = await fetch("/api/hall", {cache:"no-store"});
+      const response = await fetch("/api/hall", { cache: "no-store" });
       if (!response.ok) throw Error();
       const result = await response.json();
       config = result.draft || result.live;
@@ -15,5 +15,5 @@
       return;
     }
   }
-  G.mount(root,config,{draft});
+  G.mount(root, config, { draft });
 })();

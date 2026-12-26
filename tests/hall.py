@@ -1,4 +1,5 @@
 """Full phone-to-player workflow in a disposable database using synthetic examples."""
+
 from acceptance import ack, login, wait
 from support import Lab, ROOT
 
@@ -27,7 +28,9 @@ def report(lab, route):
 def fit(page):
     assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
     if page.locator("dialog[open]").count():
-        assert page.evaluate("document.querySelector('dialog').scrollWidth<=document.querySelector('dialog').clientWidth")
+        assert page.evaluate(
+            "document.querySelector('dialog').scrollWidth<=document.querySelector('dialog').clientWidth"
+        )
 
 
 def guide(lab):
@@ -43,7 +46,11 @@ def guide(lab):
     for kind in ("doctors", "projects", "cases"):
         guest(page, kind)
         assert page.locator(".g-filter button").all_text_contents() == [
-            "全部", "颌面外科", "整形外科", "无创科", "皮肤科"
+            "全部",
+            "颌面外科",
+            "整形外科",
+            "无创科",
+            "皮肤科",
         ]
         for dept in ("jaw", "plastic", "aesthetic", "skin"):
             guest(page, "filter:" + dept)
@@ -154,7 +161,7 @@ def editor(lab, page):
     form.locator('[name="body"]').fill("这张卡片只用于验证项目导航。")
     form.locator('[name="region-skin"]').check()
     form.locator(".he-links summary").click()
-    form.locator('.he-links input').check()
+    form.locator(".he-links input").check()
     form.locator('[data-he="pick:1"]').click()
     form.locator('[type="submit"]').click()
     page.wait_for_selector("dialog", state="hidden")

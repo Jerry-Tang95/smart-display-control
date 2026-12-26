@@ -1,276 +1,412 @@
 // Loaded before admin.js. These functions use the existing admin API and permission checks.
 const hallAdmin = (() => {
   "use strict";
-  const G=window.Guangda;
-  const columns=G.defaults.samples;
-  const routes=["home",...columns,"studio","model","close"];
-  const labels={home:"展厅首页",model:"3D 展台",close:"返回轮播",mirror:"微笑互动镜",light:"掌心花园",list:"面诊清单",browse:"隔空翻页"};
-  const title=key=>G.sections[key]?.[0]||labels[key]||"";
-  const icons={home:"house",model:"box",close:"monitor-play"};
-  const press=(op,text,style="",disabled=false)=>`<button type="button" data-he="${op}" class="${style}" ${disabled?"disabled":""}>${text}</button>`;
-  const move=(index,count,prefix="")=>{
-    const button=(op,glyph,label,disabled=false)=>`<button type="button" data-he="${prefix}${op}:${index}" title="${label}" aria-label="${label}" class="flat ${op==="remove"?"danger":""}" ${disabled?"disabled":""}>${icon(glyph)}</button>`;
-    return button("up","arrow-up","上移",index===0)+button("down","arrow-down","下移",index===count-1)+button("remove","trash-2","移除");
+  const G = window.Guangda;
+  const columns = G.defaults.samples;
+  const routes = ["home", ...columns, "studio", "model", "close"];
+  const labels = {
+    home: "展厅首页",
+    model: "3D 展台",
+    close: "返回轮播",
+    mirror: "微笑互动镜",
+    light: "掌心花园",
+    list: "面诊清单",
+    browse: "隔空翻页",
   };
-  function controls(state,screen) {
-    const enabled=state.hall?.enabled;
-    const ready=enabled&&!state.hall.standby&&["默认播放","定时播放"].includes(state.mode);
-    const info=!enabled?"尚未启用":!ready?"接管、待机或活动播放期间暂停互动":!screen.online?"等待播放端上线":screen.report.hall?"当前正在浏览 · "+title(screen.report.hall):"轻触下方按钮，让大屏直接打开对应栏目";
-    if(!ready&&!admin())return "";
-    const actions=routes.map((key,i)=>btn(icon(G.sections[key]?.[1]||icons[key])+title(key),"exhibit",i,
-       key===screen.report.hall?"primary":"")).join("");
+  const title = (key) => G.sections[key]?.[0] || labels[key] || "";
+  const icons = { home: "house", model: "box", close: "monitor-play" };
+  const press = (op, text, style = "", disabled = false) =>
+    `<button type="button" data-he="${op}" class="${style}" ${disabled ? "disabled" : ""}>${text}</button>`;
+  const move = (index, count, prefix = "") => {
+    const button = (op, glyph, label, disabled = false) =>
+      `<button type="button" data-he="${prefix}${op}:${index}" title="${label}" aria-label="${label}" class="flat ${op === "remove" ? "danger" : ""}" ${disabled ? "disabled" : ""}>${icon(glyph)}</button>`;
+    return (
+      button("up", "arrow-up", "上移", index === 0) +
+      button("down", "arrow-down", "下移", index === count - 1) +
+      button("remove", "trash-2", "移除")
+    );
+  };
+  function controls(state, screen) {
+    const enabled = state.hall?.enabled;
+    const ready = enabled && !state.hall.standby && ["默认播放", "定时播放"].includes(state.mode);
+    const info = !enabled
+      ? "尚未启用"
+      : !ready
+        ? "接管、待机或活动播放期间暂停互动"
+        : !screen.online
+          ? "等待播放端上线"
+          : screen.report.hall
+            ? "当前正在浏览 · " + title(screen.report.hall)
+            : "轻触下方按钮，让大屏直接打开对应栏目";
+    if (!ready && !admin()) return "";
+    const actions = routes
+      .map((key, i) =>
+        btn(
+          icon(G.sections[key]?.[1] || icons[key]) + title(key),
+          "exhibit",
+          i,
+          key === screen.report.hall ? "primary" : "",
+        ),
+      )
+      .join("");
     return `<section class="panel hall-controls">
       <div class="line"><h2>${icon("sparkles")} 互动展厅</h2>
-      ${admin()?btn("管理内容"+icon("chevron-right"),"nav",8,"flat"):""}</div>
-      <small>${info}</small>${ready&&screen.online?'<div class="actions">'+actions+'</div>':""}
+      ${admin() ? btn("管理内容" + icon("chevron-right"), "nav", 8, "flat") : ""}</div>
+      <small>${info}</small>${ready && screen.online ? '<div class="actions">' + actions + "</div>" : ""}
       </section>`;
   }
 
   async function edit() {
-    const root=document.createElement("div");
-    root.className="he-board";
+    const root = document.createElement("div");
+    root.className = "he-board";
     main.append(root);
-    const data=await api("hall");
-    if(!root.isConnected)return;
-    const config=structuredClone(data.draft||data.live);
-    const assignRefs=()=>config.cards.forEach((card,index)=>{
-      card.ref??=index+1;
-      card.related??=[];
-    });
+    const data = await api("hall");
+    if (!root.isConnected) return;
+    const config = structuredClone(data.draft || data.live);
+    const assignRefs = () =>
+      config.cards.forEach((card, index) => {
+        card.ref ??= index + 1;
+        card.related ??= [];
+      });
     assignRefs();
-    let saving=false;
-    const list=()=>config.cards;
+    let saving = false;
+    const list = () => config.cards;
     function render() {
-      const samples=columns.map(key=>check("sample-"+key,title(key),config.samples.includes(key))).join("");
-      const add=columns.map(key=>press("new:"+key,icon(G.sections[key][1])+"新增"+({cases:"案例",projects:"项目",doctors:"医生",hospital:"医院介绍"})[key])).join("");
-      const covers=list().map((card,i)=>`<div class="he-entry">${thumb(card.media[0].id)}<div>
-        <small>${title(card.kind)} · ${G.departments[card.department]||"广大医院"} · ${card.media.length} 份素材</small>
+      const samples = columns
+        .map((key) => check("sample-" + key, title(key), config.samples.includes(key)))
+        .join("");
+      const add = columns
+        .map((key) =>
+          press(
+            "new:" + key,
+            icon(G.sections[key][1]) +
+              "新增" +
+              { cases: "案例", projects: "项目", doctors: "医生", hospital: "医院介绍" }[key],
+          ),
+        )
+        .join("");
+      const covers = list()
+        .map(
+          (card, i) => `<div class="he-entry">${thumb(card.media[0].id)}<div>
+        <small>${title(card.kind)} · ${G.departments[card.department] || "广大医院"} · ${card.media.length} 份素材</small>
         <h3>${esc(card.title)}</h3><span>${esc(card.subtitle)}</span></div>
-        <div class="actions">${press("open:"+i,"编辑")}${move(i,list().length)}</div></div>`).join("");
-      root.innerHTML=bar(`<a class="he-preview" href="/assets/hall/index.html?draft" target="_blank" rel="noopener">${icon("external-link")} 预览${data.draft?"已存草稿":"当前版本"}</a>`+press("save","保存草稿")+press("publish","发布到播放端","primary"))+`
+        <div class="actions">${press("open:" + i, "编辑")}${move(i, list().length)}</div></div>`,
+        )
+        .join("");
+      root.innerHTML =
+        bar(
+          `<a class="he-preview" href="/assets/hall/index.html?draft" target="_blank" rel="noopener">${icon("external-link")} 预览${data.draft ? "已存草稿" : "当前版本"}</a>` +
+            press("save", "保存草稿") +
+            press("publish", "发布到播放端", "primary"),
+        ) +
+        `
        <section class="panel">
          <div class="line"><h2>广大医院 · 互动设置</h2>
-         ${tag(data.live.enabled?"已启用 · V"+data.live.revision:"当前已关闭")}</div>
+         ${tag(data.live.enabled ? "已启用 · V" + data.live.revision : "当前已关闭")}</div>
          <form id="he-settings">
-           ${check("enabled","在自动轮播时显示触屏入口",config.enabled)}
-           ${check("camera","允许顾客主动开启摄像头",config.camera)}
-           ${field("idle","无人操作后退出（秒）",config.idle,"number",'min="30" max="600" step="1"')}
+           ${check("enabled", "在自动轮播时显示触屏入口", config.enabled)}
+           ${check("camera", "允许顾客主动开启摄像头", config.camera)}
+           ${field("idle", "无人操作后退出（秒）", config.idle, "number", 'min="30" max="600" step="1"')}
          </form>
          <small>摄像头默认关闭，每次使用前都需顾客确认。仅本机识别动作，退出时关闭设备并清空面诊清单。人工接管优先。</small>
          <div class="he-divider"></div>
          <h3>保留哪些内置内容</h3><div class="actions he-samples">${samples}</div>
          <small>内置案例、医生均为 AI 示意。关闭某栏内置内容前，请先添加该栏的院方资料。院方卡片会排在示例前面。</small>
-         <div class="actions he-status">${data.draft?tag("有未发布的草稿")+press("discard","撤销草稿","flat danger"):""}
+         <div class="actions he-status">${data.draft ? tag("有未发布的草稿") + press("discard", "撤销草稿", "flat danger") : ""}
            <small class="he-dirty" role="status"></small></div>
        </section>
        <section class="panel">
-         <div class="line"><h2>展示卡片　${list().length} / 100</h2>${btn("素材管理"+icon("chevron-right"),"nav",1,"flat")}</div>
+         <div class="line"><h2>展示卡片　${list().length} / 100</h2>${btn("素材管理" + icon("chevron-right"), "nav", 1, "flat")}</div>
          <p>请先在素材管理上传已授权的图片或视频，再按栏目添加。请勿上传患者资料、病历或可识别的患者影像。</p>
          <p>自动轮播到卡片素材时，顾客可直接点进详情。多张卡片使用同一素材时，优先打开排在最前的一张。</p>
          <div class="actions he-add">${add}</div>
-         <div class="he-list">${covers||'<small>还没有自定义卡片。可先预览内置内容，再添加院方审核过的资料。</small>'}</div>
+         <div class="he-list">${covers || "<small>还没有自定义卡片。可先预览内置内容，再添加院方审核过的资料。</small>"}</div>
        </section>`;
-      root.querySelector("form").onsubmit=e=>e.preventDefault();
-      root.oninput=()=>{
-        root.querySelector(".he-dirty").textContent="设置已变更，请先保存草稿再预览。";
-        root.querySelector(".he-preview").hidden=true;
+      root.querySelector("form").onsubmit = (e) => e.preventDefault();
+      root.oninput = () => {
+        root.querySelector(".he-dirty").textContent = "设置已变更，请先保存草稿再预览。";
+        root.querySelector(".he-preview").hidden = true;
       };
     }
-    function readSettings(){
-      const form=root.querySelector("form");
-      if(!form.reportValidity())return false;
-      config.enabled=+form.elements.enabled.checked;
-      config.camera=+form.elements.camera.checked;
-      config.idle=form.elements.idle.valueAsNumber;
-      config.samples=columns.filter(k=>root.querySelector('[name="sample-'+k+'"]').checked);
+    function readSettings() {
+      const form = root.querySelector("form");
+      if (!form.reportValidity()) return false;
+      config.enabled = +form.elements.enabled.checked;
+      config.camera = +form.elements.camera.checked;
+      config.idle = form.elements.idle.valueAsNumber;
+      config.samples = columns.filter((k) => root.querySelector('[name="sample-' + k + '"]').checked);
       return true;
     }
-    async function store(action,cards=list()) {
-      if(saving||!root.isConnected)return;
-      saving=true;
-      root.inert=true;
-      try{
-        const result=await api("hall",{edit:data.edit,action,config:{...config,cards},approved:action==="publish"});
-        if(!root.isConnected)return;
-        data.edit=result.edit;
-        config.cards=cards;
-        if(action==="draft")data.draft=config;
+    async function store(action, cards = list()) {
+      if (saving || !root.isConnected) return;
+      saving = true;
+      root.inert = true;
+      try {
+        const result = await api("hall", {
+          edit: data.edit,
+          action,
+          config: { ...config, cards },
+          approved: action === "publish",
+        });
+        if (!root.isConnected) return;
+        data.edit = result.edit;
+        config.cards = cards;
+        if (action === "draft") data.draft = config;
         else {
-          data.draft=null;
-          if(action==="publish")data.live={...config,revision:result.edit};
-          else {Object.assign(config,structuredClone(data.live));assignRefs()}
+          data.draft = null;
+          if (action === "publish") data.live = { ...config, revision: result.edit };
+          else {
+            Object.assign(config, structuredClone(data.live));
+            assignRefs();
+          }
         }
         render();
-        toast({draft:"已保存到草稿，播放端保持不变",discard:"草稿已撤销",publish:config.enabled?"已发布到本地播放端":"已关闭互动展厅"}[action]);
-      }finally{
-        root.inert=false;
-        saving=false;
+        toast(
+          {
+            draft: "已保存到草稿，播放端保持不变",
+            discard: "草稿已撤销",
+            publish: config.enabled ? "已发布到本地播放端" : "已关闭互动展厅",
+          }[action],
+        );
+      } finally {
+        root.inert = false;
+        saving = false;
       }
     }
-    root.onclick=handle(async e=>{
-      const cmd=e.target.closest("[data-he]")?.dataset.he;
-      if(!cmd||saving)return;
-      const [op,arg]=cmd.split(":");
-      const i=Number(arg);
-      if(op==="discard"){
-        if(confirm("撤销全部展厅草稿和未保存设置，恢复当前发布版本？"))await store("discard");
+    root.onclick = handle(async (e) => {
+      const cmd = e.target.closest("[data-he]")?.dataset.he;
+      if (!cmd || saving) return;
+      const [op, arg] = cmd.split(":");
+      const i = Number(arg);
+      if (op === "discard") {
+        if (confirm("撤销全部展厅草稿和未保存设置，恢复当前发布版本？")) await store("discard");
         return;
       }
-      if(!readSettings())return;
-      if(op==="save")return store("draft");
-      if(op==="publish"){
-        const message=config.enabled?"已核对医生身份、图片授权、内容真实性及公开展示权限，并确认不含病历或可识别的患者影像。发布后会结束正在进行的互动。确认发布？":"关闭播放端的互动入口并结束正在进行的互动？";
-        if(confirm(message))await store("publish");
+      if (!readSettings()) return;
+      if (op === "save") return store("draft");
+      if (op === "publish") {
+        const message = config.enabled
+          ? "已核对医生身份、图片授权、内容真实性及公开展示权限，并确认不含病历或可识别的患者影像。发布后会结束正在进行的互动。确认发布？"
+          : "关闭播放端的互动入口并结束正在进行的互动？";
+        if (confirm(message)) await store("publish");
         return;
       }
-      const cards=structuredClone(list());
-      const unlink=ref=>cards.forEach(c=>c.related=c.related.filter(id=>id!==ref));
-      if(op==="new"||op==="open"){
-        if(op==="new"&&cards.length>=100)return toast("最多 100 张展示卡片");
-        const index=op==="new"?cards.length:i;
-        const nextRef=Math.max(0,...cards.map(c=>c.ref))+1;
-        const initial=cards[index]||{kind:arg,department:"jaw",media:[],ref:nextRef,related:[]};
-        return cardForm(initial,cards,async card=>{
+      const cards = structuredClone(list());
+      const unlink = (ref) => cards.forEach((c) => (c.related = c.related.filter((id) => id !== ref)));
+      if (op === "new" || op === "open") {
+        if (op === "new" && cards.length >= 100) return toast("最多 100 张展示卡片");
+        const index = op === "new" ? cards.length : i;
+        const nextRef = Math.max(0, ...cards.map((c) => c.ref)) + 1;
+        const initial = cards[index] || {
+          kind: arg,
+          department: "jaw",
+          media: [],
+          ref: nextRef,
+          related: [],
+        };
+        return cardForm(initial, cards, async (card) => {
           unlink(card.ref);
-          cards[index]=card;
-          await store("draft",cards);
+          cards[index] = card;
+          await store("draft", cards);
         });
       }
-      if(op==="remove"){
-        if(!confirm("从草稿移除此卡片和相关链接？素材库不受影响。"))return;
+      if (op === "remove") {
+        if (!confirm("从草稿移除此卡片和相关链接？素材库不受影响。")) return;
         unlink(cards[i].ref);
-        cards.splice(i,1);
-      }else reorder(cards,i,op);
-      await store("draft",cards);
+        cards.splice(i, 1);
+      } else reorder(cards, i, op);
+      await store("draft", cards);
     });
     render();
   }
 
-  function reorder(items,index,op){
-    const j=index+(op==="up"?-1:1);
-    if(items[index]&&items[j])[items[index],items[j]]=[items[j],items[index]];
+  function reorder(items, index, op) {
+    const j = index + (op === "up" ? -1 : 1);
+    if (items[index] && items[j]) [items[index], items[j]] = [items[j], items[index]];
   }
 
-  function cardForm(initial,cards,save){
-    const {kind}=initial;
-    const doctor=kind==="doctors";
-    const media=structuredClone(initial.media);
-    const available=catalog.media.filter(m=>m.enabled);
-    const groups=[...new Set(available.map(m=>m.category))];
-    dialog(title(kind)+" · "+(media.length?"编辑":"新增"),`
+  function cardForm(initial, cards, save) {
+    const { kind } = initial;
+    const doctor = kind === "doctors";
+    const media = structuredClone(initial.media);
+    const available = catalog.media.filter((m) => m.enabled);
+    const groups = [...new Set(available.map((m) => m.category))];
+    dialog(
+      title(kind) + " · " + (media.length ? "编辑" : "新增"),
+      `
       <form id="he-card">
-        <div class="${kind==="hospital"?"":"fields"}">
-          ${kind==="hospital"?"":select("department","科室",Object.entries(G.departments),initial.department)}
-          ${field("title",doctor?"医生姓名":"标题",initial.title,"text",'maxlength="32"')}
+        <div class="${kind === "hospital" ? "" : "fields"}">
+          ${kind === "hospital" ? "" : select("department", "科室", Object.entries(G.departments), initial.department)}
+          ${field("title", doctor ? "医生姓名" : "标题", initial.title, "text", 'maxlength="32"')}
         </div>
-        ${field("subtitle",doctor?"经院方核对的职称与方向":"副标题",initial.subtitle,"text",'maxlength="60"')}
-        ${kind==="projects"?`<div><h3>看图找项目 · 关联部位</h3><small>可多选。留空时仅在项目目录展示。</small>
-          <div class="actions">${Object.entries(G.regions).map(([key,label])=>check("region-"+key,label,initial.regions?.includes(key))).join("")}</div></div>`:""}
-        <label>${doctor?"医生介绍":"内容介绍"}<textarea required name="body" rows="3" maxlength="400">${esc(initial.body)}</textarea></label>
+        ${field("subtitle", doctor ? "经院方核对的职称与方向" : "副标题", initial.subtitle, "text", 'maxlength="60"')}
+        ${
+          kind === "projects"
+            ? `<div><h3>看图找项目 · 关联部位</h3><small>可多选。留空时仅在项目目录展示。</small>
+          <div class="actions">${Object.entries(G.regions)
+            .map(([key, label]) => check("region-" + key, label, initial.regions?.includes(key)))
+            .join("")}</div></div>`
+            : ""
+        }
+        <label>${doctor ? "医生介绍" : "内容介绍"}<textarea required name="body" rows="3" maxlength="400">${esc(initial.body)}</textarea></label>
         <label>可加入面诊清单的问题（选填）<input name="question" maxlength="80" value="${esc(initial.question)}"></label>
-        ${kind==="hospital"?"":`<details class="he-links"><summary>关联科室资料 · <span></span></summary>
+        ${
+          kind === "hospital"
+            ? ""
+            : `<details class="he-links"><summary>关联科室资料 · <span></span></summary>
            <small>两张卡片可以互相跳转。仅勾选院方确认有关联的资料。变更科室会清除原有链接。</small>
-           <div></div></details>`}
+           <div></div></details>`
+        }
         <div>
           <h3>关联图片和视频　<span id="he-count"></span></h3>
           <small>第一份为封面。前两份都是图片时，顾客可并排或滑动对照。</small>
           <div id="he-attached"></div>
         </div>
         <div class="he-source">
-          <div class="fields">${select("folder","素材文件夹",[["","全部"],...groups.map((f,i)=>[i+1,f||"未分类"])],"")}
+          <div class="fields">${select("folder", "素材文件夹", [["", "全部"], ...groups.map((f, i) => [i + 1, f || "未分类"])], "")}
           <label>筛选素材<input type="search" name="filter" placeholder="输入素材名"></label></div>
           <div id="he-files"></div>
-          <div class="actions">${press("folder","批量加入筛选结果")}<small>按名称排序，跳过重复</small></div>
+          <div class="actions">${press("folder", "批量加入筛选结果")}<small>按名称排序，跳过重复</small></div>
         </div>
         <div id="he-alert" role="alert" class="danger"></div>
         <button type="submit" class="primary">保存卡片到草稿</button>
-      </form>`);
-    const form=modal.querySelector("form");
-    const alert=form.querySelector("#he-alert");
-    const folder=form.elements.folder;
-    const query=form.elements.filter;
-    const submit=form.querySelector('[type="submit"]');
-    const relations=form.querySelector(".he-links");
-    const chosenLinks=new Set(cards.filter(c=>c.related.includes(initial.ref)||initial.related.includes(c.ref)).map(c=>c.ref));
-    const matches=()=>cards.filter(c=>c.department===form.elements.department.value&&c.kind!==kind);
-    function renderLinks(){
-      const options=matches();
-      relations.querySelector("div").innerHTML=options.map(card=>check("linked-"+card.ref,
-        title(card.kind)+" · "+esc(card.title),chosenLinks.has(card.ref))).join("")||
-          "<small>请先在同科室添加其他栏目的展示卡片。</small>";
-      const measure=()=>relations.querySelector("summary span").textContent=
-        "已选 "+relations.querySelectorAll("input:checked").length+" / "+options.length;
-      relations.onchange=measure;
+      </form>`,
+    );
+    const form = modal.querySelector("form");
+    const alert = form.querySelector("#he-alert");
+    const folder = form.elements.folder;
+    const query = form.elements.filter;
+    const submit = form.querySelector('[type="submit"]');
+    const relations = form.querySelector(".he-links");
+    const chosenLinks = new Set(
+      cards
+        .filter((c) => c.related.includes(initial.ref) || initial.related.includes(c.ref))
+        .map((c) => c.ref),
+    );
+    const matches = () =>
+      cards.filter((c) => c.department === form.elements.department.value && c.kind !== kind);
+    function renderLinks() {
+      const options = matches();
+      relations.querySelector("div").innerHTML =
+        options
+          .map((card) =>
+            check(
+              "linked-" + card.ref,
+              title(card.kind) + " · " + esc(card.title),
+              chosenLinks.has(card.ref),
+            ),
+          )
+          .join("") || "<small>请先在同科室添加其他栏目的展示卡片。</small>";
+      const measure = () =>
+        (relations.querySelector("summary span").textContent =
+          "已选 " + relations.querySelectorAll("input:checked").length + " / " + options.length);
+      relations.onchange = measure;
       measure();
     }
-    if(relations){
-      form.elements.department.onchange=renderLinks;
+    if (relations) {
+      form.elements.department.onchange = renderLinks;
       renderLinks();
     }
-    const selection=()=>available.filter(m=>(!folder.value||m.category===groups[Number(folder.value)-1])
-      &&m.name.toLowerCase().includes(query.value.trim().toLowerCase()))
-      .sort((a,b)=>a.name.localeCompare(b.name,"zh-CN",{numeric:true})||a.id-b.id);
-    const chosen=m=>media.some(item=>m.id===item.id);
-    const showChoices=()=>{
-      const choices=selection();
-      form.querySelector("#he-files").innerHTML=choices.map(m=>press("pick:"+m.id,
-        thumb(m.id)+`<span>${esc(m.name)}<small>${m.kind==="video"?"视频":"图片"} · ${esc(m.category||"未分类")}</small></span>${icon(chosen(m)?"check":"plus")}`,"he-pick",chosen(m)))
-        .join("")||"<small>没有匹配的可用素材。请先在素材管理上传并启用。</small>";
-      form.querySelector('[data-he="folder"]').disabled=!choices.some(m=>!chosen(m));
+    const selection = () =>
+      available
+        .filter(
+          (m) =>
+            (!folder.value || m.category === groups[Number(folder.value) - 1]) &&
+            m.name.toLowerCase().includes(query.value.trim().toLowerCase()),
+        )
+        .sort((a, b) => a.name.localeCompare(b.name, "zh-CN", { numeric: true }) || a.id - b.id);
+    const chosen = (m) => media.some((item) => m.id === item.id);
+    const showChoices = () => {
+      const choices = selection();
+      form.querySelector("#he-files").innerHTML =
+        choices
+          .map((m) =>
+            press(
+              "pick:" + m.id,
+              thumb(m.id) +
+                `<span>${esc(m.name)}<small>${m.kind === "video" ? "视频" : "图片"} · ${esc(m.category || "未分类")}</small></span>${icon(chosen(m) ? "check" : "plus")}`,
+              "he-pick",
+              chosen(m),
+            ),
+          )
+          .join("") || "<small>没有匹配的可用素材。请先在素材管理上传并启用。</small>";
+      form.querySelector('[data-he="folder"]').disabled = !choices.some((m) => !chosen(m));
     };
-    const show=()=>{
-      form.querySelector("#he-count").textContent=media.length+" / 12";
-      form.querySelector("#he-attached").innerHTML=media.map((m,i)=>{
-        const name=find(available,m.id)?.name||"素材已不可用，请移除";
-        return `<div class="he-entry">${thumb(m.id)}
-          <label>${i+1}. ${esc(name)}
+    const show = () => {
+      form.querySelector("#he-count").textContent = media.length + " / 12";
+      form.querySelector("#he-attached").innerHTML = media
+        .map((m, i) => {
+          const name = find(available, m.id)?.name || "素材已不可用，请移除";
+          return `<div class="he-entry">${thumb(m.id)}
+          <label>${i + 1}. ${esc(name)}
             <input maxlength="24" data-caption="${i}" placeholder="画面标签（选填）" value="${esc(m.caption)}">
-          </label><div class="actions">${move(i,media.length)}</div></div>`;
-      }).join("");
+          </label><div class="actions">${move(i, media.length)}</div></div>`;
+        })
+        .join("");
       showChoices();
     };
-    folder.onchange=query.oninput=showChoices;
-    form.oninput=e=>{
-      if(e.target.hasAttribute("data-caption"))media[+e.target.dataset.caption].caption=e.target.value;
-      alert.textContent="";
+    folder.onchange = query.oninput = showChoices;
+    form.oninput = (e) => {
+      if (e.target.hasAttribute("data-caption")) media[+e.target.dataset.caption].caption = e.target.value;
+      alert.textContent = "";
     };
-    form.onclick=e=>{
-      const cmd=e.target.closest("[data-he]")?.dataset.he;
-      if(!cmd)return;
-      const [op,arg]=cmd.split(":");
-      alert.textContent="";
-      if(op==="remove")media.splice(+arg,1);
-      else if(op==="up"||op==="down")reorder(media,+arg,op);
-      else{
-        const additions=(op==="folder"?selection():[find(available,+arg)]).filter(m=>m&&!chosen(m));
-        if(media.length+additions.length>12){
-          alert.textContent="每张卡片最多 12 份素材，请缩小选择范围。";
-          alert.scrollIntoView({block:"nearest"});
+    form.onclick = (e) => {
+      const cmd = e.target.closest("[data-he]")?.dataset.he;
+      if (!cmd) return;
+      const [op, arg] = cmd.split(":");
+      alert.textContent = "";
+      if (op === "remove") media.splice(+arg, 1);
+      else if (op === "up" || op === "down") reorder(media, +arg, op);
+      else {
+        const additions = (op === "folder" ? selection() : [find(available, +arg)]).filter(
+          (m) => m && !chosen(m),
+        );
+        if (media.length + additions.length > 12) {
+          alert.textContent = "每张卡片最多 12 份素材，请缩小选择范围。";
+          alert.scrollIntoView({ block: "nearest" });
           return;
         }
-        for(const m of additions)media.push({id:m.id,caption:""});
+        for (const m of additions) media.push({ id: m.id, caption: "" });
       }
       show();
     };
-    form.onsubmit=async e=>{
+    form.onsubmit = async (e) => {
       e.preventDefault();
-      if(!media.length){alert.textContent="请关联至少一份素材。";return}
-      const {department="",title,subtitle,body,question}=Object.fromEntries(new FormData(form));
-      submit.disabled=true;
-      form.inert=true;
-      try{
-        const regions=Object.keys(G.regions).filter(key=>form.elements["region-"+key]?.checked);
-        const related=relations?matches().filter(c=>form.elements["linked-"+c.ref].checked).map(c=>c.ref):[];
-        await save({kind,department,title,subtitle,body,question:question.trim(),media,regions,ref:initial.ref,related});
-        if(form.isConnected)modal.close();
-      }catch(error){
-        alert.textContent=error.message;
-      }finally{
-        submit.disabled=false;
-        form.inert=false;
+      if (!media.length) {
+        alert.textContent = "请关联至少一份素材。";
+        return;
+      }
+      const { department = "", title, subtitle, body, question } = Object.fromEntries(new FormData(form));
+      submit.disabled = true;
+      form.inert = true;
+      try {
+        const regions = Object.keys(G.regions).filter((key) => form.elements["region-" + key]?.checked);
+        const related = relations
+          ? matches()
+              .filter((c) => form.elements["linked-" + c.ref].checked)
+              .map((c) => c.ref)
+          : [];
+        await save({
+          kind,
+          department,
+          title,
+          subtitle,
+          body,
+          question: question.trim(),
+          media,
+          regions,
+          ref: initial.ref,
+          related,
+        });
+        if (form.isConnected) modal.close();
+      } catch (error) {
+        alert.textContent = error.message;
+      } finally {
+        submit.disabled = false;
+        form.inert = false;
       }
     };
     show();
   }
-  return {edit,controls,title,routes};
+  return { edit, controls, title, routes };
 })();

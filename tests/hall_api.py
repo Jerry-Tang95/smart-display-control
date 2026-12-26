@@ -1,4 +1,5 @@
 """Publication, isolation, snapshots and takeover in a fresh, disposable display."""
+
 from copy import deepcopy
 from secrets import token_hex
 
@@ -28,9 +29,15 @@ def permissions(lab):
 
 
 def item(mid):
-    return dict(kind="doctors", department="jaw", title="示意人物", subtitle="科室介绍",
-                body="虚构资料", question="面诊可以了解哪些内容？",
-                media=[dict(id=mid, caption="示意", kind="video", url="file:ignored")])
+    return dict(
+        kind="doctors",
+        department="jaw",
+        title="示意人物",
+        subtitle="科室介绍",
+        body="虚构资料",
+        question="面诊可以了解哪些内容？",
+        media=[dict(id=mid, caption="示意", kind="video", url="file:ignored")],
+    )
 
 
 def publish(lab):
@@ -40,15 +47,22 @@ def publish(lab):
     original = lab.get("status")["state"]
     config = dict(db["live"], camera=1, idle=45, cards=[item(mid)])
     doc = dict(edit=db["edit"], config=config, action="publish", approved=True)
-    for bad in (dict(idle=0), dict(idle=True), dict(camera=2), dict(cards=[None]),
-                dict(cards=[dict(item(mid), media=[])]), dict(cards=[item(mid + 9000)]),
-                dict(cards=[dict(item(mid), department="unknown")]), dict(samples=[]),
-                dict(cards=[dict(item(mid), kind="projects", regions=["invalid"])]),
-                dict(cards=[dict(item(mid), related=[1])]),
-                dict(cards=[dict(item(mid), related=[42])]),
-                dict(cards=[dict(item(mid), ref=2), dict(item(mid), ref=2)]),
-                dict(cards=[dict(item(mid), related=[2]), dict(item(mid), kind="cases", department="skin")]),
-                dict(cards=[dict(item(mid), media=item(mid)["media"] * 2)])):
+    for bad in (
+        dict(idle=0),
+        dict(idle=True),
+        dict(camera=2),
+        dict(cards=[None]),
+        dict(cards=[dict(item(mid), media=[])]),
+        dict(cards=[item(mid + 9000)]),
+        dict(cards=[dict(item(mid), department="unknown")]),
+        dict(samples=[]),
+        dict(cards=[dict(item(mid), kind="projects", regions=["invalid"])]),
+        dict(cards=[dict(item(mid), related=[1])]),
+        dict(cards=[dict(item(mid), related=[42])]),
+        dict(cards=[dict(item(mid), ref=2), dict(item(mid), ref=2)]),
+        dict(cards=[dict(item(mid), related=[2]), dict(item(mid), kind="cases", department="skin")]),
+        dict(cards=[dict(item(mid), media=item(mid)["media"] * 2)]),
+    ):
         rejected = dict(doc, config=dict(config, **bad))
         assert lab.admin.post("/api/hall", data=rejected).status == 400, bad.keys()
     assert lab.admin.post("/api/hall", data=dict(doc, approved=False)).status == 400

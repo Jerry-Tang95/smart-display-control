@@ -1,4 +1,5 @@
 """Paired-player interruptions, old data, camera and volume in an isolated lab."""
+
 import json
 import sqlite3
 from contextlib import closing
@@ -44,9 +45,13 @@ def check(lab):
     unexpected = []
     page.set_default_timeout(8500)
     page.on("pageerror", lambda e: errors.append(str(e)))
-    page.on("request", lambda r: unexpected.append(urlsplit(r.url).path)
-            if not r.url.startswith(lab.url + "/") or
-            (r.method != "GET" and urlsplit(r.url).path != "/api/report") else None)
+    page.on(
+        "request",
+        lambda r: unexpected.append(urlsplit(r.url).path)
+        if not r.url.startswith(lab.url + "/")
+        or (r.method != "GET" and urlsplit(r.url).path != "/api/report")
+        else None,
+    )
     page.add_init_script(VIRTUAL_CAMERA)
     publish(lab, enabled=1, camera=1)
     page.reload()
@@ -74,8 +79,7 @@ def check(lab):
     assert not page.locator("#hall").is_visible()
     print("Standby, manual takeover and publication shut down the real inference pipeline PASS")
 
-    card = dict(kind="hospital", title="虚构巡览", subtitle="视频音量",
-                body="仅测试使用", media=[{"id": 5}])
+    card = dict(kind="hospital", title="虚构巡览", subtitle="视频音量", body="仅测试使用", media=[{"id": 5}])
     publish(lab, cards=[card])
     page.click("#touchEntry")
     click(page, "hospital", "detail:0")

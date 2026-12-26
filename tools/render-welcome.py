@@ -3,6 +3,7 @@
 Developer tool only. Requires Playwright and an ffmpeg executable with libx264.
 The player ships pre-rendered assets and uses neither tool at runtime.
 """
+
 import subprocess
 from pathlib import Path
 
@@ -18,7 +19,9 @@ def posters():
         page = browser.new_page(viewport={"width": 1600, "height": 900})
         for index, name in enumerate(("welcome", "city", "care", "team")):
             page.goto((HERE / "welcome.html").as_uri() + "#" + name)
-            page.evaluate("async()=>{await document.fonts.ready; await Promise.all([...document.images].map(i=>i.decode()))}")
+            page.evaluate(
+                "async()=>{await document.fonts.ready; await Promise.all([...document.images].map(i=>i.decode()))}"
+            )
             assert page.locator("section:target").count() == 1
             page.screenshot(path=OUT / f"{index}.jpg", quality=94, type="jpeg")
         browser.close()
@@ -34,10 +37,26 @@ def preview():
         ";[t1][v2]xfade=transition=fade:duration=0.4:offset=4.8[t2]"
         ";[t2][v3]xfade=transition=fade:duration=0.4:offset=7.2,format=yuv420p[out]"
     )
-    command.extend([
-        "-filter_complex", graph, "-map", "[out]", "-t", "10", "-an", "-c:v", "libx264",
-        "-crf", "17", "-preset", "medium", "-movflags", "+faststart", str(OUT / "tour.mp4")
-    ])
+    command.extend(
+        [
+            "-filter_complex",
+            graph,
+            "-map",
+            "[out]",
+            "-t",
+            "10",
+            "-an",
+            "-c:v",
+            "libx264",
+            "-crf",
+            "17",
+            "-preset",
+            "medium",
+            "-movflags",
+            "+faststart",
+            str(OUT / "tour.mp4"),
+        ]
+    )
     subprocess.run(command, check=True)
 
 

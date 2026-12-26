@@ -18,10 +18,16 @@ def drag(page, surface, points):
     cdp = page.context.new_cdp_session(page)
     for index, pos in enumerate(points):
         event = "touchStart" if not index else "touchMove"
-        cdp.send("Input.dispatchTouchEvent", dict(type=event, touchPoints=[
-            dict(x=rect["x"] + rect["width"] * x, y=rect["y"] + rect["height"] * y, id=i)
-            for i, (x, y) in enumerate(pos)
-        ]))
+        cdp.send(
+            "Input.dispatchTouchEvent",
+            dict(
+                type=event,
+                touchPoints=[
+                    dict(x=rect["x"] + rect["width"] * x, y=rect["y"] + rect["height"] * y, id=i)
+                    for i, (x, y) in enumerate(pos)
+                ],
+            ),
+        )
         page.wait_for_timeout(45)
     cdp.send("Input.dispatchTouchEvent", dict(type="touchEnd", touchPoints=[]))
     cdp.detach()
@@ -29,7 +35,9 @@ def drag(page, surface, points):
 
 
 def variant(browser, size=(1440, 900)):
-    page = browser.new_page(viewport=dict(zip(("width", "height"), size)), has_touch=True, reduced_motion="reduce")
+    page = browser.new_page(
+        viewport=dict(zip(("width", "height"), size)), has_touch=True, reduced_motion="reduce"
+    )
     page.set_default_timeout(8000)
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -55,11 +63,15 @@ def models(browser, engine):
         assert sum(ImageStat.Stat(difference).mean) > 1.0
 
     before = frame()
-    drag(page, ".g-model canvas", [[(.4, .48)], [(.5, .5)], [(.68, .52)]])
+    drag(page, ".g-model canvas", [[(0.4, 0.48)], [(0.5, 0.5)], [(0.68, 0.52)]])
     changed(before)
     tap(page, "front")
     before = frame()
-    drag(page, ".g-model canvas", [[(.42, .5), (.58, .5)], [(.39, .5), (.61, .5)], [(.34, .5), (.66, .5)]])
+    drag(
+        page,
+        ".g-model canvas",
+        [[(0.42, 0.5), (0.58, 0.5)], [(0.39, 0.5), (0.61, 0.5)], [(0.34, 0.5), (0.66, 0.5)]],
+    )
     changed(before)
     assert page.evaluate("visualViewport.scale") == 1
     tap(page, "reset", "jade")
@@ -83,20 +95,24 @@ def models(browser, engine):
 
 def touch(browser):
     page, errors = variant(browser)
-    drag(page, ".g-hero", [[(.72, .5)], [(.64, .5)], [(.48, .52)], [(.33, .52)]])
+    drag(page, ".g-hero", [[(0.72, 0.5)], [(0.64, 0.5)], [(0.48, 0.52)], [(0.33, 0.52)]])
     assert "立体观察" in page.locator(".g-hero h1").inner_text()
     tap(page, "cases")
-    drag(page, ".g-tiles", [[(.63, .52)], [(.54, .53)], [(.46, .55)]])
+    drag(page, ".g-tiles", [[(0.63, 0.52)], [(0.54, 0.53)], [(0.46, 0.55)]])
     assert page.locator(".g-card").first.get_attribute("data-g") == "detail:4"
     tap(page, "detail:4")
-    drag(page, ".g-split input", [[(.5, .4)], [(.58, .4)], [(.77, .4)]])
+    drag(page, ".g-split input", [[(0.5, 0.4)], [(0.58, 0.4)], [(0.77, 0.4)]])
     assert int(page.locator(".g-split input").input_value()) > 69
     tap(page, "media:1")
-    drag(page, ".g-one .g-frame", [[(.42, .5), (.58, .5)], [(.35, .5), (.65, .5)], [(.24, .5), (.76, .5)]])
+    drag(
+        page,
+        ".g-one .g-frame",
+        [[(0.42, 0.5), (0.58, 0.5)], [(0.35, 0.5), (0.65, 0.5)], [(0.24, 0.5), (0.76, 0.5)]],
+    )
     assert page.locator(".g-one .g-frame.zoom").count() == 1
     image = page.locator(".g-frame.zoom .g-photo")
     original = image.evaluate("e=>e.style.transform")
-    drag(page, ".g-frame.zoom", [[(.25, .5)], [(.32, .5)], [(.46, .51)]])
+    drag(page, ".g-frame.zoom", [[(0.25, 0.5)], [(0.32, 0.5)], [(0.46, 0.51)]])
     assert original != image.evaluate("e=>e.style.transform")
     tap(page, "zoom")
     assert not page.locator(".g-frame.zoom").count()
@@ -107,12 +123,36 @@ def touch(browser):
 
 def layout(browser):
     page, errors = variant(browser)
-    for w, h in ((320, 568), (390, 844), (768, 1024), (1080, 1920),
-                 (1024, 768), (1366, 768), (1920, 1080), (3840, 2160)):
+    for w, h in (
+        (320, 568),
+        (390, 844),
+        (768, 1024),
+        (1080, 1920),
+        (1024, 768),
+        (1366, 768),
+        (1920, 1080),
+        (3840, 2160),
+    ):
         page.set_viewport_size(dict(width=w, height=h))
-        for key in ("home", "cases", "detail:0", "mode:split", "projects", "faceMap",
-                    "doctors", "detail:1", "hospital", "studio", "browse", "album:doctors",
-                    "studio", "mirror", "studio", "light", "list"):
+        for key in (
+            "home",
+            "cases",
+            "detail:0",
+            "mode:split",
+            "projects",
+            "faceMap",
+            "doctors",
+            "detail:1",
+            "hospital",
+            "studio",
+            "browse",
+            "album:doctors",
+            "studio",
+            "mirror",
+            "studio",
+            "light",
+            "list",
+        ):
             tap(page, key)
             issues = page.evaluate("""()=>{
               const selectors=['#hall','.g-shell','.g-top','.g-main','.g-nav','.g-gallery','.g-detail',

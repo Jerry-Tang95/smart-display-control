@@ -1,0 +1,9 @@
+# Quantized third-party geometry and vendored vision runtime are generated files.
+/web/hall/atlas.js -diff -text linguist-generated=true
+/web/hall/sculpture.js -diff -text linguist-generated=true
+/web/hall/vision/*.js -diff -text linguist-vendored=true
+/web/hall/vision/*.wasm binary
+/web/hall/vision/*.task binary
+/web/hall/art/*.webp binary
+/demo/guangda/*.jpg binary
+/demo/guangda/*.mp4 binary
