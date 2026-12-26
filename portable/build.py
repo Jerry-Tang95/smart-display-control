@@ -1,8 +1,7 @@
-"""Build the two Windows x64 release archives from source on a Windows build machine."""
+"""Build the Windows x64 player archive from source on a Windows build machine."""
 
 import argparse
 import hashlib
-import os
 import shutil
 import subprocess
 import sys
@@ -97,27 +96,6 @@ def player(folder, archive, wheels):
     )
 
 
-def admin(folder):
-    csc = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
-    subprocess.run(
-        [
-            str(csc),
-            "/nologo",
-            "/target:winexe",
-            "/platform:x64",
-            "/optimize+",
-            "/reference:System.Windows.Forms.dll",
-            "/reference:System.Drawing.dll",
-            "/codepage:65001",
-            "/out:" + str(folder / "Admin.exe"),
-            str(HERE / "Admin.cs"),
-        ],
-        check=True,
-    )
-    shutil.copyfile(HERE / "Configure.cmd", folder / "Configure.cmd")
-    shutil.copyfile(HERE / "Admin.md", folder / "README.md")
-
-
 def pack(folder, output):
     with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
         for file in sorted(folder.rglob("*")):
@@ -141,10 +119,6 @@ def main():
         player_dir.mkdir()
         player(player_dir, archive, wheels)
         pack(player_dir, output / (player_dir.name + "-Windows-x64.zip"))
-        admin_dir = Path(tmp) / "SmartDisplay-Admin"
-        admin_dir.mkdir()
-        admin(admin_dir)
-        pack(admin_dir, output / (admin_dir.name + "-Windows-x64.zip"))
 
 
 if __name__ == "__main__":

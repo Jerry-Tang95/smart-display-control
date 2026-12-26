@@ -20,19 +20,14 @@
 
 ## Windows 免安装包
 
-在 [GitHub Releases](https://github.com/Jerry-Tang95/smart-display-control/releases/latest) 下载 Windows x64 ZIP，完整解压到可写目录。两端都无需另行安装 Python。以下两个包分工不同，按设备选择。
-
-| 设备 | 下载 | 启动方式 |
-| --- | --- | --- |
-| 连接电视的电脑 | [播放端和本地服务](https://github.com/Jerry-Tang95/smart-display-control/releases/latest/download/SmartDisplay-Player-Windows-x64.zip) | 双击 `Start.cmd` 启动后台服务和 Edge 全屏播放。包内含 Python 3.12.10 和依赖，电脑需有 Edge |
-| 办公电脑 | [主控端](https://github.com/Jerry-Tang95/smart-display-control/releases/latest/download/SmartDisplay-Admin-Windows-x64.zip) | 双击 `Admin.exe`，输入播放电脑的地址，检查连接后在默认浏览器登录。使用 Windows .NET Framework 4.x |
+只在连接电视的电脑上下载[播放端和本地服务](https://github.com/Jerry-Tang95/smart-display-control/releases/latest/download/SmartDisplay-Player-Windows-x64.zip)，完整解压到可写目录。包内含 Python 3.12.10 和依赖，电脑需有 Microsoft Edge。双击 `Start.cmd` 启动本机服务和全屏播放。
 
 1. **首次设置**　播放电脑启动后双击 `Open-Admin.cmd`，用本机 `data/setup.txt` 中的一次性初始化码创建管理员。实际素材和数据库都保存在播放电脑。
-2. **允许内网控制**　经企业 IT 批准后，先双击 `Stop.cmd`，再运行 `Start-LAN.cmd` 并填写播放电脑的内网 IPv4。将 `data/LAN.txt` 中的管理地址提供给主控电脑。手机可直接用浏览器打开同一地址。
-3. **再次连接**　主控端把管理地址保存在本地 `server.txt`，不保存账号密码。更换地址时双击 `Configure.cmd`。
+2. **允许内网控制**　经企业 IT 批准后，先双击 `Stop.cmd`，再运行 `Start-LAN.cmd` 并填写播放电脑的内网 IPv4。
+3. **浏览器控制**　手机和办公电脑直接用浏览器打开 `data/LAN.txt` 中的管理地址并登录，无需安装主控软件。可将地址加入浏览器收藏夹。
 4. **迁移旧数据**　新解压目录首次启动使用独立数据库。要沿用旧项目的素材和场景，先在旧项目中备份并正常停止服务，将旧项目的完整 `data` 目录复制到尚未启动的新播放包内。保留旧副本，避免同一端口同时运行两个服务。
 
-[播放端说明](portable/Player.md) · [主控端说明](portable/Admin.md) · [构建脚本](portable/build.py) · [免安装包验收记录](ACCEPTANCE.md#windows-免安装包)
+[播放端说明](portable/Player.md) · [构建脚本](portable/build.py) · [免安装包验收记录](ACCEPTANCE.md#windows-免安装包)
 
 ## 首次安装
 

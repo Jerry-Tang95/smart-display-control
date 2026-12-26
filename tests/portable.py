@@ -1,6 +1,7 @@
 """Run on Windows against freshly built ZIPs, using a separate Edge profile and port."""
 
 import os
+import socket
 import subprocess
 import sys
 import tempfile
@@ -16,13 +17,13 @@ PORT = 8781
 BASE = f"http://127.0.0.1:{PORT}"
 
 
-def unpack(output, dest, name):
-    path = output / f"SmartDisplay-{name}-Windows-x64.zip"
+def unpack(output, dest):
+    path = output / "SmartDisplay-Player-Windows-x64.zip"
     with zipfile.ZipFile(path) as archive:
         assert archive.testzip() is None
         assert not any("/data/" in n or n.endswith((".sqlite", ".pid", ".log")) for n in archive.namelist())
         archive.extractall(dest)
-    return dest / f"SmartDisplay-{name}"
+    return dest / "SmartDisplay-Player"
 
 
 def run_cmd(root, command):
@@ -45,27 +46,16 @@ def run_cmd(root, command):
         raise RuntimeError(result.stdout.decode(errors="replace") + result.stderr.decode(errors="replace"))
 
 
-def check_admin(app, address, expected):
-    result = subprocess.run([str(app), "--check", address], timeout=10)
-    assert result.returncode == expected, result.returncode
-
-
-def test_player(player, admin):
+def test_player(player):
     data = player / "data"
-    app = admin / "Admin.exe"
-    assert not data.exists() and not (admin / "runtime").exists()
-    check_admin(app, "https://user:pass@localhost/admin", 1)
-    check_admin(app, "http://8.8.8.8", 1)
-    check_admin(app, BASE, 1)
+    assert not data.exists()
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=EDGE, headless=True)
         page = browser.new_page(viewport={"width": 1366, "height": 768})
         credentials = {"name": "Test", "password": os.urandom(18).hex()}
         try:
             run_cmd(player, "Start.cmd")
-            check_admin(app, BASE + "/admin", 0)
-            check_admin(app, "127.0.0.1:" + str(PORT), 0)
-            page.goto(BASE + "/admin")
+            assert page.goto(BASE + "/admin").ok
             page.fill("[name=code]", (data / "setup.txt").read_text())
             for name, value in credentials.items():
                 page.fill(f"[name={name}]", value)
@@ -79,7 +69,7 @@ def test_player(player, admin):
             wait(lambda: status()["screen"]["online"], 20)
             screen = status()["screen"]
             assert screen["report"]["id"] == 1
-            print("Embedded runtime, first-run login, real Edge kiosk pairing and Admin.exe check PASS")
+            print("Embedded runtime, browser login and real Edge kiosk pairing PASS")
             pid = (data / "server.pid").read_text()
             player_pid = (data / "player.pid").read_text()
             run_cmd(player, "Start.cmd")
@@ -94,7 +84,9 @@ def test_player(player, admin):
             run_cmd(player, "Stop.cmd")
             assert not (data / "server.pid").exists()
             assert not (data / "player.pid").exists()
-            check_admin(app, BASE, 1)
+            with socket.socket() as probe:
+                probe.settimeout(3)
+                assert probe.connect_ex(("127.0.0.1", PORT)) != 0
             run_cmd(player, "Start.cmd")
             wait(lambda: status()["screen"]["online"], 20)
             assert status()["state"] == state
@@ -109,7 +101,6 @@ def test_player(player, admin):
 if __name__ == "__main__":
     output = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else ROOT / ".test-portable"
     folder = Path(tempfile.mkdtemp(prefix=".test-免安装 验证 ", dir=ROOT))
-    player = unpack(output, folder, "Player")
-    admin = unpack(output, folder, "Admin")
-    print("Testing extracted packages in", folder)
-    test_player(player, admin)
+    player = unpack(output, folder)
+    print("Testing extracted player in", folder)
+    test_player(player)

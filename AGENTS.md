@@ -17,7 +17,7 @@
 
 ## 验证及交付
 
-- Windows 免安装包通过 `py -3.12 portable/build.py` 构建。播放包在 `portable/launcher.py` 启动独立服务和 Edge，主控包由 `portable/Admin.cs` 编译。两端共用播放电脑的服务，主控只保存地址。发布前须对新解压的两个 ZIP 执行 `py -3.14 -X utf8 -u tests/portable.py`，并核对主控首次连接、再次启动和 SHA-256。测试会临时打开 Edge 全屏窗口，使用隔离数据与 8781 端口。
+- Windows 免安装包通过 `py -3.12 portable/build.py` 构建。只发布播放端和本地服务的 ZIP，使用 `portable/launcher.py` 启动服务和 Edge。手机和办公电脑使用浏览器访问管理后台。发布前须对新解压的播放包执行 `py -3.14 -X utf8 -u tests/portable.py`，并核对首次登录、再次启动和 SHA-256。测试会临时打开 Edge 全屏窗口，使用隔离数据与 8781 端口。
 
 - 先检查 `README.md` 和 `ACCEPTANCE.md`。使用 `.\check.ps1`、`node --check web/admin.js` 等适用检查。使用 `py -3.14 -X utf8 -u tests/folders.py` 验证文件夹流程，`tests/forms.py` 验证管理表单，`tests/acceptance.py` 验证端到端播放。其他测试见 README。
 - 只在独立 `.test-*` 目录测试，测试端口与本机 8765 服务分离。若更新后端，确认当前服务状态，通过 `stop.ps1` 和 `start.ps1` 有序重启本机开发实例，并检查访问地址和设备回报。不得改动用户实际数据来做测试。
