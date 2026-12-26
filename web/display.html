@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <title>Smart Display</title>
+  <style>
+    * {
+      cursor: none;
+    }
+    body {
+      margin: 0;
+      background: #102435;
+      color: #fff;
+      overflow: hidden;
+      font-family: Arial, "Microsoft YaHei", sans-serif;
+    }
+    #safe {
+      position: fixed;
+      inset: 0;
+      display: grid;
+      place-content: center;
+      text-align: center;
+      font-size: 5vmin;
+      letter-spacing: 0.15em;
+    }
+    small {
+      font-size: 1.8vmin;
+      margin-top: 2em;
+      opacity: 0.65;
+    }
+    img,
+    video {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      background: black;
+    }
+  </style>
+  <div id="safe">SMART DISPLAY<small>欢迎莅临</small></div>
+  <script src="/assets/display.js"></script>
+</html>

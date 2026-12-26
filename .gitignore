@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+data/
+.test*/
+*.log
+*.pid
+*.zip
+*.sqlite*
+.env
+.ruff_cache/
+*.tgz

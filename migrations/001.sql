@@ -1,0 +1,15 @@
+BEGIN;
+CREATE TABLE users(id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, password TEXT NOT NULL, role TEXT CHECK(role IN ('admin','operator')), enabled INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE sessions(token TEXT PRIMARY KEY, user_id INTEGER REFERENCES users, expires REAL NOT NULL);
+CREATE TABLE media(id INTEGER PRIMARY KEY AUTOINCREMENT, filename TEXT UNIQUE NOT NULL, name TEXT NOT NULL, category TEXT DEFAULT '', tags TEXT DEFAULT '', kind TEXT CHECK(kind IN ('image','video')), bytes INTEGER, width INTEGER, height INTEGER, duration REAL, created REAL, enabled INTEGER DEFAULT 1);
+CREATE TABLE scenes(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, enabled INTEGER DEFAULT 1, loop INTEGER, fit TEXT, fade INTEGER, muted INTEGER, volume INTEGER, revision INTEGER DEFAULT 1);
+CREATE TABLE scene_items(scene INTEGER REFERENCES scenes ON DELETE CASCADE, position INTEGER, media INTEGER REFERENCES media, seconds INTEGER CHECK(seconds BETWEEN 1 AND 86400), PRIMARY KEY(scene,position));
+CREATE TABLE schedules(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, scene INTEGER REFERENCES scenes, enabled INTEGER, special INTEGER, priority INTEGER, first TEXT, last TEXT, days TEXT, start TEXT, end TEXT);
+CREATE TABLE devices(id TEXT PRIMARY KEY, group_id TEXT, name TEXT, seen REAL DEFAULT 0, report TEXT DEFAULT '{}');
+CREATE TABLE playback_state(device TEXT PRIMARY KEY REFERENCES devices, version INTEGER, state TEXT, takeover_until REAL);
+CREATE TABLE operation_logs(id INTEGER PRIMARY KEY, time REAL, actor TEXT, action TEXT);
+CREATE TABLE system_settings(key TEXT PRIMARY KEY, value TEXT);
+INSERT INTO devices(id,group_id,name) VALUES('hall','main','展厅主屏');
+INSERT INTO playback_state VALUES('hall',0,'{}',NULL);
+PRAGMA user_version=1;
+COMMIT;

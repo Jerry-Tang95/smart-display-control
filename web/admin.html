@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>展厅播控 · Smart Display</title>
+    <link rel="stylesheet" href="/assets/package/font/lucide.css" />
+    <link rel="stylesheet" href="/assets/admin.css" />
+    <script defer src="/assets/admin.js"></script>
+  </head>
+  <body>
+    <aside id="sidebar">
+      <div class="brand">
+        <span class="logo"><i class="icon-monitor-play"></i></span>
+        <div>展厅播控<small>Smart Display</small></div>
+      </div>
+      <nav id="nav"></nav>
+      <div class="sidefoot">
+        <a href="/display" target="_blank"
+          ><i class="icon-external-link"></i>打开播放端</a
+        >
+      </div>
+    </aside>
+    <div id="workspace">
+      <header>
+        <button id="menu" class="flat"><i class="icon-menu"></i></button
+        ><span id="crumb"></span><span class="gap"></span>
+        <span id="clock"></span><span class="divider"></span
+        ><button class="flat" id="profile"></button>
+      </header>
+      <main id="main"></main>
+    </div>
+    <dialog id="modal"></dialog>
+    <div id="toast" role="status"></div>
+  </body>
+</html>

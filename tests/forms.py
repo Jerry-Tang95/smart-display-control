@@ -1,0 +1,105 @@
+import sys
+from datetime import datetime
+
+from acceptance import login, wait
+from support import ROOT, Lab
+
+sys.path.insert(0, str(ROOT))
+from scheduler import CST
+
+
+def forms(lab):
+    page = login(lab)
+    page.set_default_timeout(3500)
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.on("dialog", lambda d: d.accept())
+
+    def click(action, mid=None):
+        selector = f'[data-action="{action}"]'
+        if mid is not None:
+            selector += f'[data-id="{mid}"]'
+        page.locator(selector).first.click()
+
+    def save():
+        page.locator("dialog form button.primary").click()
+        page.wait_for_selector("dialog", state="hidden")
+        page.wait_for_timeout(250)
+
+    click("nav", 2)
+    click("copy", 2)
+    page.fill("dialog [name=name]", "测试复制")
+    click("down", 0)
+    page.locator("dialog #items input").first.fill("12")
+    save()
+    scene = lab.get("catalog")["scenes"][-1]
+    assert scene["name"] == "测试复制" and scene["items"][0]["id"] == 4 and scene["items"][0]["seconds"] == 12
+    click("previewScene", scene["id"])
+    page.wait_for_selector("dialog img")
+    page.click("dialog [data-action=following]")
+    click("close")
+    click("editScene", scene["id"])
+    page.uncheck("dialog [name=enabled]")
+    save()
+    assert not lab.get("catalog")["scenes"][-1]["enabled"]
+    print("Create, copy, preview, reorder, duration, disable PASS")
+    click("nav", 3)
+    click("editPlan", 0)
+    page.fill("dialog [name=name]", "测试计划")
+    page.select_option("dialog [name=scene]", "2")
+    page.fill("dialog [name=start]", "00:00")
+    page.fill("dialog [name=end]", "23:59")
+    click("once")
+    save()
+    assert lab.get("status")["state"]["scene"]["id"] == 2
+    click("togglePlan")
+    wait(lambda: lab.get("status")["state"]["scene"]["id"] == 1)
+    click("deletePlan")
+    wait(lambda: not lab.get("catalog")["plans"])
+    print("Plan create, activate, disable, delete PASS")
+    click("nav", 5)
+    click("account", 0)
+    page.fill("dialog [name=name]", "测试员")
+    page.fill("dialog [name=password]", "AccountTest" + str(datetime.now(CST).timestamp()))
+    save()
+    assert len(lab.get("catalog")["users"]) == 2
+    page.fill("main [name=volume]", "75")
+    page.locator("main form button").click()
+    wait(lambda: lab.get("status")["state"]["master"] == 75)
+    print("Accounts, settings PASS")
+    click("nav", 1)
+    click("metadata", 1)
+    page.fill("dialog [name=name]", "<script>alert(1)</script>")
+    page.fill("dialog [name=category]", "公开")
+    page.fill("dialog [name=tags]", "文档")
+    save()
+    page.fill("#search", "文档")
+    assert page.locator(".tiles article").count() == 1
+    assert page.locator(".tiles h3").inner_text() == "<script>alert(1)</script>"
+    print("Metadata, filter, text escaping PASS")
+    click("nav", 0)
+    click("switch", 7)
+    wait(lambda: lab.get("status")["screen"]["report"]["scene"] == "待机模式")
+    click("auto")
+    wait(lambda: lab.get("status")["screen"]["report"]["scene"] == "日常营业")
+    print("Standby confirmation PASS")
+    for width in (320, 390, 768, 1024, 1366):
+        page.set_viewport_size(dict(width=width, height=800))
+        for p in range(7):
+            if width <= 980:
+                page.click("#menu")
+            click("nav", p)
+            page.wait_for_timeout(150)
+            actual = page.evaluate("document.documentElement.scrollWidth")
+            if actual > width:
+                print("OVERFLOW", width, p, actual)
+    print("Layout sweep complete")
+    assert not errors, errors
+
+
+if __name__ == "__main__":
+    lab = Lab(8771)
+    try:
+        forms(lab)
+    finally:
+        lab.close()

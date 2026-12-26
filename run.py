@@ -1,0 +1,75 @@
+"""Single instance launcher for the Windows display host."""
+
+import argparse
+import asyncio
+import ipaddress
+import logging
+import os
+import socket
+from contextlib import ExitStack
+from logging.handlers import RotatingFileHandler
+
+import uvicorn
+
+from server import DATA, app
+
+
+def listen(address, port):
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        if os.name == "nt":
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        sock.bind((address, port))
+        sock.listen(128)
+    except OSError:
+        sock.close()
+        raise
+    return sock
+
+
+async def run(args):
+    DATA.mkdir(parents=True, exist_ok=True)
+    pid = DATA / "server.pid"
+    stop = DATA / "server.stop"
+    addresses = ["127.0.0.1"]
+    if args.lan:
+        ip = ipaddress.IPv4Address(args.lan)
+        if not any(
+            ip in ipaddress.ip_network(subnet) for subnet in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
+        ):
+            raise ValueError("LAN must be a private IPv4 address")
+        addresses.append(str(ip))
+    with ExitStack() as stack:
+        sockets = [stack.enter_context(listen(address, args.port)) for address in addresses]
+        if pid.exists():
+            raise RuntimeError("Existing server.pid. Verify your instance before removing a stale file.")
+        stop.unlink(missing_ok=True)
+        pid.write_text(str(os.getpid()), encoding="ascii")
+        stack.callback(pid.unlink, missing_ok=True)
+        stack.callback(stop.unlink, missing_ok=True)
+        handler = RotatingFileHandler(DATA / "server.log", maxBytes=2097152, backupCount=3, encoding="utf8")
+        handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+        logging.basicConfig(handlers=[handler], level=logging.INFO)
+        config = uvicorn.Config(
+            app,
+            port=args.port,
+            access_log=False,
+            log_config=None,
+            proxy_headers=False,
+            timeout_graceful_shutdown=3,
+            server_header=False,
+        )
+        server = uvicorn.Server(config)
+        task = asyncio.create_task(server.serve(sockets=sockets))
+        while not task.done():
+            if stop.exists():
+                server.should_exit = True
+            await asyncio.sleep(0.25)
+        await task
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--lan")
+    asyncio.run(run(parser.parse_args()))
