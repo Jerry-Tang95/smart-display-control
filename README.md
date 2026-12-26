@@ -324,11 +324,11 @@ $env:DISPLAY_QUOTA_MB = '20480'
 
 本机 Edge 自动化测试覆盖批量上传、场景切换、接管到期、跨午夜计划、权限隔离、断连重连、异常素材、备份恢复和服务重启。另有整目录上传、子文件夹导入、批量归类及移动端布局测试。
 
-连续播放复测运行 1800.13 秒，记录 384 次画面呈现，故障计数为 0。最后一轮三次本机切换的设备确认耗时为 0.302、0.382、0.316 秒。这些结果来自小尺寸演示素材和本机回环网络。
+展厅在 8 种视口下验证，包含横屏、竖屏、触控和关闭 WebGL 的情况。连续模拟 40 轮接待，覆盖手机点选、虚拟摄像头、三维观察和退出清理。另测 100 张资料卡、每张 12 份素材的目录。两次独立的 30 分钟轮播均记录 385 次画面呈现、0 次故障。最后一轮三次本机切换的设备确认耗时为 0.248、0.241、0.304 秒。这些结果来自本机回环网络和演示素材。
 
-**现场仍需验证**　真实手机 Wi-Fi、企业网络规则、物理电视和 HDMI 音频、开机自启、断电恢复、大型素材库与跨天运行。当前版本仅支持单台终端。
+**现场仍需验证**　实体触屏的多点手势、摄像头光线和安装角度、真实手机 Wi-Fi、企业网络规则、物理电视和 HDMI 音频、开机自启、断电恢复、大型素材库与跨天运行。当前版本仅支持单台终端。
 
-[验收报告](ACCEPTANCE.md) · [连续播放原始采样](tests/results/soak-reuse.json) · [接口与扩展设计](ARCHITECTURE.md) · [全部截图](screenshots)
+[验收报告](ACCEPTANCE.md) · [展厅版连续播放采样](tests/results/soak-hall.json) · [接口与扩展设计](ARCHITECTURE.md) · [全部截图](screenshots)
 
 ### 项目结构
 
@@ -351,7 +351,7 @@ FastAPI 和 Uvicorn 提供静态页面及接口，SQLite 持久化配置与期�
 
 ### 运行测试
 
-先按安装步骤建立 Python 3.12 虚拟环境。测试脚本另用 Python 3.14 和本机 Edge，在 `.test-*` 目录建立隔离数据，使用 8767 至 8788 范围内各自独立的端口。`ui.py` 仅向本轮隔离目录写入预览。
+先按安装步骤建立 Python 3.12 虚拟环境。测试脚本另用 Python 3.14 和本机 Edge，在 `.test-*` 目录建立隔离数据，使用 8767 至 8789 范围内各自独立的端口。`ui.py` 仅向本轮隔离目录写入预览。
 
 ```powershell
 py -3.14 -m pip install playwright==1.58.0 pillow==12.0.0
@@ -359,6 +359,7 @@ py -3.14 -X utf8 -u tests/hall_api.py
 py -3.14 -X utf8 -u tests/hall.py
 py -3.14 -X utf8 -u tests/hall_camera.py
 py -3.14 -X utf8 -u tests/hall_operations.py
+py -3.14 -X utf8 -u tests/hall_sessions.py
 py -3.14 -X utf8 -u tests/hall_layout.py
 py -3.14 -X utf8 -u tests/hall_scale.py
 py -3.14 -X utf8 -u tests/hall_brand.py

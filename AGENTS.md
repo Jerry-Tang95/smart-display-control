@@ -30,6 +30,7 @@
 - 所有测试使用独立 `.test-*` 目录和本机回环端口，与 8765 及真实数据分离。更新后端先确认服务归属和初始状态。已运行的本机开发实例使用 `stop.ps1`、`start.ps1` 有序重启并检查地址和设备回报。原先停止的实例保持停止，使用隔离实例验证启动与重启。勿为测试启用真实摄像头、改动实际数据或占用生产设备。
 - 运行 `.\check.ps1`，用 `node --check` 检查改动的前端脚本。测试使用 `py -3.14 -X utf8 -u tests/脚本名.py`。展厅改动按影响运行 `hall_api.py`、`hall.py`、`hall_camera.py`、`hall_operations.py`、`hall_layout.py`，覆盖权限、草稿发布、四栏导览、虚拟摄像头、接管与恢复、老库升级、触控手势和横竖屏降级。
 - 资料目录、手机查找或院标变更时补测 `hall_scale.py`、`hall_brand.py` 和 `ui.py`。在隔离数据目录检查迎宾图、医生墙、手机和后台。截图只用虚构资料，隐去登录身份，带院标的本机预览留在忽略目录。
+- 连续接待、摄像头或设备回报变更时，运行 `hall_sessions.py` 和 `hall_operations.py`。模拟延迟回报和快速切换，确认手机最终显示当前栏目。逐轮验证清空选择、释放媒体轨与识别线程，确认退出后旧展厅页面可回收。
 - 保留 `folders.py`、`forms.py`、`acceptance.py` 基础回归。涉及播放、音频、计划或长时间运行时补测 `edgecases.py`、`audio.py`、`music.py`、`watchdog.py`、`clocktest.py`、`soak.py` 等相关场景。参见 README 的测试清单。
 - Windows 免安装交付仅构建播放端与本地服务合一的 ZIP。通过 `py -3.12 portable/build.py --out .test-portable/版本目录` 构建，再执行 `py -3.14 -X utf8 -u tests/portable.py .test-portable/版本目录`。脚本使用 8781 端口，临时打开 Edge 全屏，验证新解压包、首次登录、重复启动、医生与三维导览、返回轮播、停止与再次启动。另核对 SHA-256。`portable/launcher.py` 负责启动本机服务和 Edge，手机与办公电脑使用浏览器。
 - 交付时说明实际行为变化、示例与院方资料的区别、已验证项、失败项及现场未验证项。浏览器模拟触控和虚拟视频源不能代替实体触屏、相机光照、局域网和音响验收。
