@@ -1,4 +1,5 @@
 """Local launcher for the unpacked Windows player."""
+
 import argparse
 import ctypes
 import ipaddress
@@ -7,7 +8,6 @@ import os
 import subprocess
 import sys
 import time
-import urllib.error
 import urllib.request
 from ctypes import wintypes
 from pathlib import Path
@@ -35,21 +35,27 @@ def running(pid_file, expected):
     pid = int(pid_file.read_text(encoding="ascii"))
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel.OpenProcess.restype = wintypes.HANDLE
-    handle = kernel.OpenProcess(0x1000, False, pid)
+    handle = kernel.OpenProcess(0x1000 | 0x100000, False, pid)
     if not handle:
         if ctypes.get_last_error() == 87:
             return None
         raise ctypes.WinError(ctypes.get_last_error())
     try:
+        process = wintypes.HANDLE(handle)
+        if kernel.WaitForSingleObject(process, 0) == 0:
+            return None
         buffer = ctypes.create_unicode_buffer(32768)
         size = wintypes.DWORD(len(buffer))
-        if not kernel.QueryFullProcessImageNameW(wintypes.HANDLE(handle), 0, buffer, ctypes.byref(size)):
-            raise ctypes.WinError(ctypes.get_last_error())
+        if not kernel.QueryFullProcessImageNameW(process, 0, buffer, ctypes.byref(size)):
+            error = ctypes.get_last_error()
+            if kernel.WaitForSingleObject(process, 500) == 0:
+                return None
+            raise ctypes.WinError(error)
         if Path(buffer.value).resolve() != expected.resolve():
             raise RuntimeError("PID belongs to another application. Check " + pid_file.name)
         return pid
     finally:
-        kernel.CloseHandle(wintypes.HANDLE(handle))
+        kernel.CloseHandle(process)
 
 
 def ready(base):
@@ -72,8 +78,13 @@ def start_service(base, port, lan):
     env = dict(os.environ, DISPLAY_DATA=str(DATA))
     with (DATA / "startup.log").open("ab") as log:
         child = subprocess.Popen(
-            args, cwd=ROOT, env=env, creationflags=subprocess.CREATE_NO_WINDOW,
-            stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+            args,
+            cwd=ROOT,
+            env=env,
+            creationflags=subprocess.CREATE_NO_WINDOW,
+            stdin=subprocess.DEVNULL,
+            stdout=log,
+            stderr=subprocess.STDOUT,
         )
     for _ in range(100):
         if child.poll() is not None:
@@ -84,7 +95,7 @@ def start_service(base, port, lan):
                     return
             except (OSError, ValueError):
                 pass
-        time.sleep(.2)
+        time.sleep(0.2)
     raise RuntimeError("Service startup timed out. Check data/server.log.")
 
 
@@ -92,10 +103,20 @@ def start_player(base, edge):
     if running(PLAYER, edge):
         return
     code = (DATA / "pair.txt").read_text(encoding="ascii").strip()
-    child = subprocess.Popen([
-        str(edge), "--user-data-dir=" + str(PROFILE), "--no-first-run",
-        "--kiosk", base + "/display#" + code, "--edge-kiosk-type=fullscreen",
-    ], cwd=ROOT, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    child = subprocess.Popen(
+        [
+            str(edge),
+            "--user-data-dir=" + str(PROFILE),
+            "--no-first-run",
+            "--kiosk",
+            base + "/display#" + code,
+            "--edge-kiosk-type=fullscreen",
+        ],
+        cwd=ROOT,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
     PLAYER.write_text(str(child.pid), encoding="ascii")
 
 
@@ -120,7 +141,7 @@ def close_player():
         for _ in range(30):
             if not running(PLAYER, edge):
                 break
-            time.sleep(.1)
+            time.sleep(0.1)
         else:
             print("If the kiosk remains open, close it with Alt+F4.")
             return
@@ -128,13 +149,16 @@ def close_player():
 
 
 def stop():
-    close_player()
+    try:
+        close_player()
+    except OSError as error:
+        print("Could not close the Edge window. Use Alt+F4.", error)
     if running(SERVER, PYTHON):
         (DATA / "server.stop").touch()
         for _ in range(100):
             if not SERVER.exists():
                 return
-            time.sleep(.2)
+            time.sleep(0.2)
         raise RuntimeError("Service did not stop. Check data/server.log.")
     SERVER.unlink(missing_ok=True)
 
@@ -165,7 +189,11 @@ def main():
     start_player(base, edge)
     print("Admin:", base + "/admin")
     if lan:
-        print(f"LAN: http://{lan}:{args.port}/admin")
+        address = f"http://{lan}:{args.port}/admin"
+        (DATA / "LAN.txt").write_text(address, encoding="ascii")
+        print("LAN:", address)
+    else:
+        (DATA / "LAN.txt").unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

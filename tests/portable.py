@@ -1,4 +1,5 @@
 """Run on Windows against freshly built ZIPs, using a separate Edge profile and port."""
+
 import os
 import subprocess
 import sys
@@ -26,11 +27,20 @@ def unpack(output, dest, name):
 
 
 def run_cmd(root, command):
-    env = dict(os.environ, PATH=os.environ["SystemRoot"] + r"\System32", PYTHONPATH="invalid",
-               PYTHONHOME="invalid", DISPLAY_DATA="invalid")
+    env = dict(
+        os.environ,
+        PATH=os.environ["SystemRoot"] + r"\System32",
+        PYTHONPATH="invalid",
+        PYTHONHOME="invalid",
+        DISPLAY_DATA="invalid",
+    )
     result = subprocess.run(
-        ["cmd.exe", "/d", "/c", command, "--port", str(PORT)], cwd=root,
-        env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=40,
+        ["cmd.exe", "/d", "/c", command, "--port", str(PORT)],
+        cwd=root,
+        env=env,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        timeout=40,
     )
     if result.returncode:
         raise RuntimeError(result.stdout.decode(errors="replace") + result.stderr.decode(errors="replace"))

@@ -33,7 +33,8 @@ internal static class Admin
                 throw new FormatException("HTTP 请使用内网 IPv4 地址。");
         }
         var builder = new UriBuilder(uri);
-        if (uri.Scheme == "http" && uri.IsDefaultPort && !text.Contains(":80"))
+        string authority = text.Substring(text.IndexOf("://") + 3).Split('/')[0];
+        if (uri.Scheme == "http" && !authority.Contains(":"))
             builder.Port = 8765;
         builder.Path = "/admin";
         return builder.Uri;
