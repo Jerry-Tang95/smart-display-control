@@ -86,7 +86,10 @@ def capacity(lab):
 def conflict(lab, config):
     phone = login(lab, mobile=True)
     phone.set_default_timeout(8000)
-    phone.locator('[data-action="guide"]').click()
+    with phone.expect_response(lambda r: r.url.endswith("/api/guide")) as loaded:
+        phone.locator('[data-action="guide"]').click()
+    assert loaded.value.ok and len(loaded.value.json()["cards"]) == 100
+    phone.locator(".he-guide").wait_for()
     assert phone.locator("[data-guide]").count() == 100
     phone.locator(".he-guide input").fill("099")
     assert phone.locator("[data-guide]").count() == 1
