@@ -175,6 +175,8 @@ def allowed_music(state):
 
 
 HALL_KINDS = ("cases", "projects", "doctors", "hospital")
+# Keep in step with the local catalogue. tests/hall.py checks each section.
+HALL_SAMPLES = {"cases": 8, "projects": 12, "doctors": 4, "hospital": 3}
 HALL_DEPARTMENTS = ("jaw", "plastic", "aesthetic", "skin")
 HALL_REGIONS = ("brow", "eyes", "nose", "cheek", "skin", "jaw", "chin")
 HALL_ROUTES = ("home", *HALL_KINDS, "studio", "model", "close")
@@ -370,10 +372,21 @@ def resolve(db, command=None, actor="调度"):
     elif action == "exhibit":
         if not hall_open(state):
             fail("请先启用展厅并恢复常规自动播放", 409)
-        if command.get("target") not in HALL_ROUTES:
+        target = command.get("target")
+        if target not in HALL_ROUTES:
             fail("展厅入口无效")
         # A short-lived cue, never a new playback scene or a camera command.
-        state["cue"] = dict(target=command["target"], serial=version + 1, until=now + 15)
+        state["cue"] = dict(target=target, serial=version + 1, until=now + 15)
+        if "detail" in command:
+            if target not in HALL_KINDS:
+                fail("请选择可展示的资料")
+            live = hall_live(db)
+            if number(command.get("revision"), 0, 2**53) != live["revision"]:
+                fail("展厅内容已更新，请重新打开导览选择资料", 409)
+            count = sum(c["kind"] == target for c in live["cards"])
+            if target in live["samples"]:
+                count += HALL_SAMPLES[target]
+            state["cue"]["detail"] = number(command["detail"], 0, count - 1)
     elif action and action not in ("switch", "insert", "auto", "music"):
         fail("未知指令")
     if (not command and not changed and old.get("cue") and old.get("hall") == state["hall"]
@@ -666,6 +679,22 @@ def hall_player(request: Request):
         if not hall_open(current(db)[0]):
             fail("当前未开放互动展厅", 403)
         return hall_live(db)
+
+
+@app.get("/api/guide")
+def guide_index(request: Request):
+    """An operator can find public cards without access to drafts or the media library."""
+    with transaction() as db:
+        user(db, request)
+        if not hall_open(current(db)[0]):
+            fail("请先启用展厅并恢复常规自动播放", 409)
+        live = hall_live(db)
+        fields = ("kind", "department", "title", "subtitle")
+        return dict(
+            revision=live["revision"],
+            samples=live["samples"],
+            cards=[{k: c[k] for k in fields} for c in live["cards"]],
+        )
 
 
 def snapshot(db, account):

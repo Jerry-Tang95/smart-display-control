@@ -63,7 +63,7 @@ window.Guangda.host = function (onChange) {
   }
   async function open(page, detail) {
     if (!available()) return;
-    if (session && detail === undefined) return session.navigate(page);
+    if (session) return session.navigate(page, detail);
     close();
     const controller = new AbortController();
     request = controller;
@@ -128,7 +128,7 @@ window.Guangda.host = function (onChange) {
     if (!cue || cue.serial <= consumed || !available()) return;
     consumed = cue.serial;
     if (cue.target === "close") close();
-    else open(cue.target);
+    else open(cue.target, cue.detail);
   }
   function launch(page, detail) {
     if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});

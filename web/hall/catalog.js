@@ -157,6 +157,7 @@
       "面颊与下颌缘的衔接",
       "把平视和做表情时关心的部位分开说。面诊时可以讨论切口、恢复安排、可能的风险和其他选择。",
       "有哪些不同的处理方式，恢复安排有什么区别？",
+      "plastic",
     ],
     [
       4,
@@ -238,8 +239,8 @@
       topic: i,
       slide: ["expression", "eyes", "skin"].includes(art),
     })),
-    projects: topics.map(([i, areas, title, subtitle, body, question]) => ({
-      department: portraits[i][0],
+    projects: topics.map(([i, areas, title, subtitle, body, question, department]) => ({
+      department: department || portraits[i][0],
       title,
       subtitle,
       body,

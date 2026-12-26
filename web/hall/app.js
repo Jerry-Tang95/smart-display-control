@@ -51,7 +51,13 @@
       bookmarks.clear();
     };
     const history = [];
-    let view = { page: entry, detail: host.detail },
+    function destination(page, detail) {
+      const item = catalog[page]?.[detail];
+      if (!item) return {};
+      if (item.story) return { tab: detail };
+      return { detail, dept: item.department };
+    }
+    let view = { page: entry, ...destination(entry, host.detail) },
       cleanup,
       timer,
       last = performance.now(),
@@ -841,11 +847,12 @@
     return {
       destroy,
       finish,
-      navigate(page) {
+      navigate(page, detail) {
         if (disposed) return;
         dismiss();
         history.length = 0;
-        go(page, {}, true);
+        if (detail !== undefined) history.push({ page });
+        go(page, destination(page, detail), true);
       },
     };
   };

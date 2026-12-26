@@ -10,7 +10,7 @@ from support import ROOT, Lab
 def permissions(lab):
     actor = lab.pw.request.new_context(base_url=lab.url, extra_http_headers={"X-Display": "1"})
     device = lab.tv.request
-    for endpoint in ("hall", "exhibit"):
+    for endpoint in ("hall", "exhibit", "guide"):
         assert actor.get("/api/" + endpoint).status == 401
     credentials = dict(name=token_hex(6), password=token_hex(15))
     lab.post("users", dict(**credentials, role="operator"))
@@ -19,6 +19,16 @@ def permissions(lab):
     assert actor.post("/api/hall", data={}).status == 403
     assert actor.get("/api/exhibit").status == 401
     assert device.get("/api/hall").status == 401
+    assert device.get("/api/guide").status == 401
+    directory = actor.get("/api/guide").json()
+    assert directory["cards"] == [] and directory["revision"] == 0
+    cue = dict(action="exhibit", target="doctors", detail=3, revision=0)
+    assert actor.post("/api/control", data=cue).ok
+    lab.tv.wait_for_selector(".g-detail h1")
+    assert "皮肤科" in lab.tv.locator(".g-detail h1").inner_text()
+    for invalid in (dict(detail=-1), dict(detail=4), dict(detail=True), dict(target="studio"), dict(revision=None)):
+        assert actor.post("/api/control", data={**cue, **invalid}).status == 400
+    assert actor.post("/api/control", data=dict(cue, revision=1)).status == 409
     assert device.post("/api/hall", data={}, headers={"X-Display": "1"}).status == 401
     initial = device.get("/api/exhibit").json()
     assert initial["enabled"] and not initial["camera"] and not initial["cards"]
@@ -67,6 +77,7 @@ def publish(lab):
         assert lab.admin.post("/api/hall", data=rejected).status == 400, bad.keys()
     assert lab.admin.post("/api/hall", data=dict(doc, approved=False)).status == 400
     saved = lab.post("hall", dict(doc, action="draft"))
+    assert lab.get("guide")["cards"] == []
     assert lab.get("hall")["draft"]["cards"][0]["media"] == [dict(id=mid, kind="image", caption="示意")]
     assert device.get(f"/thumb/{mid}").status == 403
     assert device.get(f"/media/{mid}").status == 403
@@ -80,6 +91,9 @@ def publish(lab):
     ack(lab, state["version"])
     live = device.get("/api/exhibit").json()
     assert live["revision"] == doc["edit"] and live["cards"][0]["title"] == "示意人物"
+    assert set(lab.get("guide")["cards"][0]) == {"kind", "department", "title", "subtitle"}
+    expired = dict(action="exhibit", target="doctors", detail=0, revision=0)
+    assert lab.admin.post("/api/control", data=expired).status == 409
     assert device.get(f"/media/{mid}").ok and device.get(f"/thumb/{mid}").ok
     assert device.get(f"/media/{other}").status == 403
     lab.post("folders", dict(ids=[mid, other], category="新目录"))
@@ -96,11 +110,13 @@ def publish(lab):
     doc.update(lab.post("hall", dict(doc, action="discard")))
     assert lab.get("hall")["draft"] is None
     lab.post("control", dict(action="switch", id=2, minutes=5))
+    assert lab.admin.get("/api/guide").status == 409
     assert lab.admin.post("/api/control", data=dict(action="exhibit", target="home")).status == 409
     assert device.get("/api/exhibit").status == 403 and device.get(f"/media/{mid}").status == 403
     lab.post("control", dict(action="auto"))
     assert device.get("/api/exhibit").json() == live
     doc.update(lab.post("hall", dict(doc, config=dict(config, cards=[], enabled=0))))
+    assert lab.admin.get("/api/guide").status == 409
     assert device.get("/api/exhibit").status == 403 and device.get(f"/media/{mid}").status == 403
     assert lab.admin.delete(f"/api/media/{mid}").ok
     print("Draft revocation, takeover priority, disable and unpublish PASS")

@@ -307,6 +307,7 @@ function dashboard() {
         (admin() ? btn(icon("moon") + "待机", "switch", catalog.standby) : "") +
           btn(icon("rotate-ccw") + "恢复自动", "auto", "", "primary"),
       ) +
+      (state.hall?.enabled ? hallAdmin.controls(state, screen) : "") +
       '<div class="grid"><section class="monitor panel"><div class="line"><h2>' +
       icon("monitor") +
       esc(screen.name) +
@@ -342,12 +343,16 @@ function dashboard() {
       '"><span class="muted">' +
       state.volume +
       "%</span></div></section>" +
-      '<section class="panel quick"><div class="line"><h2>快捷切换</h2><select aria-label="接管时长" id="minutes">' +
+      '<section class="panel quick"><div class="line"><h2>' +
+      (state.hall?.enabled ? "人工接管" : "快捷切换") +
+      '</h2><select aria-label="接管时长" id="minutes">' +
       options(durationOptions, minutes) +
-      '</select></div><div class="cards">' +
+      '</select></div>' +
+      (state.hall?.enabled ? '<small class="he-warning">切换场景会结束顾客互动。陪同浏览请用上方互动导览。</small>' : "") +
+      '<div class="cards">' +
       buttons +
       "</div></section></div>" +
-      hallAdmin.controls(state, screen) +
+      (!state.hall?.enabled ? hallAdmin.controls(state, screen) : "") +
       musicControls(state, r, actual) +
       '<section class="panel queue"><div class="line"><h2>播放队列</h2><span class="muted">' +
       (scene
@@ -1227,6 +1232,7 @@ async function remove(resource, id) {
 }
 const actions = {
   exhibit: (id) => control("exhibit", undefined, undefined, {target: hallAdmin.routes[id]}),
+  guide: hallAdmin.guide,
   nav: async (id) => {
     catalog = await api("catalog");
     render(id);

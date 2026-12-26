@@ -36,6 +36,17 @@ def fit(page):
 def guide(lab):
     page = lab.tv
     page.set_default_timeout(6000)
+    sizes = page.evaluate("""() => Object.fromEntries(Object.entries(Guangda.build(Guangda.defaults))
+        .map(([k, v]) => [k, v.length]))""")
+    for key, count in sizes.items():
+        query = dict(action="exhibit", target=key, detail=count, revision=0)
+        assert lab.admin.post("/api/control", data=query).status == 400
+        lab.post("control", dict(query, detail=count - 1))
+        report(lab, key)
+        if key == "hospital":
+            assert page.locator(".g-story h1").inner_text() == "四个科室"
+    guest(page, "finish")
+    report(lab, "")
     page.locator("#moreEntry").click()
     page.wait_for_selector(".g-gallery")
     report(lab, "cases")
@@ -202,6 +213,37 @@ def editor(lab, page):
     print("Responsive editor, natural media order, private drafts, publication, phone cues and video PASS")
 
 
+def assisted(lab, page):
+    tv = lab.tv
+    assert page.locator(".hall-controls").bounding_box()["y"] < page.locator(".quick").bounding_box()["y"]
+    assert page.locator(".he-warning").is_visible()
+    for term, kind, dept, result in (
+        ("角 色", "doctors", "skin", "演示角色 <A>"),
+        ("肤质示意", "projects", "skin", "肤质示意"),
+        ("面部提升", "projects", "plastic", "面部提升"),
+        ("医院沿革", "hospital", "", "医院沿革"),
+    ):
+        page.locator('[data-action="guide"]').click()
+        form = page.locator(".he-guide")
+        form.locator("input").fill("不会存在的内容")
+        assert form.locator("[data-guide]").count() == 0
+        form.locator("[name=kind]").select_option(kind)
+        form.locator("[name=dept]").select_option(dept)
+        form.locator("input").fill(term)
+        fit(page)
+        assert form.locator("[data-guide]").count() == 1
+        form.locator("[data-guide]").click()
+        page.wait_for_selector("dialog", state="hidden")
+        report(lab, kind)
+        tv.locator(".g-detail h1,.g-story h1").filter(has_text=result).wait_for()
+        if kind == "doctors":
+            guest(tv, "bookmark", "add")
+        assert tv.locator(".g-ask em").inner_text() == "2"
+    guest(tv, "finish")
+    report(lab, "")
+    print("Phone search, published-only navigation, specialty filters and continuous selections PASS")
+
+
 def priority(lab):
     tv = lab.tv
     tv.locator("#touchEntry").click()
@@ -242,6 +284,7 @@ if __name__ == "__main__":
         admin = login(test, mobile=True)
         admin.on("pageerror", lambda error: errors.append(str(error)))
         editor(test, admin)
+        assisted(test, admin)
         priority(test)
         assert not errors, errors
     finally:

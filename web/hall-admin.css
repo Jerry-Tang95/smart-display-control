@@ -7,6 +7,64 @@
 .hall-controls {
   margin-top: 20px;
 }
+.hall-controls.he-on {
+  margin: 0 0 20px;
+  border-color: #c0dadd;
+  background: linear-gradient(122deg, #f0fbf8, #fff 75%);
+}
+.hall-controls .line {
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.hall-controls .row {
+  gap: 4px;
+}
+.he-warning {
+  display: block;
+  color: #915719;
+  margin: 5px 0 9px;
+}
+.he-guide,
+.he-choices,
+.he-choices span {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.he-guide .fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.he-guide label,
+.he-guide input,
+.he-guide select {
+  min-width: 0;
+}
+.he-choices {
+  max-height: min(46dvh, 510px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.he-choices button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 14px;
+  white-space: normal;
+  text-align: left;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  padding: 12px;
+}
+.he-choices i {
+  color: var(--blue);
+}
+.he-choices span {
+  gap: 4px;
+}
+.he-choices b {
+  font-size: 16px;
+}
 .hall-controls h2,
 .he-preview {
   display: flex;
@@ -184,6 +242,14 @@
   flex: none;
 }
 @media (max-width: 640px) {
+  .hall-controls .line .row button {
+    font-size: 13px;
+    padding: 8px;
+    gap: 4px;
+  }
+  .he-choices button {
+    gap: 8px;
+  }
   .hall-controls .actions,
   .he-add {
     display: grid;

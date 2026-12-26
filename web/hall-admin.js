@@ -32,13 +32,15 @@ const hallAdmin = (() => {
     const info = !enabled
       ? "尚未启用"
       : !ready
-        ? "接管、待机或活动播放期间暂停互动"
+        ? state.mode === "人工接管"
+          ? "接管中，点“恢复自动”可结束接管"
+          : "待机、活动或保底播放期间暂停互动"
         : !screen.online
           ? "等待播放端上线"
           : screen.report.hall
             ? "当前正在浏览 · " + title(screen.report.hall)
-            : "轻触下方按钮，让大屏直接打开对应栏目";
-    if (!ready && !admin()) return "";
+            : "在大屏打开栏目，顾客可继续触屏浏览";
+    if (!enabled && !admin()) return "";
     const actions = routes
       .map((key, i) =>
         btn(
@@ -49,11 +51,85 @@ const hallAdmin = (() => {
         ),
       )
       .join("");
-    return `<section class="panel hall-controls">
-      <div class="line"><h2>${icon("sparkles")} 互动展厅</h2>
-      ${admin() ? btn("管理内容" + icon("chevron-right"), "nav", 8, "flat") : ""}</div>
+    return `<section class="panel hall-controls ${enabled ? "he-on" : ""}">
+      <div class="line"><h2>${icon("sparkles")} 互动导览</h2>
+      <div class="row">
+      ${admin() ? btn("管理内容", "nav", 8, "flat") : ""}
+      ${ready && screen.online ? btn(icon("search") + "查找资料", "guide", "", "primary") : ""}</div></div>
       <small>${info}</small>${ready && screen.online ? '<div class="actions">' + actions + "</div>" : ""}
       </section>`;
+  }
+
+  async function guide() {
+    const live = await api("guide");
+    if (page !== 0 || !status) return;
+    const entries = G.build(live);
+    const kinds = ["doctors", "projects", "cases", "hospital"];
+    const all = kinds.flatMap((kind) => entries[kind]);
+    dialog(
+      "在大屏展示资料",
+      `<div class="he-guide">
+      <label>搜索已发布内容<input type="search" placeholder="医生姓名、方向、项目或案例" autocomplete="off" maxlength="100"></label>
+      <div class="fields">
+      ${select("kind", "栏目", [["", "全部栏目"], ...kinds.map((k) => [k, title(k)])], "")}
+      ${select("dept", "科室", [["", "全部科室"], ...Object.entries(G.departments)], "")}
+      </div>
+      <small role="status"></small>
+      <div class="he-choices"></div>
+      <div class="danger" role="alert"></div>
+      </div>`,
+    );
+    const root = modal.querySelector(".he-guide");
+    const kind = root.querySelector("[name=kind]");
+    const dept = root.querySelector("[name=dept]");
+    const search = root.querySelector("input");
+    const choices = root.querySelector(".he-choices");
+    const normalise = (s) => s.toLowerCase().replace(/\s/g, "");
+    function show() {
+      const term = normalise(search.value);
+      const rows = all
+        .map((card, i) => {
+          if ((kind.value && kind.value !== card.kind) || (dept.value && dept.value !== card.department))
+            return "";
+          const scope = G.departments[card.department] || "广大医院";
+          if (!normalise(scope + title(card.kind) + card.title + card.subtitle).includes(term)) return "";
+          return `<button type="button" data-guide="${i}">
+          ${icon(G.sections[card.kind][1])}<span>
+          <small>${title(card.kind)} · ${scope}${card.sample ? " · 内置示例" : ""}</small>
+          <b>${esc(card.title)}</b><small>${esc(card.subtitle)}</small></span>${icon("monitor-play")}
+        </button>`;
+        })
+        .filter(Boolean);
+      root.querySelector('[role="status"]').textContent = rows.length
+        ? `共 ${rows.length} 条 · 点选后直接在大屏打开`
+        : "没有匹配资料，可清除搜索词或调整筛选。";
+      choices.innerHTML = rows.join("");
+      choices.scrollTop = 0;
+    }
+    root.oninput = (e) => {
+      if (e.target === kind && kind.value === "hospital") dept.value = "";
+      if (e.target === dept && dept.value && kind.value === "hospital") kind.value = "";
+      show();
+    };
+    choices.onclick = async (e) => {
+      const button = e.target.closest("[data-guide]");
+      if (!button || choices.inert) return;
+      const item = all[+button.dataset.guide];
+      choices.inert = true;
+      try {
+        await control("exhibit", undefined, undefined, {
+          target: item.kind,
+          detail: item.id,
+          revision: live.revision,
+        });
+        if (root.isConnected) modal.close();
+      } catch (error) {
+        root.querySelector('[role="alert"]').textContent = error.message;
+      } finally {
+        choices.inert = false;
+      }
+    };
+    show();
   }
 
   async function edit() {
@@ -408,5 +484,5 @@ const hallAdmin = (() => {
     };
     show();
   }
-  return { edit, controls, title, routes };
+  return { edit, controls, title, routes, guide };
 })();
