@@ -61,6 +61,7 @@ const hallAdmin = (() => {
        <section class="panel">
          <div class="line"><h2>展示卡片　${list().length} / 100</h2>${btn("素材管理"+icon("chevron-right"),"nav",1,"flat")}</div>
          <p>请先在素材管理上传已授权的图片或视频，再按栏目添加。请勿上传患者资料、病历或可识别的患者影像。</p>
+         <p>自动轮播到卡片素材时，顾客可直接点进详情。多张卡片使用同一素材时，优先打开排在最前的一张。</p>
          <div class="actions he-add">${add}</div>
          <div class="he-list">${covers||'<small>还没有自定义卡片。可先预览内置内容，再添加院方审核过的资料。</small>'}</div>
        </section>`;

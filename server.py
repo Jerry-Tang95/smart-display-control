@@ -184,7 +184,19 @@ def hall_settings(db):
     raw = setting(db, "hall_settings")
     if raw:
         return json.loads(raw)
-    return dict(revision=0, enabled=int(setting(db, "hall_initial", 0)), idle=90, camera=0)
+    return dict(revision=0, enabled=int(setting(db, "hall_initial", 0)), idle=90, camera=0, shortcuts={})
+
+
+def hall_shortcuts(config):
+    """Only the first published card featuring a playing asset owns its deep link."""
+    shortcuts = {}
+    counts = {kind: 0 for kind in HALL_KINDS}
+    for card in config["cards"]:
+        kind = card["kind"]
+        for media in card["media"]:
+            shortcuts.setdefault(str(media["id"]), [kind, counts[kind]])
+        counts[kind] += 1
+    return shortcuts
 
 
 def hall_live(db):
@@ -617,7 +629,9 @@ def save_hall(request: Request, body: dict):
                         fail("停用内置内容前请补齐对应栏目的展示资料")
             config["revision"] = edit + 1
             put(db, "hall_live", json.dumps(config, ensure_ascii=False))
-            put(db, "hall_settings", json.dumps({k: config[k] for k in ("revision", "enabled", "camera", "idle")}))
+            settings = {k: config[k] for k in ("revision", "enabled", "camera", "idle")}
+            settings["shortcuts"] = hall_shortcuts(config) if config["enabled"] else {}
+            put(db, "hall_settings", json.dumps(settings))
             db.execute("DELETE FROM system_settings WHERE key='hall_draft'")
             message = "发布互动展厅" if config["enabled"] else "关闭互动展厅"
             resolve(db)

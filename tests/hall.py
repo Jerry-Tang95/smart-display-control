@@ -33,6 +33,10 @@ def fit(page):
 def guide(lab):
     page = lab.tv
     page.set_default_timeout(6000)
+    page.locator("#moreEntry").click()
+    page.wait_for_selector(".g-gallery")
+    report(lab, "cases")
+    guest(page, "finish")
     page.locator("#touchEntry").click()
     page.wait_for_selector(".g-hero")
     report(lab, "home")
@@ -156,6 +160,15 @@ def editor(lab, page):
     page.locator('[data-action="exhibit"][data-id="7"]').click()
     report(lab, "")
     assert not tv.locator("#hall video").count()
+    scene = lab.get("catalog")["scenes"][0]
+    scene["items"] = [dict(id=image, seconds=50), dict(id=video, seconds=8)]
+    lab.post("scenes", scene)
+    lab.post("control", dict(action="auto"))
+    tv.get_by_role("button", name="医生详情").click()
+    assert tv.locator(".g-detail h1").inner_text() == "演示角色 <A>"
+    guest(tv, "back")
+    assert tv.locator(".g-card").count() == 1
+    guest(tv, "finish")
     print("Responsive editor, natural media order, private drafts, publication, phone cues and video PASS")
 
 

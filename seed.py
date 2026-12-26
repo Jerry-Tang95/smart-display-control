@@ -5,10 +5,13 @@ from pathlib import Path
 from PIL import Image
 
 
+WELCOME = Path(__file__).parent / "demo" / "guangda"
+
+
 def seed(db, media):
-    titles = ["迎宾大厅", "品牌展厅", "四季 · 春", "空间与艺术"]
+    titles = ["广大医院 · 光影之间", "走进广大", "颌面外科 · 立体展台", "医生团队 · 虚拟导览"]
     for i, title in enumerate(titles):
-        source = Path(__file__).parent / "demo" / f"{i}.jpg"
+        source = WELCOME / f"{i}.jpg"
         filename = f"demo{i}.jpg"
         shutil.copyfile(source, media / filename)
         with Image.open(source) as image:
@@ -42,7 +45,7 @@ def seed(db, media):
 
 
 def seed_video(db, media):
-    source = Path(__file__).parent / "demo" / "tour.mp4"
+    source = WELCOME / "tour.mp4"
     filename = "tour.mp4"
     shutil.copyfile(source, media / filename)
     shutil.copyfile(media / "demo1.jpg.thumb.jpg", media / (filename + ".thumb.jpg"))

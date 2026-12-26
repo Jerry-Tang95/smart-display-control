@@ -34,7 +34,8 @@
     const q = selector=>root.querySelector(selector);
     const questions = new Set();
     const history = [];
-    let view = {page:entry}, cleanup, timer, last = performance.now(), priorFocus, startPoint, disposed=false;
+    let view = {page:entry,detail:host.detail}, cleanup, timer, last = performance.now(), priorFocus, startPoint, disposed=false;
+    if(host.detail!==undefined)history.push({page:entry});
     const touch = () => {last = performance.now()};
     root.hidden=false;
     root.innerHTML = `<div class="g-shell">

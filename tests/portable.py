@@ -70,6 +70,12 @@ def test_player(player):
             wait(lambda: status()["screen"]["online"], 20)
             screen = status()["screen"]
             assert screen["report"]["id"] == 1
+            assert status()["state"]["hall"]["enabled"] == 1
+            assert status()["state"]["hall"]["camera"] == 0
+            for target, index in (("doctors", 3), ("model", 6), ("", 7)):
+                page.click(f'[data-action="exhibit"][data-id="{index}"]')
+                wait(lambda: status()["screen"]["report"].get("hall") == target, 12)
+            print("Actual Edge kiosk doctor, 3D and return-to-playback cues PASS")
             print("Embedded runtime, browser login and real Edge kiosk pairing PASS")
             tone = player.parent / "test.wav"
             audio_file(tone, 440)

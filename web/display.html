@@ -41,18 +41,26 @@
       opacity: 0;
       background: black;
     }
-    #touchEntry {
+    #touchActions {
       position: fixed; z-index: 5; right: 4vw; bottom: 5vh; cursor: pointer;
-      border: 1px solid #fff8; border-radius: 4em; color: #fff8e5;
-      padding: .75em 1.3em; font: 500 clamp(16px, 2.4vmin, 52px) "Microsoft YaHei", sans-serif;
-      background: #092c29d9; backdrop-filter: blur(14px); touch-action: manipulation;
-      box-shadow: 0 6px 30px #061d2433;
+      display:flex;gap:1.2vmin;align-items:center;justify-content:end;max-width:92vw;flex-wrap:wrap;
     }
-    #touchEntry i {font-size:1.2em;vertical-align:middle;color:#f3d9a8;cursor:inherit}
-    #touchEntry:active {background:#22544e}
+    #touchActions button {
+      border: 1px solid #fff8; border-radius: 4em; color: #fff8e5;
+      padding: .75em 1.3em; font: 500 clamp(14px, 2.4vmin, 52px) "Microsoft YaHei", sans-serif;
+      background: #092c29d9; backdrop-filter: blur(14px); touch-action: manipulation;
+      box-shadow: 0 6px 30px #061d2433;cursor:pointer;min-height:44px;
+    }
+    #touchActions i {font-size:1.2em;vertical-align:middle;cursor:inherit}
+    #touchActions #moreEntry {background:#f5dcaf;color:#0a302c}
+    #touchActions button:active {transform:scale(.96)}
+    @media(max-width:430px){#touchActions button{padding:.62em .84em}}
   </style>
   <div id="safe">SMART DISPLAY<small>欢迎莅临</small></div>
-  <button type="button" id="touchEntry" hidden><i class="icon-pointer"></i> 轻触探索 · 广大医院</button>
+  <div id="touchActions">
+    <button type="button" id="moreEntry" hidden><i class="icon-arrow-up-right"></i> 查看详情</button>
+    <button type="button" id="touchEntry" hidden><i class="icon-pointer"></i> 轻触探索 · 广大医院</button>
+  </div>
   <main id="hall" aria-label="广大医院互动展厅" hidden></main>
   <script src="/assets/hall/catalog.js"></script>
   <script src="/assets/hall/studio.js"></script>

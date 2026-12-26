@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>广大医院 · 新安装迎宾演示</title>
+<style>
+  :root{--gold:#f4d8a8;--paper:#fffaf0}
+  *{box-sizing:border-box}
+  body{margin:0;background:#061e1d;color:var(--paper);font:26px/1.5 "Microsoft YaHei",sans-serif}
+  section{display:none;width:1600px;height:900px;position:relative;overflow:hidden;isolation:isolate}
+  section:target{display:block}
+  .photo,.fade{position:absolute;inset:0;height:100%;width:100%;object-fit:cover;z-index:-2;object-position:75% 28%}
+  .fade{z-index:-1;background:linear-gradient(90deg,#021e1ecc,#04252542 55%,transparent 76%),linear-gradient(transparent 60%,#001e1dc9)}
+  .brand{position:fixed;z-index:2;left:96px;top:70px;display:flex;align-items:center;gap:20px}
+  .brand strong{font:600 38px/1.08 SimSun,serif;letter-spacing:.18em}
+  .brand small{display:block;font:600 12px/1.2 "Segoe UI",sans-serif;letter-spacing:.21em;color:var(--gold);margin-top:10px}
+  svg{width:62px;color:var(--gold)}
+  .lead{position:absolute;left:108px;top:245px}
+  .eyebrow{font-size:23px;letter-spacing:.22em;color:var(--gold);display:flex;align-items:center;gap:18px}
+  .eyebrow:before{content:"";width:58px;height:1px;background:var(--gold)}
+  h1{font:500 100px/1.25 SimSun,serif;letter-spacing:.105em;margin:30px 0}
+  em{font-style:normal;color:var(--gold)}
+  p{margin:0;letter-spacing:.08em;color:#e8f1ed}
+  footer{position:absolute;left:108px;bottom:75px;color:#f6ecd9;font-size:20px;letter-spacing:.1em}
+  #city .fade,#care .fade{background:linear-gradient(90deg,#041b1df5,#031f20a1 40%,transparent 76%),linear-gradient(transparent 63%,#002225ee)}
+  #team{background:radial-gradient(ellipse at 50% 10%,#285752,#082422 85%)}
+  #team .eyebrow{position:absolute;top:85px;right:98px}
+  .gallery{display:grid;position:absolute;left:98px;right:98px;top:198px;height:532px;grid-template-columns:repeat(4,1fr);gap:24px}
+  .person{position:relative;overflow:hidden;border-radius:25px;isolation:isolate}
+  .person img{position:absolute;width:200%;height:100%;object-fit:cover;object-position:25% center;z-index:-2}
+  .person:nth-child(even) img{left:-100%;object-position:75% center}
+  .person:after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(transparent 50%,#041f2099 78%,#041f20f5)}
+  .person div{position:absolute;left:24px;bottom:31px}
+  .person small{color:var(--gold);font-size:18px;letter-spacing:.06em}
+  h2{font:600 37px/1.32 SimSun,serif;margin:9px 0 0;letter-spacing:.1em}
+</style>
+</head>
+<body>
+<header class="brand">
+  <svg aria-hidden="true" viewBox="0 0 52 52" fill="none" stroke="currentColor" stroke-width="1.9">
+    <path d="M26 49C13 44 6 34 5 21Q18 23 26 49ZM26 49C39 44 46 34 47 21Q34 23 26 49Z"/>
+    <path d="M26 48Q26 23 13 11Q7 29 26 48ZM26 48Q26 23 39 11Q45 29 26 48Z"/>
+    <path d="M26 43C26 28 12 21 26 3C40 21 26 28 26 43Z"/>
+  </svg>
+  <strong>广大医院<small>GUANGDA HOSPITAL</small></strong>
+</header>
+<section id="welcome">
+  <img class="photo" alt="" src="../web/hall/art/cover.webp">
+  <div class="fade"></div>
+  <div class="lead">
+    <div class="eyebrow">广大医院　/　互动展厅</div>
+    <h1>光影之间<br><em>看见轮廓</em></h1>
+    <p>颌面外科　 整形外科　 无创科　 皮肤科</p>
+  </div>
+  <footer>AI 形象示意　·　案例与项目导览</footer>
+</section>
+<section id="city">
+  <img class="photo" alt="" src="../web/hall/art/city.webp">
+  <div class="fade"></div>
+  <div class="lead">
+    <div class="eyebrow">医院介绍　/　广州 · 荔湾</div>
+    <h1>从西湾路<br><em>走进广大</em></h1>
+    <p>广州市荔湾区西湾路 138 号</p>
+  </div>
+  <footer>AI 城市意境图　·　非院区实景</footer>
+</section>
+<section id="care">
+  <img class="photo" alt="" src="../web/hall/art/care.webp">
+  <div class="fade"></div>
+  <div class="lead">
+    <div class="eyebrow">颌面外科　/　3D 立体展台</div>
+    <h1>指尖轻转<br><em>多面观察</em></h1>
+    <p>从颧骨到下颌骨，看看轮廓在哪里转折。</p>
+  </div>
+  <footer>AI 静物示意　·　仅供科普</footer>
+</section>
+<section id="team">
+  <div class="eyebrow">认识医生　/　四个科室</div>
+  <div class="gallery">
+    <div class="person"><img src="../web/hall/art/team1.webp" alt=""><div><small>面部轮廓与正颌</small><h2>颌面外科</h2></div></div>
+    <div class="person"><img src="../web/hall/art/team1.webp" alt=""><div><small>眼、鼻与面部提升</small><h2>整形外科</h2></div></div>
+    <div class="person"><img src="../web/hall/art/team2.webp" alt=""><div><small>表情纹与注射塑形</small><h2>无创科</h2></div></div>
+    <div class="person"><img src="../web/hall/art/team2.webp" alt=""><div><small>色斑、痤疮与光电</small><h2>皮肤科</h2></div></div>
+  </div>
+  <footer>AI 虚拟科室导览　·　示意人物不代表本院医生</footer>
+</section>
+</body>
+</html>

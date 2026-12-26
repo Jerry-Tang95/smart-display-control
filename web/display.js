@@ -192,6 +192,7 @@ async function show(target, failures = 0) {
     next = null;
     release(active);
     active = null;
+    exhibit.playing(null);
     syncMusic();
     fault = "无可用素材，已启用保底画面";
     applied = state.version;
@@ -228,6 +229,7 @@ async function show(target, failures = 0) {
     else release(old);
   }
   active = el;
+  exhibit.playing(el.item);
   index = target;
   elapsed = started = 0;
   ended = busy = false;
@@ -270,7 +272,7 @@ async function start() {
   setInterval(report, 2000);
 }
 document.addEventListener("click", (event) => {
-  if (event.target.closest("#hall, #touchEntry")) return;
+  if (event.target.closest("#hall, #touchActions")) return;
   if (!document.fullscreenElement)
     document.documentElement.requestFullscreen().catch(() => {});
   if (active) {
