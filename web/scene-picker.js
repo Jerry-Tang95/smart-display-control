@@ -62,7 +62,10 @@ window.Guangda.scenePicker = function ({ current, submit, receive, refresh, exit
       const gap = parseFloat(getComputedStyle(list).columnGap);
       const width = list.getBoundingClientRect().width;
       const size = parseFloat(getComputedStyle(list.firstElementChild).fontSize);
-      const count = Math.max(1, Math.floor((width + gap) / (size * 6.6 + gap)));
+      const longest = Array.from(list.children).reduce(
+        (max, button) => Math.max(max, button.lastElementChild.scrollWidth), 0);
+      const target = Math.max(size * 6.6, Math.min(size * 13, longest + size * 1.6));
+      const count = Math.max(1, Math.floor((width + gap) / (target + gap)));
       list.style.setProperty("--item-width", (width + gap) / count - gap + "px");
       list.classList.add("paged");
       list.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -78,8 +81,17 @@ window.Guangda.scenePicker = function ({ current, submit, receive, refresh, exit
     const button = document.createElement("button");
     button.type = "button";
     button.title = name;
+    button.setAttribute("aria-label", name);
     const label = document.createElement("span");
-    label.textContent = name;
+    // Similar scene names often differ only by a trailing number. Keep it on touchscreens too.
+    const chars = Array.from(name);
+    if (chars.length > 5) {
+      const suffix = name.match(/\d{2,4}$/)?.[0] || chars.slice(-2).join("");
+      const prefix = document.createElement("span");
+      prefix.textContent = name.slice(0, -suffix.length);
+      label.className = "scene-name";
+      label.append(prefix, suffix);
+    } else label.textContent = name;
     if (active || command.action === "auto") {
       const icon = document.createElement("i");
       icon.className = active ? "icon-audio-lines" : "icon-rotate-ccw";

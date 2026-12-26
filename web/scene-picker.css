@@ -24,6 +24,13 @@
 #touchActions:has(button:not([hidden])) ~ :is(#scenePicker, #sceneEntry) {
   bottom: max(14vh, calc(5vh + var(--hit) + 12px));
 }
+/* On wide screens keep both ends on one baseline, below the subtitle area. */
+@media (min-width: 881px) and (min-aspect-ratio: 4/5) {
+  #touchActions:has(button:not([hidden])) ~ :is(#scenePicker:not(.in-hall), #sceneEntry) {
+    bottom: max(5vh, env(safe-area-inset-bottom));
+    max-width: calc(92vw - 18em);
+  }
+}
 #scenePicker.in-hall {
   top: var(--below-header);
   bottom: auto;
@@ -126,6 +133,10 @@
   text-overflow: ellipsis;
   overflow: hidden;
 }
+#scenePicker .scene-list .scene-name {
+  display: flex;
+  white-space: pre;
+}
 #scenePicker .scene-options > button {
   padding: 0;
   height: var(--hit);
@@ -134,6 +145,7 @@
   display: grid;
   grid-template-columns: minmax(0,1fr) minmax(0,1fr) auto auto;
   width: min(36em, 90vw);
+  max-width: 100%;
   align-items: center;
   gap: .6em;
   padding: .9em;

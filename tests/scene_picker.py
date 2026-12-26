@@ -21,6 +21,7 @@ def show(page):
     else:
         page.mouse.click(120, 160)
     page.wait_for_selector(".scene-list button")
+    page.locator(".scene-options").evaluate("row => Promise.all(row.getAnimations().map(a => a.finished))")
 
 
 def controls(lab):
@@ -56,6 +57,9 @@ def controls(lab):
     show(page)
     assert page.evaluate("""() => {
         const list = document.querySelector(".scene-list");
+        const row = list.parentElement.getBoundingClientRect();
+        const entry = document.querySelector("#touchEntry").getBoundingClientRect();
+        if (row.right > entry.left || Math.abs(row.bottom - entry.bottom) > 1) return false;
         return [...list.children].every(button => {
             const style = getComputedStyle(button);
             const fill = style.backgroundColor;
@@ -151,9 +155,36 @@ def controls(lab):
     print("Touch scrolling, no accidental selection, remote command priority PASS")
 
 
+def long_names(lab):
+    page = lab.tv
+    base = lab.get("catalog")["scenes"][0]
+    names = [f"展厅宣传片 · 迎宾接待第一组 · {n:02d}" for n in range(1, 9)]
+    for name in names:
+        lab.post("scenes", dict(base, id=0, name=name))
+    command(lab, "switch", id=lab.get("catalog")["scenes"][-1]["id"], minutes=5)
+    for width, height in ((320, 568), (1366, 768), (3840, 2160)):
+        page.set_viewport_size(dict(width=width, height=height))
+        show(page)
+        last = choice(page, names[-1])
+        assert last.get_attribute("aria-current") == "true"
+        assert last.evaluate("""button => {
+            const viewport = button.parentElement.getBoundingClientRect();
+            const rect = button.getBoundingClientRect();
+            const text = button.querySelector(".scene-name");
+            const range = document.createRange();
+            range.selectNodeContents(text.lastChild);
+            const end = range.getBoundingClientRect();
+            return rect.left >= viewport.left - 1 && rect.right <= viewport.right + 1 &&
+                end.width > 0 && end.right <= rect.right && text.lastChild.textContent === "08";
+        }""")
+        page.keyboard.press("Escape")
+    print("Current item and distinguishing number visible for long names at three sizes PASS")
+
+
 if __name__ == "__main__":
     test = Lab(8815)
     try:
         controls(test)
+        long_names(test)
     finally:
         test.close()
