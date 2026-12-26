@@ -83,6 +83,28 @@ def capacity(lab):
     return config
 
 
+def check_guide_rows(page):
+    # The scroll container can fit the viewport while individual buttons
+    # collapse to their minimum height and overlap the following result.
+    choices = page.locator(".he-choices")
+    for width, height in ((1908, 944), (320, 568), (390, 844)):
+        page.set_viewport_size(dict(width=width, height=height))
+        fit(page)
+        assert choices.evaluate("""list => {
+            if (list.scrollWidth > list.clientWidth || list.scrollHeight <= list.clientHeight) return false;
+            return [...list.children].every(button => {
+                const box = button.getBoundingClientRect();
+                return [...button.querySelectorAll("small, b, i")].every(child => {
+                    const rect = child.getBoundingClientRect();
+                    return rect.top >= box.top && rect.bottom <= box.bottom &&
+                           rect.left >= box.left && rect.right <= box.right;
+                });
+            });
+        }"""), (width, height)
+    choices.locator("[data-guide]").last.scroll_into_view_if_needed()
+    assert choices.evaluate("list => list.scrollTop > 0")
+
+
 def conflict(lab, config):
     phone = login(lab, mobile=True)
     phone.set_default_timeout(8000)
@@ -91,8 +113,10 @@ def conflict(lab, config):
     assert loaded.value.ok and len(loaded.value.json()["cards"]) == 100
     phone.locator(".he-guide").wait_for()
     assert phone.locator("[data-guide]").count() == 100
+    check_guide_rows(phone)
     phone.locator(".he-guide input").fill("099")
     assert phone.locator("[data-guide]").count() == 1
+    assert phone.locator(".he-choices").evaluate("list => list.scrollTop === 0")
     fit(phone)
     publish(lab, dict(config, cards=list(reversed(config["cards"]))))
     phone.locator("[data-guide]").click()

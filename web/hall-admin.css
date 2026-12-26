@@ -129,6 +129,9 @@
   min-width: 0;
 }
 .he-choices {
+  /* Keep each touch target as tall as its wrapped title and metadata. */
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: max-content;
   max-height: min(46dvh, 510px);
   overflow-y: auto;
   overscroll-behavior: contain;
