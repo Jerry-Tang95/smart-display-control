@@ -108,6 +108,8 @@ def start_player(base, edge):
             str(edge),
             "--user-data-dir=" + str(PROFILE),
             "--no-first-run",
+            # This dedicated display must be able to play remotely selected audio.
+            "--autoplay-policy=no-user-gesture-required",
             "--kiosk",
             base + "/display#" + code,
             "--edge-kiosk-type=fullscreen",
