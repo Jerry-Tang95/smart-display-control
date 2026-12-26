@@ -13,6 +13,7 @@ let applied = 0,
 const pool = { IMG: [], VIDEO: [] };
 const background = new Audio();
 let trackId = null, musicError = "", musicAttempt = 0;
+let musicPlaying = false;
 const now = () => performance.now() / 1000;
 const duration = () =>
   active?.tagName === "VIDEO" ? active.duration : active?.item.seconds || 0;
@@ -42,7 +43,7 @@ function report() {
     muted: active?.muted ?? state.muted,
     music: {
       id: trackId,
-      playing: !background.paused && !background.ended && background.volume > 0,
+      playing: musicPlaying && !background.paused && !background.ended && background.volume > 0,
       error: musicError,
     },
   }).catch(() => {});
@@ -58,6 +59,7 @@ function syncMusic() {
     background.removeAttribute("src");
     background.load();
     trackId = selected;
+    musicPlaying = false;
     musicError = "";
     if (trackId) background.src = "/music/" + trackId;
   }
@@ -67,6 +69,7 @@ function syncMusic() {
   if (state.paused || ended || !background.volume) {
     musicAttempt++;
     background.pause();
+    musicPlaying = false;
     musicError = "";
     return;
   }
@@ -75,9 +78,11 @@ function syncMusic() {
   background.play().then(() => {
     if (attempt !== musicAttempt) return;
     musicError = "";
+    musicPlaying = !background.paused && !background.ended;
     report();
   }).catch(error => {
     if (attempt !== musicAttempt || error.name === "AbortError") return;
+    musicPlaying = false;
     musicError = error.name === "NotAllowedError"
       ? "背景音乐需要在播放端点击一次以启用声音"
       : "背景音乐无法播放，请检查文件或重新选择";
@@ -87,6 +92,7 @@ function syncMusic() {
 background.onended = report;
 background.onerror = () => {
   if (!trackId) return;
+  musicPlaying = false;
   musicError = "背景音乐加载失败，请检查文件";
   report();
 };

@@ -608,6 +608,8 @@ def report(request: Request, body: dict):
         if not isinstance(music, dict) or (music.get("id") is not None and
                 number(music["id"], 1, 2**53) not in allowed_music(state)):
             fail("背景音乐与播放指令不符")
+        if music.get("playing") and not (state["music"]["enabled"] and music.get("id")):
+            fail("背景音乐回报与开关状态不符")
         status = dict(
             version=version,
             cursor=state["cursor"],

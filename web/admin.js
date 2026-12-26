@@ -48,7 +48,7 @@ const btn = (label, action, id = "", cls = "") =>
   '">' +
   label +
   "</button>";
-const controlLabels = {prev:"上一条",next:"下一条",resume:"继续",pause:"暂停",replay:"重新播放",mute:"静音或取消静音",close:"关闭"};
+const controlLabels = {prev:"上一条",next:"下一条",resume:"继续",pause:"暂停",replay:"重新播放",mute:"视频原声静音或取消静音",close:"关闭"};
 const tag = (text) => '<span class="tag">' + esc(text) + "</span>";
 const thumb = (id) => (id ? '<img src="/thumb/' + id + '" alt="">' : "");
 const field = (name, title, value = "", type = "text", extra = "") =>
@@ -739,7 +739,8 @@ function scenes() {
           " 条素材 · " +
           (s.loop ? "循环" : "单次") +
           " · " +
-          (s.muted ? "静音" : "音量 " + s.volume + "%") +
+          (s.muted ? "原声静音" : "原声 " + s.volume + "%") +
+          (s.music_enabled ? " · 有配乐" : "") +
           '</small><div class="actions">' +
           btn("编辑", "editScene", s.id) +
           btn("复制", "copy", s.id) +
@@ -914,13 +915,33 @@ function previewScene(id) {
   const s = find(catalog.scenes, id);
   let index = 0,
     timer;
+  const music = s.music_enabled ? new Audio() : null;
+  if (music) {
+    music.volume = s.music_volume / 100;
+    music.loop = !!s.music_loop;
+    music.onerror = () => toast("背景音乐无法试听");
+  }
   dialog(
     esc(s.name),
     '<div class="preview"></div><div class="actions">' +
       btn("上一条", "previous") +
       btn("下一条", "following") +
-      '<span class="muted" id="count"></span></div>',
+      '<span class="muted" id="count"></span>' +
+      (music ? '<label class="check"><input type="checkbox" id="previewMusic">试听配乐</label>' : "") +
+      '</div>',
   );
+  const previewMusic = () => {
+    if (!music) return;
+    const track = s.items[index].music_id || s.music_id;
+    if (!track || !$("#previewMusic").checked) {
+      music.pause();
+      return;
+    }
+    const url = "/music/" + track;
+    if (music.getAttribute("src") !== url) music.src = url;
+    if (music.paused && !music.ended) music.play().catch(() => toast("请再次点击试听配乐"));
+  };
+  if (music) $("#previewMusic").onchange = previewMusic;
   const draw = () => {
     clearTimeout(timer);
     const item = s.items[index];
@@ -931,17 +952,22 @@ function previewScene(id) {
         ? '<video muted controls autoplay src="/media/' + item.id + '"></video>'
         : '<img src="/media/' + item.id + '">';
     view.firstChild.style.objectFit = s.fit;
+    previewMusic();
     $("#count").textContent = index + 1 + " / " + s.items.length;
     const next = () => {
       if (index + 1 < s.items.length || s.loop) {
         index = (index + 1) % s.items.length;
         draw();
-      }
+      } else music?.pause();
     };
     if (item.kind === "video") view.firstChild.onended = next;
     else timer = setTimeout(next, item.seconds * 1000);
   };
-  modal.onclose = () => clearTimeout(timer);
+  modal.onclose = () => {
+    clearTimeout(timer);
+    music?.pause();
+    modal.querySelector("video")?.pause();
+  };
   modal.querySelector(".actions").onclick = (e) => {
     const action = e.target.closest("button")?.dataset.action;
     if (action) {
