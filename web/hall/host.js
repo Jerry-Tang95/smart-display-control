@@ -119,6 +119,7 @@ window.Guangda.host = function (onChange) {
           detail,
           setAudio,
           report: (current) => {
+            if (host.page === current) return;
             host.page = current;
             onChange();
           },

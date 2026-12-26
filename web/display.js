@@ -37,8 +37,16 @@ async function send(path, data) {
     signal: AbortSignal.timeout(4000),
   });
 }
+// Only one in-flight acknowledgement. Rapid taps may change the section several
+// times before SQLite commits. Sample the latest state again when the call ends.
+let reporting = false, reportAgain = false;
 function report() {
-  if (!applied || exhibit.pending) return;
+  if (!applied || applied !== state.version || exhibit.pending) return;
+  if (reporting) {
+    reportAgain = true;
+    return;
+  }
+  reporting = true;
   send("report", {
     version: applied,
     hall: exhibit.page,
@@ -54,7 +62,13 @@ function report() {
       playing: musicPlaying && !background.muted && !background.paused && !background.ended && background.volume > 0,
       error: musicError,
     },
-  }).catch(() => {});
+  }).catch(() => {}).finally(() => {
+    reporting = false;
+    if (reportAgain) {
+      reportAgain = false;
+      report();
+    }
+  });
 }
 function syncMusic() {
   const config = state.music;

@@ -44,6 +44,47 @@ def publish(lab, **changes):
     ack(lab, lab.get("status")["state"]["version"])
 
 
+def delayed_report(lab):
+    """A slow acknowledgement must not reopen a section on the operator's phone."""
+    page = lab.tv
+    page.locator("#touchEntry").click()
+    wait(lambda: lab.get("status")["screen"]["report"].get("hall") == "home")
+    page.evaluate("""() => {
+      const send = window.fetch;
+      const test = window.reportTest = { active: 0, max: 0, pages: [], restore: () => window.fetch = send };
+      window.fetch = async (url, opts) => {
+        if (url !== "/api/report") return send(url, opts);
+        const section = JSON.parse(opts.body).hall;
+        test.pages.push(section);
+        test.max = Math.max(++test.active, test.max);
+        try {
+          if (section === "doctors" && !test.release)
+            await new Promise(resolve => { test.release = resolve });
+          return await send(url, opts);
+        } finally { test.active-- }
+      };
+    }""")
+    click(page, "doctors")
+    wait(lambda: page.evaluate("!!reportTest.release"))
+    page.evaluate("""() => {
+      const go = key => document.querySelector('[data-g="' + key + '"]').click();
+      for (let i = 0; i < 8; i++) {
+        go("cases"); go("detail:0"); go("projects"); go("doctors");
+      }
+      go("hospital"); go("finish");
+    }""")
+    assert page.locator("#hall").is_hidden()
+    page.evaluate("reportTest.release()")
+    wait(lambda: page.evaluate("!reportTest.active && reportTest.pages.at(-1) === ''"))
+    # A periodic heartbeat may already have reported "home" before the held request.
+    pages = page.evaluate("reportTest.pages")
+    assert page.evaluate("reportTest.max") == 1
+    assert set(pages[pages.index("doctors") + 1:]) == {""}, pages
+    assert lab.get("status")["screen"]["report"]["hall"] == ""
+    page.evaluate("reportTest.restore(); delete window.reportTest")
+    print("Delayed acknowledgement, rapid section changes and final return to playback PASS")
+
+
 def check(lab):
     page = lab.tv
     errors = []
@@ -109,6 +150,7 @@ def check(lab):
     page.click("#touchEntry")
     page.wait_for_selector(".g-hero")
     click(page, "finish")
+    delayed_report(lab)
     assert not unexpected and not errors, (unexpected, errors)
     print("Unavailable exhibit, successful retry and same-origin requests PASS")
 

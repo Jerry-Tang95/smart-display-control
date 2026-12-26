@@ -71,9 +71,17 @@
       epoch++;
       clearTimeout(timer);
       clearInterval(loop);
-      worker?.terminate();
+      if (worker) {
+        worker.onmessage = worker.onerror = null;
+        worker.terminate();
+      }
       worker = null;
-      for (const track of stream?.getTracks() || []) track.stop();
+      // A host or a device driver may retain the ended track. Its handler
+      // must never keep a previous visitor's view alive.
+      for (const track of stream?.getTracks() || []) {
+        track.onended = null;
+        track.stop();
+      }
       stream = null;
       video.pause();
       video.srcObject = null;
