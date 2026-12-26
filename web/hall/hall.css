@@ -8,7 +8,7 @@
   position:fixed; inset:0; z-index:20; isolation:isolate; overflow:hidden; color-scheme:dark;
   color:var(--cream); background:radial-gradient(ellipse at 80% -10%,#20524c,transparent 58%),linear-gradient(120deg,#092624,#0b302e);
   text-align:left; cursor:default; font:var(--unit)/1.6 "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
-  user-select:none; touch-action:pan-y; overscroll-behavior:contain; -webkit-tap-highlight-color:transparent;
+  user-select:none; touch-action:manipulation; overscroll-behavior:contain; -webkit-tap-highlight-color:transparent;
 }
 #hall[hidden], #hall [hidden]{display:none!important}
 #hall *,#hall *::after,#hall *::before{box-sizing:border-box}
@@ -135,6 +135,10 @@
 #hall .sample .g-one .g-frame:has(.half),#hall .sample .g-split{width:auto;max-width:100%;aspect-ratio:3/4}
 #hall .g-caption{bottom:1em;left:50%;transform:translateX(-50%);white-space:nowrap;max-width:95%;overflow:hidden;text-overflow:ellipsis;font-size:.84em}
 #hall .g-tools{justify-content:safe center;gap:.4em}
+#hall :is(.g-hero,.g-tiles,.g-detail article,.g-viewport){touch-action:pan-y}
+#hall.is-expanded .g-detail{animation:none}
+#hall.is-expanded .g-main{overflow:hidden}
+#hall .g-tools .g-round{flex:none}
 #hall .g-tools button{font-size:.88em}
 #hall .g-tools .g-round{border-color:var(--rule)}
 #hall .g-media.is-full{position:fixed;inset:0;z-index:5;background:#061918;grid-template-rows:minmax(0,1fr) auto;padding:8vh 3vw 3vh;height:100%}

@@ -248,7 +248,7 @@
       if(paired)tools.push(choice("mode:pair","并排",mode==="pair"),choice("mode:split","滑动对照",mode==="split"));
       if(all.length>1)tools.push(...all.map((m,i)=>choice("media:"+i,(m.kind==="video"?icon("circle-play"):"")+caption(m,i),mode==="one"&&index===i)));
       return `<div class="g-media ${view.full?"is-full":""} ${c.sample?"sample":""}">
-        <div class="g-viewport g-${mode}">${display}</div>
+        <div class="g-viewport g-${mode==="split"?"compare":mode}">${display}</div>
         <div class="g-tools">${tools.join("")}
           ${mode==="one"&&item.kind!=="video"?circle("zoom",view.zoom?"zoom-out":"zoom-in",view.zoom?"还原大小":"放大观察"):""}
           ${circle("expand",view.full?"minimize-2":"expand",view.full?"收起画面":"放大画面")}
@@ -258,7 +258,7 @@
     }
     function links(c){
       return ["cases","projects","doctors"].filter(k=>k!==c.kind).map(k=>{
-        const target=catalog[k].find(t=>c.topic!==undefined&&t.topic===c.topic);
+        const target=catalog[k].find(t=>c.topic!==undefined&&t.topic===c.topic&&t.department===c.department);
         if(!target&&!catalog[k].some(t=>t.department===c.department))return "";
         const text={cases:"看相关案例",projects:"了解项目",doctors:"看科室医生"}[k];
         return b(target?`related:${k}:${target.id}`:"department:"+k,icon(sections[k][1])+text,"g-link");
@@ -299,6 +299,9 @@
       chrome();
       const pages={home:homePage,cases:grid,projects,doctors:grid,hospital,list:listPage};
       main.innerHTML=current()?detail():pages[view.page]?.()||'';
+      nav.inert=header.inert=!!view.full;
+      const article=q(".g-detail article");
+      if(article)article.inert=!!view.full;
       if(!pages[view.page]){
         cleanup=G.studio(main,view.page,{go,config,touch,notice,base});
       }
@@ -331,7 +334,7 @@
       if(action==="finish")return finish();
       if(!expire.hidden)return;
       const c=current();
-      if(action==="back"&&view.full){view.full=false;render();return}
+      if(action==="back"&&view.full)return act("expand");
       if(action==="back")return back();
       if(action==="fullscreen"){
         const operation=document.fullscreenElement?document.exitFullscreen():root.requestFullscreen?.();
@@ -358,9 +361,22 @@
         view.index=action==="mode"?0:n;
         view.zoom=false;render();return;
       }
-      if(action==="expand"||action==="zoom"){
-        if(action==="zoom")view.zoom=!view.zoom;
-        else view.full=!view.full;
+      if(action==="expand"){
+        view.full=!view.full;
+        root.classList.toggle("is-expanded",view.full);
+        const media=q(".g-media");
+        media.classList.toggle("is-full",view.full);
+        const toggle=media.querySelector('[data-g="expand"]');
+        toggle.innerHTML=icon(view.full?"minimize-2":"expand");
+        toggle.setAttribute("aria-label",view.full?"收起画面":"放大画面");
+        if(view.full)media.insertAdjacentHTML("beforeend",`<div class="g-full-caption">${h(c.title)} ${badge(c)}</div>`);
+        else media.querySelector(".g-full-caption")?.remove();
+        q(".g-detail article").inert=view.full;
+        nav.inert=header.inert=view.full;
+        return;
+      }
+      if(action==="zoom"){
+        view.zoom=!view.zoom;
         render();return;
       }
       if(action==="add"){
@@ -388,6 +404,9 @@
       if(el){e.stopPropagation();act(el.dataset.g)}
     });
     listener(root,"contextmenu",e=>e.preventDefault());
+    listener(root,"timeupdate",e=>{
+      if(expire.hidden&&e.target.tagName==="VIDEO"&&!e.target.paused&&e.target.hasAttribute("src"))touch();
+    },{capture:true});
     listener(root,"error",e=>{
       const el=e.target;
       if(el.tagName==="IMG"){
@@ -400,7 +419,7 @@
     listener(root,"pointerdown",e=>{
       if(expire.hidden)touch();
       startPoint=null;
-      if(!e.isPrimary||e.target.closest("input,video,canvas,.g-tools,.g-rail,.g-split,.zoom"))return;
+      if(!e.isPrimary||!main.contains(e.target)||e.target.closest("input,video,canvas,.g-tools,.g-rail,.g-filter,.g-split,.zoom"))return;
       startPoint={x:e.clientX,y:e.clientY,id:e.pointerId};
     },{passive:true});
     listener(root,"pointerup",e=>{
