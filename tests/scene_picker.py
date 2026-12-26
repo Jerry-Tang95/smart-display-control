@@ -106,9 +106,10 @@ def controls(lab):
     assert device.post("/api/control", data={"action": "auto"}, headers=HEADERS).status == 401
     assert device.post(PICKER, headers=HEADERS, data=switch).status == 409
     assert page.is_hidden("#hall") and page.is_hidden("#scenePicker")
+    assert page.is_visible("#sceneEntry"), "A fresh scene should briefly offer another selection"
     print("All four sections, staff verification, 15-minute takeover and stale version protection PASS")
 
-    show(page)
+    page.click("#sceneEntry")
     choice(page, "恢复自动").click()
     wait(lambda: page.evaluate("!state.manual && applied === state.version"))
     page.click("#touchEntry")

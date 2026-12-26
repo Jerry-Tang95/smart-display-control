@@ -30,9 +30,9 @@ window.Guangda.scenePicker = function ({ current, submit, receive, refresh, exit
     form.reset();
     list.replaceChildren();
   }
-  function sync(state) {
+  function sync(state, changedScene) {
     close();
-    if (state.scene.items.length) showEntry();
+    if (changedScene && state.scene.items.length) showEntry();
   }
   function idle() {
     clearTimeout(hideTimer);

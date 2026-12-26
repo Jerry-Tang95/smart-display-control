@@ -388,8 +388,9 @@ function receive(value) {
     }
   }
   state = value;
-  picker.sync(value);
+  // Finish closing the exhibit before deciding whether to reveal the player controls.
   exhibit.sync(value);
+  picker.sync(value, change);
   if (change) show(value.index);
   else if (startingVideo) videoSettings(startingVideo);
   else if (!busy) {
