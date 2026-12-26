@@ -10,6 +10,7 @@ const pages = [
   ["系统设置", "settings"],
   ["操作日志", "file-clock"],
   ["背景音乐", "music-2"],
+  ["互动展厅", "sparkles"],
 ];
 let page = 0,
   catalog,
@@ -250,7 +251,7 @@ function render(id) {
     .querySelectorAll("nav button")
     .forEach((b) => b.classList.toggle("selected", +b.dataset.id === id));
   main.innerHTML = "";
-  [dashboard, media, scenes, plans, devices, settings, logs, musicLibrary][id]();
+  [dashboard, media, scenes, plans, devices, settings, logs, musicLibrary, handle(hallAdmin.edit)][id]();
 }
 const durationOptions = [
   [5, "接管 5 分钟"],
@@ -274,12 +275,15 @@ function dashboard() {
     screen.online,
     r.error,
     r.music,
+    r.hall,
+    state.hall,
     catalog.scenes,
   ]);
   if (key !== signature) {
     signature = key;
     const minutes = $("#minutes")?.value ?? 15;
-    const title = screen.online ? r.scene || "等待电视回报" : "电视离线";
+    const section = screen.online && hallAdmin.title(r.hall);
+    const title = section || (screen.online ? r.scene || "等待电视回报" : "电视离线");
     const mode = screen.online ? r.mode || "同步中" : "待连接";
     const buttons = catalog.scenes
       .filter((s) => s.enabled && s.id !== catalog.standby)
@@ -311,13 +315,13 @@ function dashboard() {
       tag(mode) +
       "</div></div>" +
       '<div class="preview">' +
-      (screen.online ? thumb(r.id) : "") +
+      (section ? '<img src="/assets/hall/art/cover.webp" alt="展厅封面">' : screen.online ? thumb(r.id) : "") +
       '<div class="overlay"><div class="line"><div><h2>' +
       esc(title) +
       '</h2><span class="muted">' +
       esc(
         screen.online
-          ? r.error || item?.name || "正在同步画面"
+          ? r.error || (section ? "展厅封面 · 不回传现场画面" : item?.name) || "正在同步画面"
           : "等待终端连接",
       ) +
       '</span></div><span id="times"></span></div><div class="progress"><div id="progress"></div></div></div></div>' +
@@ -343,6 +347,7 @@ function dashboard() {
       '</select></div><div class="cards">' +
       buttons +
       "</div></section></div>" +
+      hallAdmin.controls(state, screen) +
       musicControls(state, r, actual) +
       '<section class="panel queue"><div class="line"><h2>播放队列</h2><span class="muted">' +
       (scene
@@ -391,9 +396,9 @@ function dashboard() {
     $("#musicVolume").oninput = e => $("#musicLevel").textContent = e.target.value + "%";
     $("#musicVolume").onchange = handle(e => control("music", undefined, +e.target.value));
   }
-  const pos = screen.online ? r.position || 0 : 0;
+  const pos = screen.online && !r.hall ? r.position || 0 : 0;
   $("#times").textContent =
-    time(pos) + " / " + time(screen.online ? r.duration || 0 : 0);
+    screen.online && r.hall ? "互动中" : time(pos) + " / " + time(screen.online ? r.duration || 0 : 0);
   $("#progress").style.width =
     (r.duration ? Math.min(100, (pos / r.duration) * 100) : 0) + "%";
 }
@@ -1221,6 +1226,7 @@ async function remove(resource, id) {
   toast("已删除");
 }
 const actions = {
+  exhibit: (id) => control("exhibit", undefined, undefined, {target: hallAdmin.routes[id]}),
   nav: async (id) => {
     catalog = await api("catalog");
     render(id);
