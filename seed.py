@@ -37,6 +37,8 @@ def seed(db, media):
         for pos, item in enumerate(playlist):
             db.execute("INSERT INTO scene_items(scene,position,media,seconds) VALUES(?,?,?,?)", (scene, pos, item, 15))
     db.execute("INSERT INTO system_settings VALUES('default','1'),('standby','7'),('volume','100')")
+    # Only new installations show the guest entry before an operator publishes.
+    db.execute("INSERT INTO system_settings VALUES('hall_initial','1')")
 
 
 def seed_video(db, media):

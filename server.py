@@ -174,6 +174,80 @@ def allowed_music(state):
     return scene_music_ids(state["scene"]) | {state.get("music", {}).get("override")}
 
 
+HALL_KINDS = ("cases", "projects", "doctors", "hospital")
+HALL_DEPARTMENTS = ("jaw", "plastic", "aesthetic", "skin")
+HALL_ROUTES = ("home", *HALL_KINDS, "studio", "model", "close")
+
+
+def hall_settings(db):
+    raw = setting(db, "hall_settings")
+    if raw:
+        return json.loads(raw)
+    return dict(revision=0, enabled=int(setting(db, "hall_initial", 0)), idle=90, camera=0)
+
+
+def hall_live(db):
+    raw = setting(db, "hall_live")
+    return json.loads(raw) if raw else dict(**hall_settings(db), samples=list(HALL_KINDS), cards=[])
+
+
+def hall_media(config):
+    return {item["id"] for card in config["cards"] for item in card["media"]}
+
+
+def hall_open(state):
+    return state.get("hall", {}).get("enabled") and state["mode"] in ("默认播放", "定时播放")
+
+
+def hall_document(db, body):
+    """Build an allowlisted snapshot. Media links never depend on a folder or client URL."""
+    if not isinstance(body, dict):
+        fail("展厅配置无效")
+    config = dict(
+        enabled=number(body.get("enabled"), 0, 1),
+        idle=number(body.get("idle"), 30, 600),
+        camera=number(body.get("camera"), 0, 1),
+    )
+    cards, samples = body.get("cards"), body.get("samples")
+    if not isinstance(samples, list) or any(key not in HALL_KINDS for key in samples):
+        fail("内置栏目无效")
+    if not isinstance(cards, list) or len(cards) > 100:
+        fail("最多可配置 100 张展厅卡片")
+    config["samples"] = list(dict.fromkeys(samples))
+    config["cards"] = []
+    for raw in cards:
+        if not isinstance(raw, dict) or raw.get("kind") not in HALL_KINDS:
+            fail("展厅栏目无效")
+        kind, department = raw["kind"], raw.get("department")
+        if kind != "hospital" and department not in HALL_DEPARTMENTS:
+            fail("请选择展示科室")
+        card = dict(
+            kind=kind,
+            department=department if kind != "hospital" else "",
+            title=label(raw.get("title"), 32),
+            subtitle=label(raw.get("subtitle"), 60),
+            body=label(raw.get("body"), 400),
+            question=label(raw["question"], 80) if raw.get("question") else "",
+            media=[],
+        )
+        files = raw.get("media")
+        if not isinstance(files, list) or not 1 <= len(files) <= 12:
+            fail("每张展厅卡片需关联 1 至 12 份素材")
+        used = set()
+        for item in files:
+            if not isinstance(item, dict):
+                fail("展厅素材无效")
+            mid = number(item.get("id"), 1, 2**53)
+            row = one(db, "SELECT kind FROM media WHERE id=? AND enabled=1", mid)
+            if not row or mid in used:
+                fail("请检查展厅素材是否可用或重复")
+            used.add(mid)
+            caption = label(item["caption"], 24) if item.get("caption") else ""
+            card["media"].append(dict(id=mid, kind=row["kind"], caption=caption))
+        config["cards"].append(card)
+    return config
+
+
 def resolve(db, command=None, actor="调度"):
     now = time.time()
     old, version = current(db)
@@ -242,6 +316,7 @@ def resolve(db, command=None, actor="调度"):
         music=music_state(db, scene, None if changed else old.get("music"), command),
         cursor=old.get("cursor", 0) + int(changed),
         index=0 if changed else old.get("index", 0),
+        hall=hall_settings(db),
     )
     if action in ("next", "prev", "replay"):
         report = json.loads(one(db, "SELECT report FROM devices WHERE id=?", DEVICE)[0])
@@ -257,8 +332,18 @@ def resolve(db, command=None, actor="调度"):
         state["muted"] = not state["muted"]
     elif action == "volume":
         state["volume"] = number(command["volume"], 0, 100)
+    elif action == "exhibit":
+        if not hall_open(state):
+            fail("请先启用展厅并恢复常规自动播放", 409)
+        if command.get("target") not in HALL_ROUTES:
+            fail("展厅入口无效")
+        # A short-lived cue, never a new playback scene or a camera command.
+        state["cue"] = dict(target=command["target"], serial=version + 1, until=now + 15)
     elif action and action not in ("switch", "insert", "auto", "music"):
         fail("未知指令")
+    if (not command and not changed and old.get("cue") and old.get("hall") == state["hall"]
+            and old["cue"]["until"] > now):
+        state["cue"] = old["cue"]
     if state != old or command:
         version += 1
         db.execute(
@@ -334,9 +419,14 @@ async def security(request, call_next):
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "no-referrer"
+    # WebAssembly is confined to the local vision worker. No inline/eval scripts in the UI.
+    camera_worker = request.url.path == "/assets/hall/vision-worker.js"
+    wasm_policy = "; script-src 'self' 'wasm-unsafe-eval'" if camera_worker else ""
     response.headers["Content-Security-Policy"] = (
         "default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'"
+        + wasm_policy
     )
+    response.headers["Permissions-Policy"] = "camera=(self), microphone=()"
     response.headers["Cache-Control"] = "no-store"
     return response
 
@@ -489,6 +579,58 @@ def status(request: Request):
         return snapshot(db, account)
 
 
+@app.get("/api/hall")
+def hall_admin(request: Request):
+    with transaction() as db:
+        user(db, request, True)
+        return dict(edit=int(setting(db, "hall_edit", 0)), live=hall_live(db),
+                    draft=json.loads(setting(db, "hall_draft", "null")))
+
+
+@app.post("/api/hall")
+def save_hall(request: Request, body: dict):
+    with transaction() as db:
+        account = user(db, request, True)
+        edit = int(setting(db, "hall_edit", 0))
+        if number(body.get("edit"), 0, 2**53) != edit:
+            fail("另一位管理员已更新展厅，请重新载入", 409)
+        action = body.get("action")
+        if action == "draft":
+            put(db, "hall_draft", json.dumps(hall_document(db, body.get("config")), ensure_ascii=False))
+            message = "保存互动展厅草稿"
+        elif action == "discard":
+            db.execute("DELETE FROM system_settings WHERE key='hall_draft'")
+            message = "撤销互动展厅草稿"
+        elif action == "publish":
+            if body.get("approved") is not True:
+                fail("请确认公开展示内容已审核")
+            config = hall_document(db, body.get("config"))
+            if config["enabled"]:
+                for kind in HALL_KINDS:
+                    if kind not in config["samples"] and not any(c["kind"] == kind for c in config["cards"]):
+                        fail("停用内置内容前请补齐对应栏目的展示资料")
+            config["revision"] = edit + 1
+            put(db, "hall_live", json.dumps(config, ensure_ascii=False))
+            put(db, "hall_settings", json.dumps({k: config[k] for k in ("revision", "enabled", "camera", "idle")}))
+            db.execute("DELETE FROM system_settings WHERE key='hall_draft'")
+            message = "发布互动展厅" if config["enabled"] else "关闭互动展厅"
+            resolve(db)
+        else:
+            fail("无效的展厅操作")
+        put(db, "hall_edit", edit + 1)
+        log(db, account["name"], message)
+        return dict(edit=edit + 1)
+
+
+@app.get("/api/exhibit")
+def hall_player(request: Request):
+    with transaction() as db:
+        device(db, request)
+        if not hall_open(current(db)[0]):
+            fail("当前未开放互动展厅", 403)
+        return hall_live(db)
+
+
 def snapshot(db, account):
     state, version = current(db)
     screen = dict(one(db, "SELECT * FROM devices WHERE id=?", DEVICE))
@@ -610,8 +752,12 @@ def report(request: Request, body: dict):
             fail("背景音乐与播放指令不符")
         if music.get("playing") and not (state["music"]["enabled"] and music.get("id")):
             fail("背景音乐回报与开关状态不符")
+        hall = body.get("hall", "")
+        if hall and (not hall_open(state) or hall not in (*HALL_ROUTES[:-1], "list", "mirror", "light")):
+            fail("展厅状态与当前指令不符")
         status = dict(
             version=version,
+            hall=hall or "",
             cursor=state["cursor"],
             index=index,
             id=body.get("id"),
@@ -655,7 +801,9 @@ def content(item: int, request: Request):
             if exc.status_code != 401:
                 raise
             device(db, request)
-            if item not in [i["id"] for i in current(db)[0]["scene"]["items"]]:
+            state = current(db)[0]
+            if (item not in [i["id"] for i in state["scene"]["items"]]
+                    and not (hall_open(state) and item in hall_media(hall_live(db)))):
                 fail("未授权素材", 403)
         file = MEDIA / (row["filename"] + (".thumb.jpg" if thumb else ""))
         if not file.is_file():
@@ -1006,6 +1154,9 @@ def update(resource: str, request: Request, body: dict):
 
 
 def check_reference(db, mid):
+    draft = setting(db, "hall_draft")
+    if mid in hall_media(hall_live(db)) or (draft and mid in hall_media(json.loads(draft))):
+        fail("素材关联互动展厅，请先从草稿和已发布内容中移除", 409)
     refs = rows(db, "SELECT s.name FROM scenes s JOIN scene_items i ON i.scene=s.id WHERE i.media=?", mid)
     if refs:
         fail("素材关联场景：" + "、".join(r["name"] for r in refs), 409)
