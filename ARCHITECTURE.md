@@ -18,6 +18,18 @@
 
 电视加载新媒体，成功后切换并回报版本和当前素材。管理端只在同一版本的回报到达且无错误时显示确认。若多个客户端并发操作，以数据库事务提交顺序决定最新版本。仍在播放的旧画面在新素材可用前保留。预加载只覆盖下一条。加载失败最多尝试两次，随后跳过素材。整组失效后显示保底欢迎页，15 秒后重试。视频完整播放依赖浏览器解码支持。
 
+### 顾客互动和接待协作
+
+`web/hall/host.js` 在已配对的播放端管理互动层。轮播素材和时间线仍由 `web/display.js` 管理，互动时抑制轮播原声及背景音乐。常规播放下，屏幕按钮和手机导览共用同一会话。手动切场、插播、特殊活动、待机、切换播放游标、暂停状态变化、重新发布、结束或闲置超时时销毁会话。音量变化直接更新当前展厅视频，限制其最大音量。
+
+`system_settings` 保存 `hall_edit`、`hall_draft`、`hall_live` 和 `hall_settings`。编辑序号与发布版本分离。保存草稿与撤销草稿只推进编辑序号。发布时检查旧编辑序号、四栏、可用媒体、同科跨栏关联和公开确认，在同一事务内保存版本并刷新播放状态。媒体按固定 ID 关联，草稿和已发布资料均会阻止停用、删除引用中的素材。`hall_initial` 区分新装的欢迎素材和旧数据库。旧库无需迁移即可沿用原配置。
+
+配对屏在打开时拉取发布快照，核对修订号。手机从 `/api/guide` 获取最小公开目录，在浏览器合并内置示例。指定卡片的导览携带发布版本及栏目内从零开始的序号。列表顺序变更后旧请求返回 409。一次导览指令只保留 15 秒，由序号去重，不改轮播游标。已有访客在接受新导览时保留清单，设备只回报正在浏览的栏目，不上传收藏、问题或镜头画面。
+
+`web/hall/brand.js` 读取本机标识，也支持管理员选定的已发布图片。私有文件 `web/hall/wordmark.png` 随经授权的院内包提供，不纳入 Git。迎宾海报和短片使用独立标识层。只有初装标记、原始 ID 和标题均匹配时才使用迎宾版式，其他素材按场景配置播放。
+
+`web/hall/studio.js` 为单次体验创建视频轨和 Worker。`vision-worker.js` 仅在本机载入识别模型，回传目标数量、表情或姿态信息。应用不请求音频、不保存帧。微笑镜仅显示最近通过单人检测的帧。三维网格按需载入，WebGL 不可用或丢失上下文时切换至软件绘制。文件直开只使用内置演示和触控。模型授权见 [资料与许可](web/hall/CREDITS.md)。
+
 ## REST 接口
 
 请求体使用 JSON，上传使用 multipart。写请求带 `X-Display: 1`，浏览器请求检查来源，Cookie 使用 HttpOnly 和 SameSite Strict。失败响应为 HTTP 错误码与 `{"error":"说明"}`。账号与设备分别使用会话 Cookie。
@@ -29,6 +41,10 @@
 | POST /api/pair | 本机设备 | 用本机配对码获取设备 Cookie |
 | GET /api/status | 管理员、播控员 | 期望状态、实际回报和北京时间戳 |
 | GET /api/catalog | 管理员、播控员 | 配置清单，按角色过滤 |
+| GET /api/hall | 管理员 | 读取展厅编辑序号、草稿和已发布版本 |
+| POST /api/hall | 管理员 | `draft` 保存草稿、`discard` 撤销、`publish` 确认发布 |
+| GET /api/guide | 管理员、播控员 | 开放时按发布顺序返回栏目、科室、标题和副标题 |
+| GET /api/exhibit | 配对设备 | 只在展厅开放时读取已发布内容 |
 | POST /api/control | 管理员、播控员 | 播放控制，插播和待机仅管理员可用 |
 | POST /api/media | 管理员 | 单文件上传，表单字段 file |
 | POST /api/metadata、/api/scenes、/api/schedules | 管理员 | 编辑素材、场景及计划 |
@@ -36,10 +52,12 @@
 | POST /api/users、/api/settings | 管理员 | 账号与系统设置 |
 | GET /api/backups、POST /api/backup、/api/restore | 管理员 | 备份清单、创建及确认恢复 |
 | GET /api/screen、/api/events | 设备 | 读取状态、订阅 SSE |
-| POST /api/report | 设备 | 报告执行版本、素材、进度、异常 |
+| POST /api/report | 设备 | 报告执行版本、素材、进度、音乐、互动栏目与异常 |
 | GET /media/{id}、/thumb/{id} | 授权账号或设备 | 原始文件、缩略图，支持 Range |
 
 例：接管 15 分钟使用 `{"action":"switch","id":2,"minutes":15}`，0 分钟代表直到手动恢复。待机还需 `confirm:true`。插播使用 `insert` 和素材 ID。其他控制包括 `auto`、`pause`、`resume`、`next`、`prev`、`replay`、`mute`、`volume`。音量指令附加 0 至 100 的 `volume` 字段。
+
+使用 `{"action":"exhibit","target":"doctors"}` 打开医生列表。指定卡片时再传 `revision` 和 `detail`。`target` 只允许 `home`、`cases`、`projects`、`doctors`、`hospital`、`studio`、`model` 和 `close`。手机不能发出同意授权或开启摄像头的指令。
 
 ## 后续接口规划
 

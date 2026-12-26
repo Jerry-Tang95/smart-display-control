@@ -4,6 +4,7 @@ data/
 .test*/
 # Local hospital wordmark supplied for this installation only.
 /web/hall/wordmark.png
+/Guangda-Showroom/
 *.log
 *.pid
 *.zip
