@@ -108,6 +108,7 @@ function preload(item) {
   const tag = item.kind === "video" ? "VIDEO" : "IMG";
   const el = pool[tag].pop() || document.createElement(tag);
   el.item = item;
+  exhibit.decorate(el);
   el.preload = "auto";
   el.playsInline = true;
   el.muted = true;

@@ -16,7 +16,37 @@ window.Guangda.host = function (onChange) {
     retryTimer,
     activeItem,
     destination;
-  const host = { page: "", pending: false, error: "", sync, playing };
+  const host = { page: "", pending: false, error: "", sync, playing, decorate };
+  const demoNames = Object.keys(demo);
+  const portraits = new Map();
+  function isWelcome(item) {
+    return state?.hall?.welcome && item?.kind === "image" && demoNames[item.id - 1] === item.name;
+  }
+  // Only the initial posters have an alternate layout. The authorised playlist
+  // image still drives timing, transitions and load errors, including on resize.
+  function decorate(el) {
+    const item = el.item;
+    el.style.removeProperty("--portrait");
+    delete el.dataset.welcome;
+    if (!isWelcome(item)) return;
+    if (!portraits.has(item.id)) {
+      const poster = new Image();
+      poster.src = window.Guangda.base + "portrait/" + (item.id - 1) + ".jpg";
+      portraits.set(
+        item.id,
+        poster
+          .decode()
+          .then(() => poster.src)
+          .catch(() => null),
+      );
+    }
+    portraits.get(item.id).then((src) => {
+      // A failed portrait must leave the original poster intact.
+      if (!src || el.item !== item) return;
+      el.style.setProperty("--portrait", `url("${src}")`);
+      el.dataset.welcome = "";
+    });
+  }
   const available = () =>
     state?.hall?.enabled && !state.hall.standby && ["默认播放", "定时播放"].includes(state.mode);
   function setAudio(video) {
@@ -31,9 +61,7 @@ window.Guangda.host = function (onChange) {
 
   function playing(item) {
     activeItem = item;
-    destination =
-      state?.hall?.shortcuts?.[item?.id] ||
-      (item?.id <= 4 && Object.hasOwn(demo, item.name) ? demo[item.name] : null);
+    destination = state?.hall?.shortcuts?.[item?.id] || (isWelcome(item) ? demo[item.name] : null);
     extra.hidden = !available() || !!session || host.pending || !destination;
     if (extra.hidden) return;
     const [page, id] = destination;
@@ -108,6 +136,7 @@ window.Guangda.host = function (onChange) {
   function sync(value) {
     const prior = state;
     state = value;
+    document.querySelector("#safe").classList.toggle("guangda", !!state.hall?.enabled);
     if (
       !available() ||
       prior?.hall?.revision !== value.hall.revision ||

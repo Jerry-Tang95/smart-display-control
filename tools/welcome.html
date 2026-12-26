@@ -33,6 +33,32 @@
   .person div{position:absolute;left:24px;bottom:31px}
   .person small{color:var(--gold);font-size:18px;letter-spacing:.06em}
   h2{font:600 37px/1.32 SimSun,serif;margin:9px 0 0;letter-spacing:.1em}
+  @media (orientation:portrait) {
+    body{font-size:32px}
+    section{width:1080px;height:1920px;background:linear-gradient(160deg,#103c38,#082725 80%)}
+    .brand{left:72px;top:80px;gap:25px}
+    svg{width:76px}
+    .brand strong{font-size:48px}
+    .brand small{font-size:15px}
+    .photo{height:1340px;object-position:86% center}
+    #city .photo{object-position:82% center}
+    #care .photo{object-position:88% center}
+    #welcome .fade,#city .fade,#care .fade{
+      background:linear-gradient(#041b1d9e,transparent 18%,transparent 40%,#082725bf 57%,#082725 69%,#082725);
+    }
+    .lead{left:85px;top:1010px}
+    .eyebrow{font-size:27px}
+    h1{font-size:128px;line-height:1.18;letter-spacing:.1em;margin:28px 0 38px}
+    p{letter-spacing:.04em}
+    footer{left:85px;bottom:265px;color:#deebe6;font-size:25px}
+    #team .eyebrow{top:104px;right:72px;font-size:25px}
+    #team .eyebrow:before{width:28px}
+    .gallery{left:72px;right:72px;top:267px;height:1292px;grid-template-columns:repeat(2,1fr)}
+    .person{border-radius:32px}
+    .person div{left:36px;bottom:41px}
+    .person small{font-size:23px}
+    h2{font-size:48px}
+  }
 </style>
 </head>
 <body>

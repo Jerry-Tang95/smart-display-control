@@ -4,6 +4,7 @@ Developer tool only. Requires Playwright and an ffmpeg executable with libx264.
 The player ships pre-rendered assets and uses neither tool at runtime.
 """
 
+import argparse
 import subprocess
 from pathlib import Path
 
@@ -11,19 +12,21 @@ from playwright.sync_api import sync_playwright
 
 HERE = Path(__file__).resolve().parent
 OUT = HERE.parent / "demo" / "guangda"
+PORTRAIT = HERE.parent / "web" / "hall" / "portrait"
 
 
-def posters():
+def posters(output, width, height):
+    output.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel="msedge", headless=True)
-        page = browser.new_page(viewport={"width": 1600, "height": 900})
+        page = browser.new_page(viewport={"width": width, "height": height})
         for index, name in enumerate(("welcome", "city", "care", "team")):
             page.goto((HERE / "welcome.html").as_uri() + "#" + name)
             page.evaluate(
                 "async()=>{await document.fonts.ready; await Promise.all([...document.images].map(i=>i.decode()))}"
             )
             assert page.locator("section:target").count() == 1
-            page.screenshot(path=OUT / f"{index}.jpg", quality=94, type="jpeg")
+            page.screenshot(path=output / f"{index}.jpg", quality=94, type="jpeg")
         browser.close()
 
 
@@ -61,6 +64,9 @@ def preview():
 
 
 if __name__ == "__main__":
-    OUT.mkdir(parents=True, exist_ok=True)
-    posters()
-    preview()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--portrait-only", action="store_true")
+    if not parser.parse_args().portrait_only:
+        posters(OUT, 1600, 900)
+        preview()
+    posters(PORTRAIT, 1080, 1920)

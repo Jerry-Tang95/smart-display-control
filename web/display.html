@@ -32,6 +32,12 @@
       margin-top: 2em;
       opacity: 0.65;
     }
+    #safe.guangda {
+      background: radial-gradient(ellipse at 65% 28%, #265954, #082725 70%);
+      color: #f5dcaf;
+    }
+    #safe.guangda span, #safe:not(.guangda) strong { display: none; }
+    #safe.guangda strong { font: 500 8vmin SimSun, serif; letter-spacing: .16em; }
     body > img,
     body > video {
       position: fixed;
@@ -54,9 +60,17 @@
     #touchActions i {font-size:1.2em;vertical-align:middle;cursor:inherit}
     #touchActions #moreEntry {background:#f5dcaf;color:#0a302c}
     #touchActions button:active {transform:scale(.96)}
+    @media (max-aspect-ratio:4/5) {
+      body > img[data-welcome] {
+        content: var(--portrait);
+        background: #082725;
+      }
+      #touchActions {left:4vw;right:4vw;justify-content:center;gap:2vw}
+      #touchActions button {font-size:clamp(14px,3.25vmin,48px)}
+    }
     @media(max-width:430px){#touchActions button{padding:.62em .84em}}
   </style>
-  <div id="safe">SMART DISPLAY<small>欢迎莅临</small></div>
+  <div id="safe"><span>SMART DISPLAY</span><strong>广大医院</strong><small>欢迎莅临</small></div>
   <div id="touchActions">
     <button type="button" id="moreEntry" hidden><i class="icon-arrow-up-right"></i> 查看详情</button>
     <button type="button" id="touchEntry" hidden><i class="icon-pointer"></i> 轻触探索 · 广大医院</button>

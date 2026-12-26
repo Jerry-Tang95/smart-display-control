@@ -1,5 +1,6 @@
 """Capture synthetic screens only, keeping credentials and real assets out of documentation."""
 
+from acceptance import wait
 from support import Lab
 
 lab = Lab(8767)
@@ -45,8 +46,15 @@ try:
         rect = lab.tv.evaluate("() => active.getBoundingClientRect().toJSON()")
         assert rect["width"] == width and rect["height"] == height
         assert lab.tv.evaluate("active.style.objectFit") == "contain"
+        if height > width:
+            wait(lambda: lab.tv.evaluate("getComputedStyle(active).content.includes('/portrait/')"))
+            lab.tv.wait_for_timeout(300)
+            lab.tv.screenshot(path=out / "portrait.png")
+        else:
+            assert lab.tv.evaluate("getComputedStyle(active).content") == "normal"
         print("Display", width, height, "PASS")
     lab.tv.set_viewport_size(dict(width=1920, height=1080))
+    assert lab.tv.evaluate("getComputedStyle(active).content") == "normal"
     page.locator('.cards [data-id="2"]').click()
     page.wait_for_selector('.cards .active[data-id="2"]')
     page.wait_for_timeout(500)

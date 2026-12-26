@@ -353,6 +353,8 @@ def resolve(db, command=None, actor="调度"):
         index=0 if changed else old.get("index", 0),
         hall=hall_settings(db),
     )
+    if setting(db, "hall_initial", 0):
+        state["hall"]["welcome"] = True
     if scene["id"] == int(setting(db, "standby")):
         state["hall"]["standby"] = True
     if action in ("next", "prev", "replay"):

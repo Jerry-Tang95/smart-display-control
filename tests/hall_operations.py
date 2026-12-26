@@ -27,6 +27,8 @@ def legacy(lab):
     ack(lab, after["version"])
     assert not lab.tv.locator("#touchEntry").is_visible()
     assert not lab.get("hall")["live"]["enabled"]
+    assert "welcome" not in after["hall"]
+    assert not lab.tv.locator("body > img[data-welcome]").count()
     assert current["scene"] == after["scene"] and current["cursor"] == after["cursor"]
     assert lab.tv.request.get("/api/exhibit").status == 403
     print("Old installation retained the existing playlist with the new entry off PASS")
