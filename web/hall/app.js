@@ -49,20 +49,29 @@
       bookmarks.clear();
     };
     const history = [];
-    function destination(page, detail) {
+    function destination(page, detail, jawGroup) {
       const item = catalog[page]?.[detail];
       if (!item) return {};
       if (item.story) return { tab: detail };
-      return { detail, dept: item.department };
+      return {
+        detail,
+        dept: item.department,
+        jawGroup: item.jaw_groups?.includes(jawGroup) ? jawGroup : undefined,
+      };
     }
-    let view = { page: entry, ...destination(entry, host.detail) },
+    function guidedEntry(page, detail, jawGroup) {
+      const target = destination(page, detail, jawGroup);
+      if (detail !== undefined)
+        history.push(target.jawGroup ? { page, dept: "jaw", jawGroup: target.jawGroup } : { page });
+      return target;
+    }
+    let view = { page: entry, ...guidedEntry(entry, host.detail, host.jawGroup) },
       cleanup,
       timer,
       last = performance.now(),
       priorFocus,
       startPoint,
       disposed = false;
-    if (host.detail !== undefined) history.push({ page: entry });
     const touch = () => {
       last = performance.now();
     };
@@ -459,27 +468,35 @@
         ${view.full ? `<div class="g-full-caption">${h(c.title)} ${badge(c)}</div>` : ""}
       </div>`;
     }
-    function linked(c, kind) {
+    // A shared case may lead to several jaw specialties. Retain the visitor's
+    // choice, or infer the group only when the current card is unambiguous.
+    function relatedGroup(c) {
+      return view.jawGroup || (c.jaw_groups?.length === 1 ? c.jaw_groups[0] : undefined);
+    }
+    function linked(c, kind, group) {
       if (c.sample) return [];
-      return catalog[kind].filter(
+      const matches = catalog[kind].filter(
         (t) =>
           !t.sample &&
           t.department === c.department &&
           (t.related?.includes(c.ref) || c.related?.includes(t.ref)),
       );
+      const scoped = group && matches.filter((t) => t.jaw_groups?.includes(group));
+      return scoped?.length ? scoped : matches;
     }
     function links(c) {
+      const group = relatedGroup(c);
       return ["cases", "projects", "doctors"]
         .filter((k) => k !== c.kind)
         .map((k) => {
-          const attachments = linked(c, k);
+          const attachments = linked(c, k, group);
           if (attachments.length) {
             const label = { cases: "关联案例", projects: "关联项目", doctors: "关联医生" }[k];
             return b("linked:" + k, icon(sections[k][1]) + label + " · " + attachments.length, "g-link");
           }
           const target = catalog[k].find(
             (t) => c.topic !== undefined && t.topic === c.topic && t.department === c.department
-              && (!view.jawGroup || t.jaw_groups?.includes(view.jawGroup)),
+              && (!group || t.jaw_groups?.includes(group)),
           );
           if (!target && !catalog[k].some((t) => t.department === c.department)) return "";
           const text = {
@@ -667,7 +684,7 @@
     }
     function act(command) {
       if (disposed) return;
-      const [action, arg, sub] = command.split(":");
+      const [action, arg, sub, group] = command.split(":");
       const n = Number(arg);
       if (action === "stay") {
         dismiss();
@@ -690,7 +707,7 @@
       }
       if (action === "direct") {
         const card = catalog[arg]?.[Number(sub)];
-        if (card) return go(arg, { detail: card.id, dept: card.department });
+        if (card) return go(arg, destination(arg, card.id, group));
       }
       if (action === "section") return go(arg);
       if (action === "atlas") return go("projects", { map: true, area: arg });
@@ -728,17 +745,28 @@
       if (action === "faceMap") return go("projects", { ...scope(), map: true });
       if (action === "spot") return go("projects", { ...scope(), map: true, side: view.side, area: arg }, true);
       if (action === "angle") return go("projects", { ...scope(), map: true, side: n, area: view.area }, true);
-      if (action === "directory") return go("projects", scope(), true);
+      if (action === "directory") {
+        // From the directory, restore its scroll position. From the home
+        // portrait, replace only the map so that Back returns to the portrait.
+        if (history.at(-1)?.page === "projects") return back();
+        return go("projects", scope(), true);
+      }
       if (action === "browse")
         return go("browse", { kind: catalog[view.page] ? view.page : "cases", ...scope() });
       if (action === "detail") return go(view.page, { detail: n, ...scope(), subset: view.subset });
       if (action === "department") return go(arg, { dept: c.department, jawGroup: view.jawGroup });
       if (action === "linked") {
-        const targets = linked(c, arg);
-        if (targets.length === 1) return go(arg, { detail: targets[0].id, dept: c.department });
-        return go(arg, { dept: c.department, source: c.title, subset: targets.map((t) => t.id) });
+        const jawGroup = relatedGroup(c);
+        const targets = linked(c, arg, jawGroup);
+        if (targets.length === 1) return go(arg, destination(arg, targets[0].id, jawGroup));
+        return go(arg, {
+          dept: c.department,
+          jawGroup: targets[0]?.jaw_groups?.includes(jawGroup) ? jawGroup : undefined,
+          source: c.title,
+          subset: targets.map((t) => t.id),
+        });
       }
-      if (action === "related") return go(arg, { detail: Number(sub), dept: c.department, jawGroup: view.jawGroup });
+      if (action === "related") return go(arg, destination(arg, Number(sub), relatedGroup(c)));
       if (action === "adjacent") {
         const set = filtered();
         const to = set[(set.indexOf(c) + n + set.length) % set.length];
@@ -904,12 +932,11 @@
     return {
       destroy,
       finish,
-      navigate(page, detail) {
+      navigate(page, detail, jawGroup) {
         if (disposed) return;
         dismiss();
         history.length = 0;
-        if (detail !== undefined) history.push({ page });
-        go(page, destination(page, detail), true);
+        go(page, guidedEntry(page, detail, jawGroup), true);
       },
     };
   };

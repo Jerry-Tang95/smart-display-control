@@ -68,26 +68,35 @@
     const { h, b, photo, icon } = G.ui;
     const [id, , , , , topic] = region;
     const options = ctx.catalog.projects.filter((c) => c.regions?.includes(id));
-    const focus = options.find((c) => !c.sample) ||
-      (id === "chin" && options.find((c) => c.jaw_groups?.includes("genioplasty"))) ||
-      options.find((c) => c.topic === topic) || options[0];
+    const published = options.filter((c) => !c.sample);
+    const pool = published.length ? published : options;
+    const focus = (id === "chin" && pool.find((c) => c.jaw_groups?.includes("genioplasty"))) ||
+      pool.find((c) => c.topic === topic) || pool[0];
     const dept = focus?.department;
+    const groups = id === "chin" && focus?.jaw_groups?.includes("genioplasty")
+      ? ["genioplasty"]
+      : focus?.jaw_groups || [];
+    const shared = (card) => groups.find((group) => card?.jaw_groups?.includes(group));
+    function shortcut(kind) {
+      if (!focus || kind === "projects") return focus;
+      const linked = ctx.linked(focus, kind);
+      if (linked.length) return linked.find(shared) || linked[0];
+      // Unlinked items must share the specialty and provenance. When there
+      // is no suitable card, offer the section instead of guessing a person.
+      const candidates = ctx.catalog[kind].filter((c) =>
+        c.department === dept && !!c.sample === !!focus.sample && (!groups.length || shared(c)),
+      );
+      return candidates.find((c) => c.topic === topic) || candidates[0];
+    }
     const shortcuts = ["cases", "projects", "doctors"]
       .map((kind, i) => {
-        const all = ctx.catalog[kind];
-        const entry =
-          kind === "projects"
-            ? focus
-            : (focus && ctx.linked(focus, kind)[0]) ||
-              all.find((c) => c.department === dept && !c.sample) ||
-              all.find((c) => c.department === dept && c.topic === topic) ||
-              all.find((c) => c.department === dept);
-        // Explicit links take priority. Never derive an institution's project from an AI topic.
+        const entry = shortcut(kind);
+        const group = groups.length === 1 && shared(entry);
         const action = !entry
           ? "section:" + kind
           : kind === "projects"
             ? "atlas:" + id
-            : "direct:" + kind + ":" + entry.id;
+            : "direct:" + kind + ":" + entry.id + (group ? ":" + group : "");
         const title = entry ? entry.title : G.sections[kind][0];
         return b(
           action,

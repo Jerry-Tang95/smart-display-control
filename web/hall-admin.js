@@ -49,18 +49,21 @@ const hallAdmin = (() => {
   };
   function controls(state, screen) {
     const enabled = state.hall?.enabled;
-    const ready = enabled && !state.hall.standby && ["默认播放", "定时播放"].includes(state.mode);
+    const fallback = screen.online && screen.report.cursor === state.cursor && screen.report.fallback;
+    const ready = enabled && !fallback && !state.hall.standby && ["默认播放", "定时播放"].includes(state.mode);
     const info = !enabled
       ? "进入“展厅管理”，打开触屏入口并发布。原轮播与计划会保留。"
-      : !ready
-        ? state.mode === "人工接管"
-          ? "接管中，点“恢复自动”可结束接管"
-          : "待机、活动或保底播放期间暂停互动"
-        : !screen.online
-          ? "等待播放端上线"
-          : screen.report.hall
-            ? "当前正在浏览 · " + title(screen.report.hall)
-            : "选择栏目或查找资料，直接在大屏打开。";
+      : fallback
+        ? "大屏正在显示保底画面，恢复播放后可继续导览。"
+        : !ready
+          ? state.mode === "人工接管"
+            ? "接管中，点“恢复自动”可结束接管"
+            : "待机、活动或保底播放期间暂停互动"
+          : !screen.online
+            ? "等待播放端上线"
+            : screen.report.hall
+              ? "当前正在浏览 · " + title(screen.report.hall)
+              : "选择栏目或查找资料，直接在大屏打开。";
     if (!enabled && !admin()) return "";
     const actions = routes
       .map((key, i) =>
@@ -159,6 +162,7 @@ const hallAdmin = (() => {
           target: item.kind,
           detail: item.id,
           revision: live.revision,
+          ...(group.value && item.jaw_groups?.includes(group.value) ? { jaw_group: group.value } : {}),
         });
         if (root.isConnected) modal.close();
       } catch (error) {

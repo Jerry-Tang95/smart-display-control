@@ -14,10 +14,15 @@ window.Guangda.host = function (onChange) {
     state,
     request,
     consumed = 0,
+    fallback = false,
     retryTimer,
     activeItem,
     destination;
-  const host = { page: "", pending: false, error: "", sync, playing, decorate };
+  const host = {
+    page: "", pending: false, error: "", sync, playing, decorate, setFallback,
+    get fallback() { return fallback; },
+    get consumed() { return consumed; },
+  };
   const demoNames = Object.keys(demo);
   const portraits = new Map();
   function isWelcome(item) {
@@ -49,7 +54,16 @@ window.Guangda.host = function (onChange) {
     });
   }
   const available = () =>
-    state?.hall?.enabled && !state.hall.standby && ["默认播放", "定时播放"].includes(state.mode);
+    !fallback && state?.hall?.enabled && !state.hall.standby && ["默认播放", "定时播放"].includes(state.mode);
+  function setFallback(value) {
+    if (fallback === value) return;
+    fallback = value;
+    if (fallback) close();
+    else {
+      entry.hidden = !available();
+      playing(activeItem);
+    }
+  }
   function setAudio(video) {
     if (!video) return;
     video.volume = (state.master * state.volume) / 10000;
@@ -93,9 +107,9 @@ window.Guangda.host = function (onChange) {
     playing(activeItem);
     onChange();
   }
-  async function open(page, detail) {
+  async function open(page, detail, jawGroup) {
     if (!available()) return;
-    if (session) return session.navigate(page, detail);
+    if (session) return session.navigate(page, detail, jawGroup);
     close();
     const controller = new AbortController();
     request = controller;
@@ -117,6 +131,7 @@ window.Guangda.host = function (onChange) {
         config,
         {
           detail,
+          jawGroup,
           setAudio,
           report: (current) => {
             if (host.page === current) return;
@@ -162,10 +177,20 @@ window.Guangda.host = function (onChange) {
     )
       setAudio(root.querySelector(".g-media video"));
     const cue = value.cue;
-    if (!cue || cue.serial <= consumed || !available()) return;
+    if (!cue || cue.serial <= consumed) return;
     consumed = cue.serial;
+    // A reload can race the acknowledgement. Remember only the command stamp,
+    // never the card, visitor selections or camera data.
+    try {
+      const stamp = cue.serial + "/" + cue.until;
+      if (sessionStorage.getItem("hall.lastCue") === stamp) return;
+      sessionStorage.setItem("hall.lastCue", stamp);
+    } catch {
+      // The server also retires acknowledged cues when storage is disabled.
+    }
+    if (!available()) return;
     if (cue.target === "close") close();
-    else open(cue.target, cue.detail);
+    else open(cue.target, cue.detail, cue.jaw_group);
   }
   function launch(page, detail) {
     if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});

@@ -64,12 +64,13 @@ def ready(base):
 
 
 def start_service(base, port, lan):
+    """Return True for a newly started service, False when reusing an existing one."""
     if running(SERVER, PYTHON):
         if not ready(base):
             raise RuntimeError("The local service did not respond.")
         if lan:
             raise RuntimeError("Stop the existing service before changing its LAN address.")
-        return
+        return False
     SERVER.unlink(missing_ok=True)
     DATA.mkdir(exist_ok=True)
     args = [str(PYTHON), "-B", str(ROOT / "run.py"), "--port", str(port)]
@@ -92,7 +93,7 @@ def start_service(base, port, lan):
         if SERVER.exists() and int(SERVER.read_text()) == child.pid:
             try:
                 if ready(base):
-                    return
+                    return True
             except (OSError, ValueError):
                 pass
         time.sleep(0.2)
@@ -190,15 +191,17 @@ def main():
         lan = input("Approved LAN IPv4 address of this PC: ").strip()
         if not lan:
             raise ValueError("A LAN IPv4 address is required.")
-    start_service(base, args.port, lan)
-    start_player(base, edge)
-    print("Admin:", base + "/admin")
-    if lan:
+    started = start_service(base, args.port, lan)
+    if not started:
+        print("Reusing the running service. Its network mode is unchanged.")
+    elif lan:
         address = f"http://{lan}:{args.port}/admin"
         (DATA / "LAN.txt").write_text(address, encoding="ascii")
         print("LAN:", address)
     else:
         (DATA / "LAN.txt").unlink(missing_ok=True)
+    start_player(base, edge)
+    print("Admin:", base + "/admin")
 
 
 if __name__ == "__main__":

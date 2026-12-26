@@ -210,6 +210,23 @@ async function boot() {
   clearInterval(refreshTimer);
   refreshTimer = setInterval(refresh, 650);
 }
+let refreshingScenes = false;
+async function refreshScenes() {
+  if (refreshingScenes || status.scene_epoch <= catalog.scene_epoch) return;
+  const previous = catalog;
+  refreshingScenes = true;
+  try {
+    const next = await api("catalog");
+    if (page === 0 && status && catalog === previous && next.scene_epoch >= status.scene_epoch) {
+      catalog = next;
+      dashboard();
+    }
+  } catch {
+    // The next status poll retries. The server also checks every rendered button.
+  } finally {
+    refreshingScenes = false;
+  }
+}
 async function refresh() {
   if (!status) return;
   try {
@@ -228,7 +245,10 @@ async function refresh() {
         pending = null;
       }
     }
-    if (page === 0) dashboard();
+    if (page === 0) {
+      dashboard();
+      refreshScenes();
+    }
     if (page === 4) devices();
     if (page === 3 && $("#effective"))
       $("#effective").textContent = effective();
@@ -240,15 +260,12 @@ async function refresh() {
   }
 }
 async function control(action, id, volume, extra = {}) {
-  const standby = action === "switch" && id === catalog.standby;
-  if (standby && !confirm("确认切换到待机画面？")) return;
   const minutes = Number($("#minutes")?.value ?? 0);
   const result = await api("control", {
     action,
     id,
     minutes,
     volume,
-    confirm: standby,
     ...extra,
   });
   pending = result.version;
@@ -279,6 +296,10 @@ const durationOptions = [
   [60, "接管 60 分钟"],
   [0, "直到手动恢复"],
 ];
+function switchButton(label, scene, style = "") {
+  return `<button type="button" class="${style}" data-action="switch" data-id="${scene.id}"
+    data-revision="${scene.revision}" data-standby="${scene.id === catalog.standby}">${label}</button>`;
+}
 let shufflePending = false;
 function shuffleUnavailable(state) {
   if (state.hall?.standby) return "待机时不能随机播放";
@@ -293,7 +314,7 @@ function playbackActions(state) {
     ? "点击关闭，按场景原顺序继续播放"
     : "从下一条开始随机播放当前场景的素材，保留原始顺序";
   return `<div class="play-actions">
-    ${admin() ? btn(icon("moon") + "待机", "switch", catalog.standby) : ""}
+    ${admin() ? switchButton(icon("moon") + "待机", find(catalog.scenes, catalog.standby)) : ""}
     <button type="button" data-action="shuffle" data-id="${+!active}" aria-pressed="${active}"
       title="${reason || hint}" ${reason ? 'aria-describedby="shuffle-note"' : ""}
       ${reason || shufflePending ? "disabled" : ""}>
@@ -318,6 +339,7 @@ function dashboard() {
   const { screen, state } = status,
     r = screen.report;
   const actual = screen.online && r.version === state.version;
+  const fallback = screen.online && r.fallback && r.cursor === state.cursor;
   const scene = actual ? state.scene : null;
   const item = scene?.items[r.index];
   const key = JSON.stringify([
@@ -325,6 +347,7 @@ function dashboard() {
     r.version,
     r.index,
     r.order,
+    fallback,
     r.ended,
     r.muted,
     screen.online,
@@ -332,6 +355,7 @@ function dashboard() {
     r.music,
     r.hall,
     state.hall,
+    catalog.scene_epoch,
     catalog.scenes,
   ]);
   if (key !== signature) {
@@ -339,22 +363,21 @@ function dashboard() {
     // The report indexes the published scene, even when the player reshuffles each round.
     const order = r.order?.length ? r.order : state.shuffle?.length ? state.shuffle : scene?.items.keys();
     const minutes = $("#minutes")?.value ?? 15;
-    const section = screen.online && hallAdmin.title(r.hall);
-    const title = section || (screen.online ? r.scene || "等待电视回报" : "电视离线");
-    const mode = screen.online ? r.mode || "同步中" : "待连接";
+    const section = screen.online && !fallback && hallAdmin.title(r.hall);
+    const title = fallback ? "正在显示保底画面" : section || (screen.online ? r.scene || "等待电视回报" : "电视离线");
+    const mode = fallback ? "故障保底" : screen.online ? r.mode || "同步中" : "待连接";
     const buttons = catalog.scenes
       .filter((s) => s.enabled && s.id !== catalog.standby)
       .map((s) => {
-        const active = scene?.id === s.id;
-        return btn(
+        const active = !fallback && scene?.id === s.id;
+        return switchButton(
           thumb(s.items[0]?.id) +
             '<div class="caption"><span class="ell">' +
             esc(s.name) +
             "</span>" +
             icon(active ? "audio-lines" : "play") +
             "</div>",
-          "switch",
-          s.id,
+          s,
           active ? "active" : "",
         );
       })
@@ -371,13 +394,13 @@ function dashboard() {
       "</div></div>" +
       '<div class="preview">' +
       (section ? '<img src="/assets/hall/art/cover.webp" alt="展厅封面">' :
-        screen.online ? thumb(r.id) : '<div class="monitor-off">' + icon("monitor-off") + '</div>') +
+        screen.online && !fallback ? thumb(r.id) : '<div class="monitor-off">' + icon("monitor-off") + '</div>') +
       '<div class="overlay"><div class="line"><div><h2>' +
       esc(title) +
       '</h2><span class="muted">' +
       esc(
         screen.online
-          ? r.error || (section ? "AI 示意封面 · 不回传现场画面" : item?.name) || "正在同步画面"
+          ? r.error || (fallback ? "等待恢复播放" : section ? "AI 示意封面 · 不回传现场画面" : item?.name) || "正在同步画面"
           : "等待终端连接",
       ) +
       '</span></div><span id="times"></span></div><div class="progress"><div id="progress"></div></div></div></div>' +
@@ -424,7 +447,7 @@ function dashboard() {
       (scene
         ? Array.from(order, (i) => {
             const entry = scene.items[i];
-            const playing = r.index === i;
+            const playing = !fallback && r.index === i;
             const progress = r.ended ? "已结束" : r.paused ? "已暂停" : "播放中";
             return `<button type="button" data-action="preview" data-id="${entry.id}" class="item ${playing ? "playing" : ""}">
               ${thumb(entry.id)}
@@ -455,9 +478,9 @@ function dashboard() {
     $("#musicVolume").oninput = e => $("#musicLevel").textContent = e.target.value + "%";
     $("#musicVolume").onchange = handle(e => control("music", undefined, +e.target.value));
   }
-  const pos = screen.online && !r.hall ? r.position || 0 : 0;
+  const pos = screen.online && !fallback && !r.hall ? r.position || 0 : 0;
   $("#times").textContent =
-    screen.online && r.hall ? "互动中" : time(pos) + " / " + time(screen.online ? r.duration || 0 : 0);
+    fallback ? "" : screen.online && r.hall ? "互动中" : time(pos) + " / " + time(screen.online ? r.duration || 0 : 0);
   $("#progress").style.width =
     (r.duration ? Math.min(100, (pos / r.duration) * 100) : 0) + "%";
 }
@@ -771,7 +794,6 @@ function metadata(id) {
     .forEach((el) => (el.required = false));
 }
 function insertMedia(id) {
-  if (!catalog.music.length) return control("insert", id);
   const item = find(catalog.media, id);
   dialog("临时插播", '<p class="ell">' + esc(item.name) + '</p>' +
     select("music_id", "背景音乐", trackOptions("无背景音乐"), 0) +
@@ -830,7 +852,7 @@ function scenes() {
           btn("编辑", "editScene", s.id) +
           btn("复制", "copy", s.id) +
           btn("预览", "previewScene", s.id) +
-          (s.enabled ? btn("立即切换", "switch", s.id, "primary") : "") +
+          (s.enabled ? switchButton("立即切换", s, "primary") : "") +
           "</div></div></article>",
       )
       .join("") +
@@ -1098,7 +1120,7 @@ function plans() {
             ? segment(start, end)
             : segment(start, 1440) + segment(0, end);
         return (
-          '<div class="listrow"><div class="gap"><h3>' +
+          `<div class="listrow" data-plan-revision="${p.revision}"><div class="gap"><h3>` +
           esc(p.name) +
           " " +
           tag(p.enabled ? (p.special ? "活动" : "常规") : "已关闭") +
@@ -1179,6 +1201,7 @@ function editPlan(id) {
       api("schedules", {
         ...data,
         id,
+        revision: p.revision,
         scene: +data.scene,
         priority: +data.priority,
         days: dayNames.map((d, i) => (data["day" + i] ? i : "")).join(""),
@@ -1299,9 +1322,9 @@ function logs() {
       .join("") +
     "</div>";
 }
-async function remove(resource, id) {
+async function remove(resource, id, revision = "") {
   if (!confirm("确认删除？")) return;
-  await api(resource + "/" + id, null, "DELETE");
+  await api(resource + "/" + id + (revision ? "?revision=" + revision : ""), null, "DELETE");
   await reload();
   toast("已删除");
 }
@@ -1331,10 +1354,10 @@ const actions = {
   account,
   copy: (id) => editScene(id, true),
   deleteMedia: (id) => remove("media", id),
-  deletePlan: (id) => remove("schedules", id),
+  deletePlan: (id) => remove("schedules", id, find(catalog.plans, id).revision),
   togglePlan: async (id) => {
     const plan = find(catalog.plans, id);
-    await api("schedules", { ...plan, enabled: +!plan.enabled });
+    await api("schedules", { id, revision: plan.revision, enabled: +!plan.enabled });
     await reload();
   },
   backup: async () => {
@@ -1365,10 +1388,27 @@ document.addEventListener(
     const el = e.target.closest("[data-action]");
     if (!el) return;
     const { action, id } = el.dataset;
-    if (actions[action]) await actions[action](+id);
+    // A catalog response can arrive while the old list is still visible.
+    const row = el.closest("[data-plan-revision]");
+    if (row) {
+      if (row.dataset.planRevision !== find(catalog.plans, +id)?.revision)
+        return toast("计划已更新，请核对后再操作");
+      const buttons = row.querySelectorAll("button");
+      buttons.forEach((button) => button.disabled = true);
+      try {
+        await actions[action](+id);
+      } finally {
+        buttons.forEach((button) => button.disabled = false);
+      }
+      return;
+    }
+    if (action === "switch") {
+      const standby = el.dataset.standby === "true";
+      if (standby && !confirm("确认切换到待机画面？")) return;
+      await control(action, +id, undefined, { revision: +el.dataset.revision, confirm: standby });
+    } else if (actions[action]) await actions[action](+id);
     else if (
       [
-        "switch",
         "auto",
         "pause",
         "resume",

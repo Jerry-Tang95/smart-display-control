@@ -2,6 +2,30 @@
 
 测试日期 2026-12-26，北京时间。Windows x64、Python 3.12.8、SQLite 3.45.3、Edge 159.0.4402.78。测试端使用 Python 3.14.4 和 Playwright 1.58.0。各项均在独立测试目录和本机回环端口执行。管理页和播放页使用独立浏览器上下文，测试账号随机生成。互动版预览使用独立的 8786 端口。原 8765 实例保持停止，未使用真实运行数据。
 
+## 13 项问题回归
+
+2026-12-26 本机实测，26 个独立测试脚本全部通过，包含新解压免安装包的 Edge 全屏验收。另在隔离副本逐项还原问题行为，13 项均被对应测试检出，恢复修复代码后同一组 13 项均通过。下表列出复现条件与对应测试。
+
+最终版连续播放 1800.22 秒，31 次采样记录 385 次画面切换，播放顺序、停滞和素材错误共 0 次。5 分钟接管到期后按当时的有效计划恢复。首次联跑一次触控入口等待超时，独立复测、24 次新页面打开及最终联跑均正常，未复现原超时。故障与切换测试中记录过 Windows 连接重置提示，三个相关脚本单独复测通过，复测未再出现该提示。
+
+以下四个脚本只使用虚构资料和本机回环端口。视频和触控使用 Edge，摄像头使用虚拟视频源，局域网启动分支使用模拟进程和临时文件。现场触控、真实摄像头、音响和跨设备局域网仍需实机验收。
+
+| 编号 | 复现条件和通过标准 | 测试脚本和函数 |
+| --- | --- | --- |
+| 1 | 顾客已收藏资料并开启镜像，此时全部素材失效。应停止媒体轨和识别、清空镜像及访客选择、隐藏入口和手机导览。素材恢复后允许新访客进入，镜头保持关闭。 | [playback_guard](tests/playback_guard.py) · camera_fallback，另测 [后台](tests/admin_consistency.py) · fallback 和 [手机](tests/hall_paths.py) · fallback_controls |
+| 2 | 两人同时编辑、启停或删除同一计划。服务器拒绝过期和缺版本的操作，最新开关操作只修改启用状态。 | [admin_consistency](tests/admin_consistency.py) · plan_race |
+| 3 | 后台更换场景封面或待机场景后再点旧按钮。旧操作不能更换大屏画面，手机自动更新目录，保留已选接管时长。 | [admin_consistency](tests/admin_consistency.py) · stale_scene |
+| 4 | 音乐库为空时插播，仍显示 15 分钟默认值。取消不改变播放，选择 5 分钟后应有正确的接管截止时间。 | [admin_consistency](tests/admin_consistency.py) · insert_without_music |
+| 5 | 两个自动计划使用同一个单次场景。当前一项停帧后，后一项从头开始。人工接管期间计划变化保留暂停和截止时间。 | [schedule_launch](tests/schedule_launch.py) · handoff |
+| 6 | 首帧载入后视频拒绝播放，循环和单次播放都能结束失败重试。单次播放尾项失败保留最后可用画面。启动确认延迟时，静音和切场立即生效。 | [playback_guard](tests/playback_guard.py) · video_failure、delayed_video |
+| 7 | 首页选择颏部，项目、医生、案例优先按院方关联或同分类匹配。没有合适医生时显示栏目入口，不能自动补上虚构医生。 | [hall_paths](tests/hall_paths.py) · published_paths |
+| 8 | 从手机分别按正颌、颏成型打开同一案例。大屏的关联项目及返回列表保持所选分类，错配分类被拒绝。 | [hall_paths](tests/hall_paths.py) · phone_paths、published_paths |
+| 9 | 结束导览后立刻刷新，正常回报及回报丢失时均不再打开旧详情。再次主动发送同一资料仍可打开。 | [playback_guard](tests/playback_guard.py) · one_shot |
+| 10 | 在项目列表和图谱之间反复切换，逐级返回时没有重复页面。从首页直接进入图谱也能回到同一部位。 | [hall_paths](tests/hall_paths.py) · touch_paths |
+| 11 | 三个不同素材从任意一项开始随机播放，固定两种随机输入分别验证两种合法顺序。重复素材仍避免紧邻重放。 | [playback_guard](tests/playback_guard.py) · first_round |
+| 12 | 跨午夜计划最后一晚与次日同级计划重叠，两侧均有提示。首尾相接、不同优先级和停用计划不误报。 | [schedule_launch](tests/schedule_launch.py) · dates |
+| 13 | 已在局域网模式运行时重复普通启动，保留原地址文件。停止后新建本机模式才清除旧提示。 | [schedule_launch](tests/schedule_launch.py) · launch_modes |
+
 ## 颌面外科子分类和随机播放
 
 以下新增验证使用独立的测试目录和虚构资料。播放顺序测试使用 8805，手机与大屏联调用 8783，权限校验用 8782。未向现场屏幕发送测试指令。

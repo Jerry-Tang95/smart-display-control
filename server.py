@@ -180,6 +180,12 @@ HALL_KINDS = ("cases", "projects", "doctors", "hospital")
 HALL_SAMPLES = {"cases": 8, "projects": 12, "doctors": 4, "hospital": 3}
 HALL_DEPARTMENTS = ("jaw", "plastic", "aesthetic", "skin")
 JAW_GROUPS = ("orthognathic", "maxillofacial", "genioplasty")
+# The sample cards follow the approved custom cards, in web/hall/catalog.js order.
+SAMPLE_JAW_GROUPS = {
+    "cases": (("orthognathic", "genioplasty"), ("maxillofacial",)),
+    "projects": (("orthognathic",), ("maxillofacial",), ("maxillofacial",), ("genioplasty",)),
+    "doctors": (JAW_GROUPS,),
+}
 HALL_REGIONS = ("brow", "eyes", "nose", "cheek", "skin", "jaw", "chin")
 HALL_ROUTES = ("home", *HALL_KINDS, "studio", "model", "close")
 
@@ -218,6 +224,37 @@ def hall_media(config):
 def hall_open(state):
     hall = state.get("hall", {})
     return hall.get("enabled") and not hall.get("standby") and state["mode"] in ("默认播放", "定时播放")
+
+
+def hall_available(db, state):
+    if not hall_open(state):
+        return False
+    # Local decoder failure is separate from the scheduled safety scene.
+    last = json.loads(one(db, "SELECT report FROM devices WHERE id=?", DEVICE)[0])
+    return not (last.get("fallback") and last.get("cursor") == state["cursor"])
+
+
+def guide_detail(live, target, command):
+    if target not in HALL_KINDS:
+        fail("请选择可展示的资料")
+    if number(command.get("revision"), 0, 2**53) != live["revision"]:
+        fail("展厅内容已更新，请重新打开导览选择资料", 409)
+    cards = [c for c in live["cards"] if c["kind"] == target]
+    count = len(cards) + (HALL_SAMPLES[target] if target in live["samples"] else 0)
+    detail = number(command.get("detail"), 0, count - 1)
+    result = {"detail": detail}
+    if "jaw_group" in command:
+        group = command["jaw_group"]
+        if detail < len(cards):
+            allowed = cards[detail].get("jaw_groups", [])
+        else:
+            samples = SAMPLE_JAW_GROUPS.get(target, ())
+            offset = detail - len(cards)
+            allowed = samples[offset] if offset < len(samples) else ()
+        if group not in allowed:
+            fail("该资料与所选子分类不符，请重新选择")
+        result["jaw_group"] = group
+    return result
 
 
 def hall_document(db, body):
@@ -314,12 +351,6 @@ def random_order(items, anchor, *, start=False, previous=None):
             break
     if start:
         order.insert(0, anchor)
-        if len(order) > 2 and order[1] == (anchor + 1) % len(items):
-            # Make the change apparent on the default three-image playlist.
-            for i in range(2, len(order)):
-                if items[order[i]]["id"] != items[anchor]["id"]:
-                    order[1], order[i] = order[i], order[1]
-                    break
     elif len(order) > 2 and order == previous:
         order[1], order[2] = order[2], order[1]
     return order
@@ -436,7 +467,7 @@ def resolve(db, command=None, actor="调度"):
         mode, manual = "安全保底", None
     plan_id = plans[0]["id"] if plans else None
     changed = (scene != old.get("scene") or action in ("switch", "insert", "auto")
-               or mode != old.get("mode") or (bool(old.get("shuffle")) and not manual and plan_id != old.get("plan")))
+               or mode != old.get("mode") or (not manual and plan_id != old.get("plan")))
     state = dict(
         scene=scene,
         mode=mode,
@@ -463,23 +494,15 @@ def resolve(db, command=None, actor="调度"):
     elif action == "volume":
         state["volume"] = number(command["volume"], 0, 100)
     elif action == "exhibit":
-        if not hall_open(state):
+        if not hall_available(db, state):
             fail("请先启用展厅并恢复常规自动播放", 409)
         target = command.get("target")
         if target not in HALL_ROUTES:
             fail("展厅入口无效")
         # A short-lived cue, never a new playback scene or a camera command.
         state["cue"] = dict(target=target, serial=version + 1, until=now + 15)
-        if "detail" in command:
-            if target not in HALL_KINDS:
-                fail("请选择可展示的资料")
-            live = hall_live(db)
-            if number(command.get("revision"), 0, 2**53) != live["revision"]:
-                fail("展厅内容已更新，请重新打开导览选择资料", 409)
-            count = sum(c["kind"] == target for c in live["cards"])
-            if target in live["samples"]:
-                count += HALL_SAMPLES[target]
-            state["cue"]["detail"] = number(command["detail"], 0, count - 1)
+        if "detail" in command or "jaw_group" in command:
+            state["cue"].update(guide_detail(hall_live(db), target, command))
     elif action and action not in ("switch", "insert", "auto", "music", "shuffle", "next", "prev", "replay"):
         fail("未知指令")
     if (not command and not changed and old.get("cue") and old.get("hall") == state["hall"]
@@ -769,7 +792,7 @@ def save_hall(request: Request, body: dict):
 def hall_player(request: Request):
     with transaction() as db:
         device(db, request)
-        if not hall_open(current(db)[0]):
+        if not hall_available(db, current(db)[0]):
             fail("当前未开放互动展厅", 403)
         return hall_live(db)
 
@@ -779,7 +802,7 @@ def guide_index(request: Request):
     """An operator can find public cards without access to drafts or the media library."""
     with transaction() as db:
         user(db, request)
-        if not hall_open(current(db)[0]):
+        if not hall_available(db, current(db)[0]):
             fail("请先启用展厅并恢复常规自动播放", 409)
         live = hall_live(db)
         fields = ("kind", "department", "title", "subtitle", "jaw_groups")
@@ -795,7 +818,20 @@ def snapshot(db, account):
     screen = dict(one(db, "SELECT * FROM devices WHERE id=?", DEVICE))
     screen["report"] = json.loads(screen["report"])
     screen["online"] = time.time() - screen["seen"] < 7
-    return dict(account=account, state=dict(state, version=version), screen=screen, now=time.time())
+    return dict(account=account, state=dict(state, version=version), screen=screen, now=time.time(),
+                scene_epoch=int(setting(db, "scene_epoch", 0)))
+
+
+def plan_revision(row):
+    # Compare only stored fields, not independently changing conflicts.
+    return digest(json.dumps(dict(row), sort_keys=True))
+
+
+def checked_plan(db, plan_id, revision):
+    row = one(db, "SELECT * FROM schedules WHERE id=?", plan_id)
+    if not row or revision != plan_revision(row):
+        fail("计划已更新或删除，请重新打开播放计划后再操作", 409)
+    return row
 
 
 @app.get("/api/catalog")
@@ -804,6 +840,7 @@ def catalog(request: Request):
         account = user(db, request)
         result = dict(
             scenes=scenes(db), default=int(setting(db, "default")), standby=int(setting(db, "standby")),
+            scene_epoch=int(setting(db, "scene_epoch", 0)),
             music=rows(db, "SELECT id,name,bytes,duration,created FROM music ORDER BY id DESC"),
         )
         if account["role"] == "operator":
@@ -815,6 +852,7 @@ def catalog(request: Request):
             return result
         plans = rows(db, "SELECT * FROM schedules ORDER BY special DESC,priority DESC,id")
         for p in plans:
+            p["revision"] = plan_revision(p)
             p["conflicts"] = [a["id"] for a in plans if p != a and overlap(a, p)]
         result.update(
             plans=plans,
@@ -840,6 +878,14 @@ def control(request: Request, body: dict):
         if body.get("action") in ("insert", "switch"):
             number(body.get("id"), 1, 2**53)
             number(body.get("minutes"), 0, 60)
+        # Browsers must identify the scene shown. Existing local scripts
+        # without a browser Origin may still address the latest version by ID.
+        if body["action"] == "switch" and ("revision" in body or request.headers.get("origin")):
+            scene = one(db, "SELECT revision FROM scenes WHERE id=? AND enabled=1", body["id"])
+            standby = body["id"] == int(setting(db, "standby"))
+            if (not scene or type(body.get("revision")) is not int or body["revision"] != scene["revision"]
+                    or (body.get("confirm") is True) != standby):
+                fail("场景或待机设置已更新，请核对最新场景后再切换", 409)
         if body["action"] == "music" and "id" in body and account["role"] != "admin":
             number(body["id"], 0, 2**53)
             approved = allowed_music(current(db)[0])
@@ -912,11 +958,15 @@ def report(request: Request, body: dict):
         if music.get("playing") and not (state["music"]["enabled"] and music.get("id")):
             fail("背景音乐回报与开关状态不符")
         hall = body.get("hall", "")
+        fallback = body.get("fallback") is True
+        if fallback and (hall or not body.get("error") or body.get("id") is not None):
+            fail("保底状态与当前画面不符")
         if hall and (not hall_open(state) or hall not in (*HALL_ROUTES[:-1], "list", "mirror", "light", "browse")):
             fail("展厅状态与当前指令不符")
         status = dict(
             version=version,
             hall=hall or "",
+            fallback=fallback,
             cursor=state["cursor"],
             index=index,
             id=body.get("id"),
@@ -947,6 +997,11 @@ def report(request: Request, body: dict):
             log(db, "展厅主屏", f"#{version} " + (status["error"] or "已执行 · " + status["scene"]))
         if status["music"]["error"] and previous.get("music", {}).get("error") != status["music"]["error"]:
             log(db, "展厅主屏", f"#{version} " + status["music"]["error"])
+        # A cue is a one-off action. Retire it on the first matching acknowledgement
+        # without changing the playback version or restarting the timeline.
+        if state.get("cue") and body.get("cue") == state["cue"]["serial"]:
+            del state["cue"]
+            db.execute("UPDATE playback_state SET state=? WHERE device=?", (json.dumps(state), DEVICE))
         db.execute("UPDATE devices SET seen=?,report=? WHERE id=?", (time.time(), json.dumps(status), DEVICE))
         return {"accepted": True}
 
@@ -1200,6 +1255,15 @@ def save_scene(db, body):
 
 
 def save_plan(db, body):
+    plan_id = number(body.get("id", 0), 0, 2**53)
+    if plan_id:
+        previous = checked_plan(db, plan_id, body.get("revision"))
+        if set(body) == {"id", "revision", "enabled"}:
+            enabled = number(body["enabled"], 0, 1)
+            if enabled and not one(db, "SELECT 1 FROM scenes WHERE id=? AND enabled=1", previous["scene"]):
+                fail("请先启用计划关联的场景")
+            db.execute("UPDATE schedules SET enabled=? WHERE id=?", (enabled, plan_id))
+            return previous["name"]
     name = label(body["name"])
     scene = number(body["scene"], 1, 2**53)
     if not one(db, "SELECT 1 FROM scenes WHERE id=? AND enabled=1", scene):
@@ -1229,10 +1293,7 @@ def save_plan(db, body):
     )
     if fields[2] not in (0, 1) or fields[3] not in (0, 1):
         fail("计划开关无效")
-    plan_id = number(body.get("id", 0), 0, 2**53)
     if plan_id:
-        if not one(db, "SELECT 1 FROM schedules WHERE id=?", plan_id):
-            fail("计划不存在或已删除", 409)
         db.execute(
             """UPDATE schedules SET name=?,scene=?,enabled=?,special=?,priority=?,first=?,last=?,days=?,start=?,end=? WHERE id=?""",
             (*fields, plan_id),
@@ -1322,6 +1383,8 @@ def update(resource: str, request: Request, body: dict):
                 fail("未知操作", 404)
         except (KeyError, TypeError, ValueError, AttributeError, OverflowError, sqlite3.IntegrityError):
             fail("请检查输入、名称或关联数据")
+        if resource in ("scenes", "settings"):
+            put(db, "scene_epoch", int(setting(db, "scene_epoch", 0)) + 1)
         log(db, account["name"], message)
         return resolve(db)
 
@@ -1359,6 +1422,7 @@ def remove(resource: str, item: int, request: Request):
                 fail("音乐不存在", 404)
             db.execute("DELETE FROM music WHERE id=?", (item,))
         elif resource == "schedules":
+            checked_plan(db, item, request.query_params.get("revision"))
             db.execute("DELETE FROM schedules WHERE id=?", (item,))
         else:
             fail("未知操作")

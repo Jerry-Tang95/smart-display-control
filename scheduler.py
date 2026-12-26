@@ -13,6 +13,8 @@ def matches(plan, now):
     elif clock >= start:
         pass
     elif clock < end:
+        if now.toordinal() == 1:
+            return False
         now -= timedelta(days=1)
     else:
         return False
@@ -31,15 +33,16 @@ def overlap(a, b):
         return False
     if (a["special"], a["priority"]) != (b["special"], b["priority"]):
         return False
-    first = max(a["first"], b["first"])
-    last = min(a["last"], b["last"])
-    day = datetime.fromisoformat(first) - timedelta(days=1)
-    for offset in range(9):
-        base = day + timedelta(days=offset)
-        if base.date().isoformat() > last:
-            break
+    # An overlap begins at one of the starts. The earlier plan's last overnight
+    # window can still be active on the next calendar day. Check the first day
+    # (which may lack a preceding night) and one complete weekly cycle.
+    first = datetime.fromisoformat(max(a["first"], b["first"])).toordinal()
+    last = datetime.fromisoformat(min(a["last"], b["last"])).toordinal()
+    end = min(first + 7, last + 1, datetime.max.toordinal())
+    for day in range(first, end + 1):
+        base = datetime.fromordinal(day).date()
         for plan in (a, b):
-            when = datetime.fromisoformat(base.date().isoformat() + "T" + plan["start"])
+            when = datetime.fromisoformat(f"{base}T{plan['start']}")
             if matches(a, when) and matches(b, when):
                 return True
     return False

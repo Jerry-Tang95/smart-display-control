@@ -1,5 +1,6 @@
 let state,
   active,
+  startingVideo,
   next,
   started,
   elapsed = 0,
@@ -20,6 +21,7 @@ const exhibit = window.Guangda.host(() => {
   background.muted = !!exhibit.page;
   if (active?.tagName === "VIDEO")
     active.muted = !!exhibit.page || state.muted || active.volume === 0;
+  if (startingVideo) videoSettings(startingVideo);
   report();
 });
 let trackId = null, musicError = "", musicAttempt = 0;
@@ -53,6 +55,8 @@ function report() {
   send("report", {
     version: applied,
     hall: exhibit.page,
+    cue: exhibit.consumed || undefined,
+    fallback: exhibit.fallback,
     id: active?.item.id,
     index,
     order: order || undefined,
@@ -152,7 +156,7 @@ function release(el) {
   el.remove();
   el.removeAttribute("src");
   el.load?.();
-  el.ready = el.item = null;
+  el.ready = el.item = el.failures = null;
   el.style.opacity = 0;
   el.style.transition = "";
   if (pool[el.tagName].length < 3) pool[el.tagName].push(el);
@@ -203,7 +207,34 @@ function advance() {
   }
   show(followingIndex(index, true));
 }
-async function activate() {
+function videoSettings(el) {
+  el.volume = (state.volume * state.master) / 10000;
+  el.muted = !!exhibit.page || state.muted || el.volume === 0 || (el === startingVideo && state.paused);
+}
+async function startVideo(el) {
+  const run = generation;
+  // A decoded first frame does not guarantee that playback can start.
+  // Bound each attempt even when a media driver never settles play().
+  async function play() {
+    let timeout;
+    try {
+      await Promise.race([
+        el.play(),
+        new Promise((_, reject) => { timeout = setTimeout(reject, 10000); }),
+      ]);
+      return true;
+    } catch {
+      return false;
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+  if (await play()) return true;
+  if (run !== generation || el.muted || el.error) return false;
+  el.muted = true;
+  return play();
+}
+async function activate(startedVideo = false) {
   if (busy) return;
   if (!active) {
     // Preserve the recovery timer when a command arrives on the fallback screen.
@@ -216,23 +247,15 @@ async function activate() {
     version = state.version;
   syncMusic();
   if (el.tagName === "VIDEO") {
-    el.volume = (state.volume * state.master) / 10000;
-    el.muted = !!exhibit.page || state.muted || el.volume === 0;
+    if (!startedVideo) videoSettings(el);
     if (state.paused) el.pause();
-    else if (!ended) {
-      try {
-        await el.play();
-      } catch {
-        if (version !== state.version || el !== active) return;
-        el.muted = true;
-        try {
-          await el.play();
-          fault = "浏览器限制有声播放，请在播放端点击启用音频";
-        } catch {
-          return skipFailed(index);
-        }
-      }
+    else if (!ended && !startedVideo && el.paused) {
+      const ok = await startVideo(el);
+      if (version !== state.version || el !== active || busy) return;
+      if (!ok) return skipFailed(index, el.failures);
     }
+    if (el.muted && !exhibit.page && !state.muted && el.volume > 0)
+      fault = "浏览器限制有声播放，请在播放端点击启用音频";
   } else {
     elapsed = position();
     started = state.paused || ended ? 0 : now();
@@ -265,6 +288,13 @@ function skipFailed(target, failed = new Set()) {
 async function show(target, failed = new Set()) {
   const run = ++generation,
     list = state.scene.items;
+  // play() can already produce sound before its promise settles. Supersede
+  // that request immediately, leaving release() to its own generation.
+  if (startingVideo) {
+    startingVideo.muted = true;
+    startingVideo.pause();
+    startingVideo = null;
+  }
   clearTimeout(timer);
   busy = true;
   loadingIndex = target;
@@ -276,6 +306,8 @@ async function show(target, failed = new Set()) {
     exhibit.playing(null);
     syncMusic();
     fault = "无可用素材，已启用保底画面";
+    ended = false;
+    exhibit.setFallback(true);
     applied = state.version;
     busy = false;
     report();
@@ -291,6 +323,15 @@ async function show(target, failed = new Set()) {
     release(el);
     el = preload(item);
     loaded = await el.ready;
+  }
+  const startNow = loaded && el.tagName === "VIDEO" && !state.paused;
+  if (startNow && run === generation) {
+    // Commit the new frame only after play succeeds. Keep the last usable
+    // frame and carry the same failed set across load and decoder failures.
+    startingVideo = el;
+    videoSettings(el);
+    loaded = await startVideo(el);
+    if (startingVideo === el) startingVideo = null;
   }
   if (run !== generation) return release(el);
   if (!loaded) {
@@ -311,6 +352,8 @@ async function show(target, failed = new Set()) {
   }
   active = el;
   active.cursor = state.cursor;
+  active.failures = failed;
+  exhibit.setFallback(false);
   exhibit.playing(el.item);
   index = target;
   elapsed = started = 0;
@@ -318,10 +361,10 @@ async function show(target, failed = new Set()) {
   fault = failed.size ? "已跳过故障素材" : "";
   el.onended = advance;
   el.onerror = () => {
-    if (el === active && !busy) skipFailed(index);
+    if (el === active && !busy) skipFailed(index, failed);
   };
   prepareFollowing();
-  await activate();
+  await activate(startNow);
 }
 function receive(value) {
   if (state && value.version <= state.version) return;
@@ -339,6 +382,7 @@ function receive(value) {
   state = value;
   exhibit.sync(value);
   if (change) show(value.index);
+  else if (startingVideo) videoSettings(startingVideo);
   else if (!busy) {
     if (reordered && active) prepareFollowing();
     activate();
