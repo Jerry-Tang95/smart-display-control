@@ -20,6 +20,8 @@
     ));
   }
 
+  G.loadSculpture = sculpture;
+
   // A camera belongs to one visible activity. Async grants must not outlive that activity.
   function camera(area, kind, context, receive, feed, flipping = false) {
     const { config, base, touch } = context;
@@ -135,7 +137,7 @@
             msg.textContent =
               kind === "hand"
                 ? flipping
-                  ? "举起一只手，向左或向右挥动。"
+                  ? "举起一只手，移动掌心对准目标。"
                   : "举起一只手，让指尖靠近光点。"
                 : "请一人面向摄像头。";
             loop = setInterval(async () => {
@@ -171,7 +173,7 @@
             absent = true;
             msg.textContent =
               kind === "hand"
-                ? "在屏幕前举起一只手。"
+                ? result.count > 1 ? "检测到多只手，请只举起一只手。" : "在屏幕前举起一只手。"
                 : result.count > 1
                   ? "画面中有多人，已暂停显示。"
                   : "请在镜头前稍作停留。";
@@ -182,7 +184,7 @@
             msg.textContent =
               kind === "hand"
                 ? flipping
-                  ? "挥手翻页中 · 可随时改用触控"
+                  ? "掌心控制中 · 光环转满即选中"
                   : "移动指尖点亮花瓣，左右挥手换一组。"
                 : feed
                   ? "镜像中 · 微笑试试看"
@@ -226,8 +228,8 @@
       [
         "browse",
         "outline",
-        flip ? "隔空翻页" : "展厅图册",
-        flip ? "挥手或轻触，浏览展厅图册" : "左右滑动，浏览四个栏目",
+        flip ? "隔空导览" : "展厅图册",
+        flip ? "移动掌心选资料，挥手翻页" : "拖动翻页，长按读简介",
         "book-open",
       ],
     ];
@@ -553,12 +555,19 @@
       until = 0;
     return (sample) => {
       const { at, palm } = sample;
-      if (at < until) return;
-      if (recent.length && at - recent.at(-1).at > 360) recent = [];
-      recent = recent.filter((point) => at - point.at <= 680);
-      const start = recent.find((point) => Math.abs(point.palm - palm) > 0.24);
+      // Low-frame-rate cameras may deliver only a few samples per sweep.
+      // Keep the resting position during the cooldown, never the old sweep.
+      if (at < until) {
+        recent = [sample];
+        return;
+      }
+      if (recent.length && at - recent.at(-1).at > 460) recent = [];
+      recent = recent.filter((point) => at - point.at <= 820);
+      const start = recent.find((point) =>
+        Math.abs(point.palm - palm) > 0.22 && Math.abs(point.palmY - sample.palmY) < 0.13,
+      );
       if (!start) {
-        recent.push({ at, palm });
+        recent.push(sample);
         return;
       }
       recent = [];
@@ -693,6 +702,187 @@
       track.dispose();
     };
   }
+  // Magnify the underlying photos without changing their crop or aspect
+  // ratio. A case pair follows the same relative position on both photos.
+  function readingLens(room) {
+    const { clamp } = G.ui;
+    const spread = room.querySelector(".g-spread");
+    let lenses = [];
+    function close() {
+      for (const { lens } of lenses) lens.remove();
+      lenses = [];
+      room.classList.remove("magnifying");
+    }
+    function open() {
+      for (const frame of spread.querySelectorAll(".g-frame")) {
+        const original = frame.querySelector(".g-photo");
+        const lens = document.createElement("span");
+        lens.className = "air-lens";
+        lens.setAttribute("aria-hidden", "true");
+        const photo = original.cloneNode(true);
+        lens.append(photo);
+        frame.append(lens);
+        lenses.push({ frame, lens, photo });
+      }
+      room.classList.add("magnifying");
+    }
+    function move(x, y, hand) {
+      const boxes = lenses.map(({ frame }) => frame.getBoundingClientRect());
+      const source = boxes.find((r) => x >= r.left && x <= r.right);
+      // Allow a small gap when crossing the seam or following a shaky hand.
+      if (!source || y < source.top - 18 || y > source.bottom + 18) {
+        if (hand && !boxes.some((r) => x > r.left - 18 && x < r.right + 18 && y > r.top - 18 && y < r.bottom + 18))
+          close();
+        return;
+      }
+      const u = clamp((x - source.left) / source.width, 0, 1);
+      const v = clamp((y - source.top) / source.height, 0, 1);
+      lenses.forEach(({ lens, photo }, i) => {
+        const { width, height } = boxes[i];
+        const r = Math.min(width, height) * 0.246;
+        const cx = clamp(u * width, r, width - r);
+        const cy = clamp(v * height, r, height - r);
+        const sx = clamp(u * width, r / 2, width - r / 2);
+        const sy = clamp(v * height, r / 2, height - r / 2);
+        lens.style.width = lens.style.height = r * 2 + "px";
+        lens.style.transform = `translate3d(${cx - r}px,${cy - r}px,0)`;
+        photo.style.width = width + "px";
+        photo.style.height = height + "px";
+        photo.style.transform = `translate3d(${r - 2 * sx}px,${r - 2 * sy}px,0) scale(2)`;
+      });
+    }
+    return { open, move, close, active: () => !!lenses.length };
+  }
+
+  // One cursor for the camera and deliberate touch holds. Never dwell on a
+  // permission prompt, a generic toolbar button or a different page.
+  function guideCursor(room, activate, touch) {
+    const { clamp } = G.ui;
+    const pointer = room.querySelector(".air-pointer");
+    const lens = readingLens(room);
+    const tail = [...room.querySelectorAll(".air-tail span")];
+    const ring = pointer.querySelector("circle");
+    let x, y, tx, ty, active, heldAt, heldX, heldY, last, fresh, lock, motion = 0, frame = 0;
+    let hand = false, pausedUntil = 0, distance = 0;
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const trail = [];
+    function focus(target, now) {
+      if (target === active) return;
+      active?.classList.remove("air-focus");
+      active = target;
+      heldAt = now;
+      heldX = x;
+      heldY = y;
+      active?.classList.add("air-focus");
+    }
+    function block(now) {
+      lens.close();
+      pausedUntil = now + 580;
+      focus(null, now);
+      ring.style.strokeDashoffset = 100;
+    }
+    function clear() {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      lens.close();
+      lock = null;
+      focus(null);
+      trail.length = 0;
+      ring.style.strokeDashoffset = 100;
+      pointer.hidden = pointer.parentElement.hidden = true;
+    }
+    function tick() {
+      const now = performance.now();
+      if (room.closest("[inert]") || !room.isConnected || (hand && now - fresh > 380)) return clear();
+      const k = hand && !still ? 1 - Math.exp((last - now) / 62) : 1;
+      x += k * (tx - x);
+      y += k * (ty - y);
+      const bounds = room.getBoundingClientRect();
+      const point = (a, b) => "translate3d(" + (a - bounds.left) + "px," + (b - bounds.top) + "px,0)";
+      pointer.style.transform = point(x, y);
+      if (!still) {
+        trail.unshift([x, y]);
+        if (trail.length > tail.length * 2) trail.pop();
+        tail.forEach((el, i) => (el.style.transform = point(...(trail[i * 2] || trail.at(-1)))));
+      }
+      const under = document.elementFromPoint(x, y);
+      const hit = under?.closest("button:not(:disabled),.g-spread");
+      const inScope = hit && room.contains(hit) && !hit.closest(".g-camera");
+      const picture = inScope && under.closest(".g-frame");
+      const inspect = picture && !picture.querySelector(".air-video") && picture.querySelector("img")?.naturalWidth;
+      const action = inScope ? hit.dataset.g || (inspect && "airLens") : null;
+      // Holding a hand still after opening an item must never trigger the
+      // button that has just appeared underneath it.
+      if (lock && Math.hypot(x - lock.x, y - lock.y) > lock.radius) lock = null;
+      if (lens.active()) lens.move(x, y, hand);
+      const armed = !lens.active() && !lock && now >= pausedUntil && action && action !== "airOpen";
+      focus(armed ? hit : null, now);
+      if (active) {
+        // Passing through an image on the way to a button is not a hold.
+        if (action === "airLens" && Math.hypot(x - heldX, y - heldY) > Math.max(18, bounds.height * 0.055)) {
+          heldAt = now;
+          heldX = x;
+          heldY = y;
+        }
+        const progress = Math.min(1, (now - heldAt) / (hand ? 920 : 660));
+        ring.style.strokeDashoffset = 100 * (1 - progress);
+        if (progress >= 1 && (!hand || now - fresh < 210)) {
+          lock = { x, y, radius: Math.max(25, Math.min(72, active.offsetHeight * 0.66)) };
+          block(now);
+          if (action === "airLens") lens.open();
+          else activate(action);
+        }
+      } else ring.style.strokeDashoffset = 100;
+      if (hand) {
+        const body = room.querySelector(".air-copy");
+        if (body?.contains(under) && body.scrollHeight > body.clientHeight + 1) {
+          const rect = body.getBoundingClientRect();
+          const edge = (y - rect.y) / rect.height;
+          if (edge < 0.19 || edge > 0.81) body.scrollTop += Math.sign(edge - 0.5) * (now - last) * 0.18;
+        }
+      }
+      last = now;
+      frame = requestAnimationFrame(tick);
+    }
+    function move(a, b, fromCamera) {
+      const now = performance.now();
+      if (!frame || hand !== fromCamera) {
+        clear();
+        pointer.hidden = pointer.parentElement.hidden = false;
+        hand = fromCamera;
+        x = tx = a;
+        y = ty = b;
+        last = now;
+        frame = requestAnimationFrame(tick);
+      }
+      distance += Math.hypot(a - tx, b - ty);
+      if (distance > 70 && now - motion > 500) {
+        motion = now;
+        distance = 0;
+        touch();
+      }
+      tx = a;
+      ty = b;
+      fresh = now;
+    }
+    return {
+      block: () => block(performance.now()),
+      clear,
+      move,
+      magnifying: lens.active,
+      follow(sample) {
+        if (!sample) return clear();
+        const rect = room.getBoundingClientRect();
+        // Fit the full stage to a comfortable reach at arm's length.
+        const u = clamp((sample.palm - 0.5) * 1.68 + 0.5, 0.015, 0.985);
+        const v = clamp((sample.palmY - 0.52) * 1.9 + 0.5, 0.018, 0.982);
+        const y0 = Math.max(rect.top, room.parentElement.getBoundingClientRect().top);
+        const y1 = Math.min(rect.bottom, room.parentElement.getBoundingClientRect().bottom);
+        move(rect.left + rect.width * u, y0 + (y1 - y0) * v, true);
+      },
+    };
+  }
+
   function browse(main, ctx) {
     const { b, icon, pill, circle, h, photo, clamp } = G.ui;
     const { view, catalog } = ctx;
@@ -702,128 +892,262 @@
       main.innerHTML = '<div class="g-empty">请先添加展厅卡片。</div>';
       return;
     }
-    const items = () => {
+    function items() {
       const all = catalog[view.kind];
-      return view.dept ? all.filter((c) => c.department === view.dept) : all;
-    };
+      const filtered = view.dept && all.filter((c) => c.department === view.dept);
+      if (filtered?.length) return filtered;
+      view.dept = "";
+      return all;
+    }
     view.kind = columns.includes(view.kind) ? view.kind : columns[0];
     view.index ??= 0;
-    main.innerHTML = `<div class="g-browse">
-       <div class="g-heading"><h1>${flip ? "隔空翻页" : "展厅图册"}</h1>
-       <div class="g-filter">${columns.map((key) => b("album:" + key, G.sections[key][0])).join("")}</div></div>
-       <div class="g-book">
-         <div class="g-spread"></div>
-         <article>
-           <div class="g-book-text"></div>
-           <div class="g-row">
-             ${circle("previousPage", "chevron-left", "上一页")}
-             <strong class="g-count"></strong>
-             ${circle("nextPage", "chevron-right", "下一页")}
-             ${pill("readMore", "查看详情", "arrow-up-right", "gold")}
-           </div>
-           <div class="g-swipe"><div>${icon("arrow-left")}<span>向左翻下一页</span></div>
-             <div class="g-track"><span></span></div><div><span>向右翻上一页</span>${icon("arrow-right")}</div></div>
-           <div class="g-camera"></div>
-           <small>${flip ? "可直接滑动画面。开启隔空互动后，举起一只手，左右挥动即可翻页。" : "左右滑动画面，或用箭头翻页。点开详情，可以把喜欢的资料加入面诊清单。"}</small>
-         </article>
-       </div></div>`;
+    const tabs = columns.map((key) => b("album:" + key, icon(G.sections[key][1]) + G.sections[key][0]));
+    main.innerHTML = `<div class="g-browse air">
+      <header class="air-band">
+        <div class="air-title">${icon(flip ? "hand" : "book-open")}${flip ? "隔空导览" : "展厅图册"}</div>
+        <div class="air-tabs" aria-label="导览栏目">${tabs.join("")}</div>
+        <div class="g-camera"></div>
+      </header>
+      <div class="g-book">
+        <div class="air-stage">
+          <div class="g-spread"><div class="air-page"></div></div>
+          <div class="air-guide">${icon("move-horizontal")}<span></span></div>
+        </div>
+        <article>
+          <div class="air-tools">
+            <div class="air-stat"><span class="g-count"></span><span class="air-line"><span></span></span></div>
+            ${b("airSave", "", "air-save")}
+          </div>
+          <div class="g-book-text" aria-live="polite"></div>
+          <div class="air-copy" hidden></div>
+          <div class="air-rail">
+            ${circle("previousPage", "chevron-left", "上一页")}
+            <div class="air-reel" aria-label="选择资料"></div>
+            ${circle("nextPage", "chevron-right", "下一页")}
+          </div>
+          <div class="air-actions">
+            ${pill("readMore", "查看详情", "arrow-up-right", "gold")}
+            ${pill("airReturn", "返回图册", "arrow-left", "gold")}
+            ${pill("airOpen", "轻触看原页", "arrow-up-right")}
+            <small class="air-help"></small>
+          </div>
+        </article>
+      </div>
+      <div class="air-trace" aria-hidden="true" hidden>
+        <div class="air-tail">${"<span></span>".repeat(9)}</div>
+        <div class="air-pointer"><svg viewBox="0 0 60 60"><circle cx="30" cy="30" r="27" pathLength="100"/></svg></div>
+      </div>
+    </div>`;
     const q = (s) => main.querySelector(s);
-    const spread = q(".g-spread"),
-      indicator = q(".g-track span");
-    function turn(step = 0) {
-      const cards = items();
-      if (!cards.length) return;
-      view.index = (view.index + step + cards.length) % cards.length;
-      const c = cards[view.index];
-      const pair =
-        c.kind === "cases" && c.media.length >= 2 && c.media.slice(0, 2).every((m) => m.kind === "image");
+    const room = q(".air"), spread = q(".g-spread"), front = q(".air-page");
+    const rail = q(".air-reel"), save = q(".air-save"), copy = q(".air-copy");
+    const guide = q(".air-guide span"), help = q(".air-help");
+    let reading = false, pointer, waitForTouch = 0, touchActivated = false, swipeBlock = false;
+    const current = () => items()[view.index];
+    const cursor = guideCursor(room, (action) => {
+      if (pointer) touchActivated = true;
+      select(action, true);
+    }, ctx.touch);
+    function showSave() {
+      save.hidden = !ctx.toggleSaved;
+      const selected = Boolean(ctx.isSaved?.(current()));
+      save.setAttribute("aria-pressed", String(selected));
+      save.innerHTML = icon(selected ? "bookmark-check" : "bookmark") + (selected ? "已收藏" : "收藏");
+    }
+    let tracking = false;
+    function hints(on) {
+      tracking = on;
+      const zoom = current().media[0].kind === "image";
+      guide.textContent = tracking
+        ? "左右挥手翻页" + (zoom ? " · 悬停大图放大" : "")
+        : "左右拖动翻页" + (zoom ? " · 长按移动放大" : "");
+      help.textContent = tracking
+        ? "移到目标上，停留一秒"
+        : "长按按钮快速阅读";
+    }
+    function read(value) {
+      reading = value;
+      room.classList.toggle("reading", value);
+      copy.hidden = !value;
+      const c = current();
+      copy.innerHTML = value
+        ? `<p>${h(c.body || c.subtitle)}</p>${c.question ? `<small>面诊时可以问</small><p>${h(c.question)}</p>` : ""}`
+        : "";
+      copy.scrollTop = 0;
+      q('[data-g="readMore"]').hidden = value;
+      q('[data-g="airReturn"]').hidden = !value;
+      q('[data-g="airOpen"]').hidden = !value;
+      help.hidden = value;
+    }
+    function content(c) {
+      const pair = c.kind === "cases" && c.media.length > 1 && c.media.slice(0, 2).every((m) => m.kind === "image");
       const media = c.media.slice(0, pair ? 2 : 1);
       const credit = c.sample
-        ? {
-            doctors: "AI 虚拟人物 · 非本院医生",
-            cases: "AI 示意 · 非疗效展示",
-            hospital: "AI 意境图 · 非院区实景",
-            projects: "AI 示意 · 具体项目请咨询医生",
-          }[c.kind]
+        ? { doctors: "AI 虚拟人物 · 非本院医生", cases: "AI 示意 · 非疗效展示",
+            hospital: "AI 意境图 · 非院区实景", projects: "AI 示意 · 具体项目请咨询医生" }[c.kind]
         : "";
-      spread.innerHTML =
-        media
-          .map(
-            (m) => `<div class="g-frame">
+      const markup = media.map((m) => `<div class="g-frame">
         ${photo(m, "", c.title, m.kind === "video")}
         ${m.caption ? `<span class="g-caption">${h(m.caption)}</span>` : ""}
-        </div>`,
-          )
-          .join("") + (credit ? `<span class="g-badge">${credit}</span>` : "");
-      spread.classList.toggle("pair", pair);
+        ${m.kind === "video" ? `<span class="air-video">${icon("play")} 视频封面</span>` : ""}
+        </div>`).join("");
+      return `<div class="air-sheet${pair ? " pair" : ""}">${markup}
+        ${credit ? `<span class="g-badge">${credit}</span>` : ""}</div>`;
+    }
+    function turn(step = 0) {
+      const cards = items();
+      const n = cards.length;
+      view.index = (view.index + step + n) % n;
+      const c = cards[view.index];
+      front.style.transform = "";
+      front.innerHTML = content(c);
       q(".g-book-text").innerHTML =
         `<div class="g-kicker">${G.departments[c.department] || "广大医院"}　/　${G.sections[c.kind][0]}</div>
         <h1>${h(c.title)}</h1><p>${h(c.subtitle)}</p>`;
-      q(".g-count").textContent = view.index + 1 + " / " + cards.length;
-      main
-        .querySelectorAll(".g-filter button")
-        .forEach((el) =>
-          el.setAttribute("aria-pressed", el.dataset.g === "album:" + view.kind && !view.dept),
-        );
-      main.querySelectorAll(".g-round").forEach((el) => (el.disabled = cards.length < 2));
-      if (step !== 0) {
-        ctx.touch();
-        if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
-          spread.animate(
-            [
-              { opacity: 0.35, transform: "translateX(" + step * 2 + "%)" },
-              { opacity: 1, transform: "none" },
-            ],
-            { duration: 260, easing: "ease-out" },
-          );
-        }
+      q(".g-count").textContent = view.index + 1 + " / " + n;
+      q(".air-line span").style.width = ((view.index + 1) / n * 100) + "%";
+      for (const el of room.querySelectorAll(".air-tabs button")) {
+        el.setAttribute("aria-pressed", el.dataset.g === "album:" + view.kind);
       }
+      for (const el of room.querySelectorAll(".g-round")) el.disabled = n < 2;
+      const from = Math.floor(view.index / 4) * 4;
+      rail.innerHTML = cards.slice(from, from + 4).map((card, i) => {
+        const j = from + i;
+        return b("airCard:" + j, photo(card.media[0], "", "", true),
+          "air-tile", `aria-label="${h(card.title)}" aria-pressed="${j === view.index}"`);
+      }).join("");
+      showSave();
+      read(reading);
+      hints(tracking);
+      if (step && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        front.animate([
+          { opacity: 0.36, transform: `translateX(${Math.sign(step) * 8}%)` },
+          { opacity: 1, transform: "none" }
+        ], {duration: 360, easing: "cubic-bezier(.2,.7,.15,1)"});
+      }
+      ctx.touch();
     }
-    let start = null;
-    const checkWave = wave((step) => {
-      if (items().length > 1) turn(step);
-    });
-    spread.onpointerdown = (e) => {
-      if (e.isPrimary) {
-        spread.setPointerCapture(e.pointerId);
-        start = { x: e.clientX, y: e.clientY };
-      }
-    };
-    spread.onpointercancel = () => (start = null);
-    spread.onpointerup = (e) => {
-      if (!start) return;
-      const delta = e.clientX - start.x;
-      if (Math.abs(delta) > 48 && Math.abs(e.clientY - start.y) < Math.abs(delta) * 0.6)
-        turn(delta > 0 ? -1 : 1);
-      start = null;
-    };
-    q(".g-browse").onclick = (e) => {
-      const act = e.target.closest("button")?.dataset.g;
-      if (act === "previousPage" || act === "nextPage") turn(act === "previousPage" ? -1 : 1);
-      if (act?.startsWith("album:")) {
-        view.kind = act.split(":")[1];
+    function select(action, linger) {
+      if (!action || room.closest("[inert]")) return;
+      const c = current();
+      const [act, arg] = action.split(":");
+      ctx.touch();
+      if (act === "previousPage" || act === "nextPage") return turn(act === "previousPage" ? -1 : 1);
+      if (act === "album") {
+        view.kind = arg;
         view.index = 0;
         view.dept = "";
+        reading = false;
         turn();
-      }
-      if (act === "readMore") ctx.go(view.kind, { detail: items()[view.index].id, dept: view.dept });
-    };
-    turn();
-    return camera(
-      q(".g-camera"),
-      "hand",
-      ctx,
-      (r) => {
-        if (!r) {
-          indicator.style.left = "50%";
-          return;
+      } else if (act === "airCard") {
+        const step = Number(arg) - view.index;
+        if (step) turn(step);
+        else read(!reading);
+      } else if (act === "airSave") {
+        ctx.toggleSaved?.(c);
+        showSave();
+      } else if (act === "airReturn") read(false);
+      else if (act === "readMore" && linger) read(true);
+      else if (act === "readMore" || act === "airOpen")
+        ctx.go(view.kind, c.story ? { tab: c.id } : { detail: c.id, dept: view.dept });
+    }
+    let resumeWave;
+    function restartWave() {
+      resumeWave = wave((step) => {
+        if (items().length > 1) {
+          cursor.block();
+          turn(step);
         }
-        indicator.style.left = clamp(r.palm * 100, 1, 99) + "%";
-        checkWave(r);
-      },
-      null,
-      true,
-    );
+      });
+    }
+    function trackHand(r) {
+      if (pointer) return;
+      if (!r || room.closest("[inert]")) {
+        cursor.clear();
+        if (tracking) hints(false);
+        restartWave();
+        return;
+      }
+      if (performance.now() < waitForTouch) return;
+      if (!tracking) hints(true);
+      cursor.follow(r);
+      if (cursor.magnifying() || r.palmY < 0.36 || r.palmY > 0.68) restartWave();
+      else resumeWave(r);
+    }
+    // Single-finger and mouse drags preview the adjacent page before release.
+    // A short tap keeps the usual detail navigation. Long holds share the
+    // dwell controls and must not also fire a synthetic click.
+    room.onpointerdown = (e) => {
+      if (!e.isPrimary || e.button !== 0) return;
+      if (e.target.closest(".g-camera")) {
+        waitForTouch = 0;
+        return;
+      }
+      cursor.clear();
+      touchActivated = false;
+      swipeBlock = false;
+      restartWave();
+      pointer = { id: e.pointerId, x: e.clientX, y: e.clientY, page: spread.contains(e.target) };
+      if (pointer.page) spread.setPointerCapture(e.pointerId);
+      cursor.move(e.clientX, e.clientY, false);
+    };
+    room.onpointermove = (e) => {
+      if (e.pointerId !== pointer?.id || touchActivated) return;
+      const dx = e.clientX - pointer.x, dy = e.clientY - pointer.y;
+      if (cursor.magnifying() || !pointer.page || items().length === 1 || (!swipeBlock && Math.abs(dx) < 12)) {
+        cursor.move(e.clientX, e.clientY, false);
+        return;
+      }
+      if (!swipeBlock && Math.abs(dx) < Math.abs(dy)) return;
+      swipeBlock = true;
+      cursor.clear();
+      const direction = Math.sign(dx) || 1;
+      const cards = items();
+      if (pointer.direction !== direction) {
+        pointer.direction = direction;
+        front.querySelector(".air-next")?.remove();
+        const next = cards[(view.index - direction + cards.length) % cards.length];
+        front.insertAdjacentHTML("beforeend", `<div class="air-next" aria-hidden="true" style="left:${-direction*100}%">${content(next)}</div>`);
+      }
+      const distance = clamp(dx / spread.clientWidth, -1, 1);
+      front.style.transform = `translateX(${distance * 100}%)`;
+    };
+    const release = (e) => {
+      if (e.pointerId !== pointer?.id) return;
+      const dx = e.clientX - pointer.x;
+      const dy = e.clientY - pointer.y;
+      const wasPage = pointer.page;
+      if (cursor.magnifying()) touchActivated = true;
+      cursor.clear();
+      pointer = null;
+      waitForTouch = performance.now() + 450;
+      if (wasPage && e.type === "pointerup" && !touchActivated &&
+          Math.abs(dx) > 46 && Math.abs(dy) < Math.abs(dx) * 0.65 && items().length > 1)
+        turn(dx > 0 ? -1 : 1);
+      else if (wasPage && swipeBlock) {
+        front.querySelector(".air-next")?.remove();
+        front.style.transform = "";
+      }
+    };
+    room.onpointerup = room.onpointercancel = room.onlostpointercapture = release;
+    room.onpointerleave = (e) => {
+      if (pointer?.id === e.pointerId && !pointer.page) release(e);
+    };
+    room.onclick = (e) => {
+      const button = e.target.closest("button");
+      if (e.detail && (touchActivated || swipeBlock)) {
+        e.preventDefault();
+        return;
+      }
+      if (button) select(button.dataset.g, false);
+    };
+    restartWave();
+    turn();
+    const stop = camera(q(".g-camera"), "hand", ctx, trackHand, null, true);
+    return () => {
+      stop();
+      cursor.clear();
+    };
   }
   G.studio = (main, page, ctx) => ({ studio: menu, model, mirror, light, browse })[page](main, ctx);
 })();

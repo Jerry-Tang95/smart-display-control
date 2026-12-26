@@ -188,33 +188,18 @@
         })
         .join("");
     }
-    const heroes = [
-      ["cover", "光影之间", "看见轮廓", "从正面到侧面，探索同一张面孔的不同角度。", "cases", "探索案例"],
-      ["care", "指尖轻转", "立体观察", "转动三维头模，看看颧骨与下颌骨的位置。", "model", "进入立体展台"],
-      ["city", "在广州", "走进广大", "从西湾路开始，认识医院与四个科室。", "hospital", "了解医院"],
-    ];
     function homePage() {
-      const n = view.slide || 0;
-      const [art, title, accent, body, key, action] = heroes[n];
-      const secondary =
-        n === 0
-          ? pill("model", "3D 立体展台", "box", "glass")
-          : pill("doctors", "认识医生", "stethoscope", "glass");
-      return `<div class="g-hero">
-        ${photo({ art }, "g-hero-pic")}<div class="g-shade"></div>
-        <div class="g-lead">
-          <div class="g-kicker">广大医院　/　互动展厅</div>
-          <h1>${title}<br><span>${accent}</span></h1>
-          <p>${body}</p>
-          <div class="g-row">${b(key, action + icon("arrow-right"), "g-pill gold")}${secondary}</div>
-        </div>
-        <div class="g-pages">
-          ${circle("slide:-1", "chevron-left", "上一张", 'data-step="-1"')}
-          <span>${pad(n + 1)}</span><div class="g-rule"><i style="left:${(n * 100) / 3}%"></i></div><span>03</span>
-          ${circle("slide:1", "chevron-right", "下一张", 'data-step="1"')}
-        </div>
-        <span class="g-credit">${n === 0 ? "AI 形象示意" : n === 1 ? "AI 创意静物" : "AI 城市意境图"}</span>
-      </div>`;
+      return G.exhibit.home(view, config);
+    }
+    function toggleSaved(card) {
+      if (bookmarks.has(card)) bookmarks.delete(card);
+      else if (bookmarks.size < 12) bookmarks.add(card);
+      else {
+        notice("最多收藏 12 张卡片");
+        return false;
+      }
+      chrome();
+      return bookmarks.has(card);
     }
     function heading(name, extra = "") {
       return `<div class="g-heading"><h1>${h(name)}</h1>${extra}</div>`;
@@ -234,6 +219,11 @@
       );
     function grid() {
       const kind = view.page;
+      if (view.duo)
+        return G.exhibit.compare(
+          view.duo.map((id) => catalog[kind][id]),
+          bookmarks,
+        );
       const entries = filtered();
       const count = capacity,
         total = Math.ceil(entries.length / count);
@@ -263,7 +253,7 @@
         entries.length > 1 && !view.subset
           ? pill(
               "browse",
-              config.camera && location.protocol !== "file:" ? "隔空翻页" : "翻阅图册",
+              config.camera && location.protocol !== "file:" ? "隔空导览" : "翻阅图册",
               "book-open",
               "gold",
             )
@@ -271,6 +261,7 @@
       return `<div class="g-gallery">
         <div class="g-heading"><div class="g-row"><h1>${sections[kind][0]}</h1>${browse}</div>${filters()}</div>
         ${cards ? `<div class="g-tiles" data-count="${shown.length}">${cards}</div>` : `<div class="g-empty">该科室还没有发布内容。${pill("filter:", "查看全部", "layers")}</div>`}
+        ${catalog[kind].length > 1 && entries.length ? G.exhibit.tray(catalog[kind][view.pick]) : ""}
         <div class="g-meta"><span>${shown.some((c) => c.sample) ? guide[kind] : "详细信息以院方公示为准。"}</span>${pager}</div>
       </div>`;
     }
@@ -333,7 +324,7 @@
         <article>
           <div class="g-row"><div class="g-kicker">项目介绍</div>${pill("directory", "全部项目", "list")}</div>
           <h1>${G.regions[selected]} <small>${pad(projects.length)} 项</small></h1>
-          <p>点亮感兴趣的部位，选择项目看案例、认识医生。</p>
+          <p>在面部滑动，沿途查看不同部位的项目。</p>
           <div class="g-map-results">${projects.map(projectTile).join("")}</div>
           <small>${guide.projects}</small>
         </article>
@@ -599,7 +590,18 @@
       nav.inert = header.inert = !!view.full;
       const article = q(".g-detail article");
       if (article) article.inert = !!view.full;
-      if (!pages[view.page]) {
+      if (view.page === "home" || q(".g-tiles,.g-duo,.g-pair,.g-plane,.g-story")) {
+        cleanup = G.exhibit.bind(main, {
+          view,
+          catalog,
+          act,
+          linked,
+          faceMap,
+          touch,
+          notice,
+          step: (n) => q(`[data-step="${n}"]`)?.click(),
+        });
+      } else if (!pages[view.page]) {
         cleanup = G.studio(main, view.page, {
           go,
           config,
@@ -610,6 +612,8 @@
           base,
           view,
           catalog,
+          isSaved: (card) => bookmarks.has(card),
+          toggleSaved,
         });
       }
       const input = q(".g-split input");
@@ -652,8 +656,29 @@
         operation?.then(chrome).catch(() => notice("可使用浏览器全屏模式"));
         return;
       }
-      if (action === "slide")
-        return go("home", { slide: ((view.slide || 0) + n + heroes.length) % heroes.length }, true);
+      if (action === "slide" || action === "chapter") {
+        const slide = action === "chapter" ? n : ((view.slide || 0) + n + 3) % 3;
+        return go("home", { slide, region: view.region }, true);
+      }
+      if (action === "direct") {
+        const card = catalog[arg]?.[Number(sub)];
+        if (card) return go(arg, { detail: card.id, dept: card.department });
+      }
+      if (action === "section") return go(arg);
+      if (action === "atlas") return go("projects", { map: true, area: arg });
+      if (action === "pick") {
+        if (arg === "" || view.pick === n) delete view.pick;
+        else if (view.pick === undefined) view.pick = n;
+        else return go(view.page, { duo: [view.pick, n] });
+        return render();
+      }
+      if (action === "saveCard") {
+        const selected = toggleSaved(catalog[view.page][n]);
+        const btn = q(`[data-g="saveCard:${n}"]`);
+        btn.setAttribute("aria-pressed", String(selected));
+        btn.innerHTML = icon(selected ? "bookmark-check" : "bookmark");
+        return;
+      }
       if (action === "group") {
         const total = Math.ceil(filtered().length / capacity);
         return go(
@@ -662,6 +687,7 @@
             dept: view.dept,
             subset: view.subset,
             source: view.source,
+            pick: view.pick,
             group: ((view.group || 0) + n + total) % total,
           },
           true,
@@ -669,7 +695,7 @@
       }
       if (action === "tab") return go("hospital", { tab: n }, true);
       if (action === "specialty") return go("projects", { dept: arg });
-      if (action === "filter") return go(view.page, { dept: arg }, true);
+      if (action === "filter") return go(view.page, { dept: arg, pick: view.pick }, true);
       if (action === "faceMap") return go("projects", { map: true });
       if (action === "spot") return go("projects", { map: true, side: view.side, area: arg }, true);
       if (action === "angle") return go("projects", { map: true, side: n, area: view.area }, true);
@@ -728,21 +754,19 @@
         return;
       }
       if (action === "bookmark") {
-        if (bookmarks.has(c)) bookmarks.delete(c);
-        else if (bookmarks.size < 12) bookmarks.add(c);
-        else return notice("最多收藏 12 张卡片");
-        const selected = bookmarks.has(c),
+        if (!bookmarks.has(c) && bookmarks.size >= 12) return notice("最多收藏 12 张卡片");
+        const selected = toggleSaved(c),
           btn = q('[data-g="bookmark"]');
         btn.innerHTML = icon(selected ? "bookmark-check" : "bookmark") + (selected ? "已收藏" : "收藏");
         btn.setAttribute("aria-pressed", String(selected));
-        chrome();
         notice(selected ? "已收藏到面诊清单" : "已移出面诊清单");
         return;
       }
       if (action === "revisit" || action === "forget") {
         const target = [...bookmarks][n];
         if (!target) return;
-        if (action === "revisit") return go(target.kind, { detail: target.id });
+        if (action === "revisit")
+          return go(target.kind, target.story ? { tab: target.id } : { detail: target.id });
         bookmarks.delete(target);
         render();
         return;
@@ -802,7 +826,9 @@
         if (
           !e.isPrimary ||
           !main.contains(e.target) ||
-          e.target.closest("input,video,canvas,.g-tools,.g-rail,.g-filter,.g-split,.zoom")
+          e.target.closest(
+            "input,video,canvas,.g-tools,.g-rail,.g-filter,.g-split,.zoom,.g-tiles,.g-pair,.g-hero,.g-plane,.g-story",
+          )
         )
           return;
         startPoint = { x: e.clientX, y: e.clientY, id: e.pointerId };
@@ -834,8 +860,11 @@
         else act("back");
       }
       if (e.target.matches("input,video") || view.full) return;
-      if (e.key === "ArrowRight" || e.key === "ArrowLeft")
-        q(`[data-step="${e.key === "ArrowRight" ? 1 : -1}"]`)?.click();
+      if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+        const dir = e.key === "ArrowRight" ? 1 : -1;
+        if (view.page === "home") return act("slide:" + dir);
+        q(`[data-step="${dir}"]`)?.click();
+      }
     });
     listener(document, "visibilitychange", () => {
       if (document.hidden) finish();

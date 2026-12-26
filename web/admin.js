@@ -146,29 +146,43 @@ async function login() {
   $("#workspace").className = "login";
   const setup = (await api("setup")).needed;
   main.innerHTML =
-    '<div id="login" class="panel">' +
-    $(".brand").outerHTML +
-    "<h1>" +
-    (setup ? "创建管理员" : "登录") +
-    "</h1><form>" +
+    `<div class="welcome-art">
+      <div class="welcome-copy">
+        <span>GUANGDA HOSPITAL</span>
+        <p>光影之间<br>看见轮廓</p>
+      </div>
+      <small>AI 形象示意</small>
+    </div>
+    <div id="login">
+      <div class="brand-mark">广大医院</div>
+      <div class="welcome-title">
+        <span class="edition">光影展厅 2.0</span>
+        <h1>${setup ? "创建管理员" : "登录播控中心"}</h1>
+      </div>
+      <form>` +
     (setup ? field("code", "初始化码（本机 data/setup.txt）") : "") +
-    field("name", "账号") +
+    field("name", "账号", "", "text", 'autocomplete="username"') +
     field(
       "password",
       setup ? "密码（至少 12 位）" : "密码",
       "",
       "password",
-      'minlength="12"',
+      `minlength="12" autocomplete="${setup ? "new-password" : "current-password"}"`,
     ) +
     '<button class="primary">' +
-    (setup ? "创建并登录" : "登录") +
-    "</button></form></div>";
+    (setup ? "创建并登录" : "登录") + icon("arrow-right") +
+    '</button></form>' + hallAdmin.sampleLink() + "</div>";
   window.Guangda.wordmark($("#login .brand-mark"), {}, true);
   main.querySelector("form").onsubmit = handle(async (e) => {
     e.preventDefault();
     await api("login", Object.fromEntries(new FormData(e.target)));
     await boot();
   });
+}
+function staffBrand() {
+  const brand = status.state.hall?.enabled ? status.state.hall : {};
+  for (const mark of document.querySelectorAll("#sidebar .brand-mark, #mast-mark"))
+    window.Guangda.wordmark(mark, brand, true);
 }
 async function boot() {
   try {
@@ -177,20 +191,20 @@ async function boot() {
     return login();
   }
   catalog = await api("catalog");
-  window.Guangda.wordmark($("#sidebar .brand-mark"), status.state.hall?.enabled ? status.state.hall : {}, true);
+  staffBrand();
   $("#clock").textContent = date(status.now) + "  北京时间";
   $("#sidebar").hidden = false;
   $("#workspace").className = "";
   $("#profile").innerHTML =
     '<span class="avatar">' +
     esc(status.account.name[0]) +
-    "</span>" +
+    '</span><span class="profile-name">' +
     esc(status.account.name) +
+    "</span>" +
     icon("chevron-down");
-  $("#nav").innerHTML = pages
-    .map(([title, ic], id) =>
-      admin() || id === 0 ? btn(icon(ic) + title, "nav", id) : "",
-    )
+  // Keep the guest journey and the materials it draws on together.
+  $("#nav").innerHTML = (admin() ? [0, 8, 1, 2, 3, 7, 4, 5, 6] : [0])
+    .map((id) => btn(icon(pages[id][1]) + pages[id][0], "nav", id))
     .join("");
   render(0);
   clearInterval(refreshTimer);
@@ -202,7 +216,7 @@ async function refresh() {
     const value = await api("status");
     if (!status || value.now < status.now) return;
     status = value;
-    window.Guangda.wordmark($("#sidebar .brand-mark"), value.state.hall?.enabled ? value.state.hall : {}, true);
+    staffBrand();
     $("#clock").textContent = date(status.now) + "  北京时间";
     const r = status.screen.report;
     if (pending && status.screen.online) {
@@ -312,7 +326,7 @@ function dashboard() {
         (admin() ? btn(icon("moon") + "待机", "switch", catalog.standby) : "") +
           btn(icon("rotate-ccw") + "恢复自动", "auto", "", "primary"),
       ) +
-      (state.hall?.enabled ? hallAdmin.controls(state, screen) : "") +
+      hallAdmin.controls(state, screen) +
       '<div class="grid"><section class="monitor panel"><div class="line"><h2>' +
       icon("monitor") +
       esc(screen.name) +
@@ -321,13 +335,14 @@ function dashboard() {
       tag(mode) +
       "</div></div>" +
       '<div class="preview">' +
-      (section ? '<img src="/assets/hall/art/cover.webp" alt="展厅封面">' : screen.online ? thumb(r.id) : "") +
+      (section ? '<img src="/assets/hall/art/cover.webp" alt="展厅封面">' :
+        screen.online ? thumb(r.id) : '<div class="monitor-off">' + icon("monitor-off") + '</div>') +
       '<div class="overlay"><div class="line"><div><h2>' +
       esc(title) +
       '</h2><span class="muted">' +
       esc(
         screen.online
-          ? r.error || (section ? "展厅封面 · 不回传现场画面" : item?.name) || "正在同步画面"
+          ? r.error || (section ? "AI 示意封面 · 不回传现场画面" : item?.name) || "正在同步画面"
           : "等待终端连接",
       ) +
       '</span></div><span id="times"></span></div><div class="progress"><div id="progress"></div></div></div></div>' +
@@ -357,7 +372,6 @@ function dashboard() {
       '<div class="cards">' +
       buttons +
       "</div></section></div>" +
-      (!state.hall?.enabled ? hallAdmin.controls(state, screen) : "") +
       musicControls(state, r, actual) +
       '<section class="panel queue"><div class="line"><h2>播放队列</h2><span class="muted">' +
       (scene

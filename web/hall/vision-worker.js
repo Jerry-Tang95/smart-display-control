@@ -20,7 +20,7 @@ importScripts("./vision/bundle.js");
         outputFacialTransformationMatrixes: true,
       });
     } else {
-      engine = await self.exports.HandLandmarker.createFromOptions(files, { ...options, numHands: 1 });
+      engine = await self.exports.HandLandmarker.createFromOptions(files, { ...options, numHands: 2 });
     }
     mode = kind;
     self.postMessage({ ready: true });
@@ -41,9 +41,10 @@ importScripts("./vision/bundle.js");
     };
   }
   function hand(result) {
+    if (result.landmarks.length !== 1) return { count: result.landmarks.length };
     const p = result.landmarks[0];
-    if (!p) return { count: 0 };
-    return { count: 1, x: 1 - p[8].x, y: p[8].y, palm: 1 - p[9].x };
+    // The palm base is steadier than the tip of a bent index finger.
+    return { count: 1, x: 1 - p[8].x, y: p[8].y, palm: 1 - p[9].x, palmY: p[9].y };
   }
   self.onmessage = async (event) => {
     const { kind, frame, at } = event.data;

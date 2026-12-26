@@ -10,6 +10,14 @@
 
 ## 互动展厅
 
+### 光影展厅 2.0
+
+首页可直接拖动人物上的光圈，也可滑动左侧刻度。灯光、局部放大、案例、项目与科室医生随位置切换。两指开合改变放大倍率。图片是固定的 AI 形象，不采集访客面部信息。左右滑过首页可进入立体观察或医院介绍。转动头模后松手，模型随手速减速，重新按住即可停下。
+
+在案例或医生列表下拉一张卡片，再下拉另一张，可跨页、跨科并排查看。长按卡片、用键盘聚焦卡片按空格也可以选择。按住图片移动，左右两张同步放大同一相对位置，松开复原。双图未做医学配准，不能用于测量。项目部位图支持沿面部滑动。医院介绍可左右拖动翻阅。
+
+管理员可从登录页或播控中心试用内置示例。摄像头获准后，进入“隔空导览”，举起一只手，移动掌心控制光标。在栏目、卡片、收藏或返回处停留约一秒，光环转满即选中。左右挥手翻页，在大图上停留可局部放大。未启用镜头时使用触屏图册。
+
 在电脑上双击 [web/hall/index.html](web/hall/index.html) 可触控预览。服务启动后也可在本机打开 `/assets/hall/index.html` 体验摄像头交互。两个入口都只展示内置示例。已发布的院方卡片由配对的 `/display` 打开。管理员通过后台的“预览已存草稿”核对未发布资料。
 
 | 顾客想了解 | 操作 | 画面示例 |
@@ -361,6 +369,8 @@ py -3.14 -X utf8 -u tests/hall_camera.py
 py -3.14 -X utf8 -u tests/hall_operations.py
 py -3.14 -X utf8 -u tests/hall_sessions.py
 py -3.14 -X utf8 -u tests/hall_layout.py
+py -3.14 -X utf8 -u tests/hall_exhibit.py
+py -3.14 -X utf8 -u tests/hall_air.py
 py -3.14 -X utf8 -u tests/hall_scale.py
 py -3.14 -X utf8 -u tests/hall_brand.py
 py -3.14 -X utf8 -u tests/folders.py

@@ -284,7 +284,22 @@
   G.model = function (canvas, data, software = false) {
     const scene = renderer(canvas, G.meshes, software);
     canvas.dataset.renderer = scene.software ? "cpu" : "webgl";
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+    const { clamp } = G.ui;
+    const pointers = new Map();
+    let frame = 0,
+      disposed = false,
+      motion = null,
+      pinch = null,
+      vx = 0,
+      vy = 0,
+      travel = 0;
+    function draw() {
+      scene.paint(data);
+      data.onPose?.(data);
+    }
     const size = new ResizeObserver(() => {
+      if (disposed) return;
       const ratio = Math.min(
         devicePixelRatio || 1,
         2,
@@ -292,72 +307,130 @@
       );
       canvas.width = Math.max(1, Math.round(canvas.clientWidth * ratio));
       canvas.height = Math.max(1, Math.round(canvas.clientHeight * ratio));
-      scene.paint(data);
+      draw();
     });
     size.observe(canvas);
-    const pointers = new Map();
-    let animation = 0;
+    // Direct manipulation, view changes and free rotation share one frame clock.
+    function schedule() {
+      if (!disposed && !frame) frame = requestAnimationFrame(step);
+    }
+    function step(at) {
+      frame = 0;
+      if (disposed) return;
+      if (motion && !motion(at)) motion = null;
+      draw();
+      if (motion) schedule();
+    }
     function paint() {
-      cancelAnimationFrame(animation);
-      animation = requestAnimationFrame(() => scene.paint(data));
+      motion = null;
+      vx = vy = travel = 0;
+      schedule();
     }
     function transition(from) {
-      if (matchMedia("(prefers-reduced-motion: reduce)").matches) return paint();
-      cancelAnimationFrame(animation);
+      if (disposed || reduced.matches) return paint();
+      vx = vy = travel = 0;
       const target = { ...data },
         start = performance.now();
       const angle = target.yaw - from.yaw;
       const shortest = Math.atan2(Math.sin(angle), Math.cos(angle));
-      const animate = (at) => {
-        const t = G.ui.clamp((at - start) / 440, 0, 1),
+      motion = (at) => {
+        const t = reduced.matches ? 1 : clamp((at - start) / 440, 0, 1),
           progress = t * t * (3 - 2 * t);
         data.yaw = from.yaw + shortest * progress;
         data.tilt = from.tilt + (target.tilt - from.tilt) * progress;
         data.zoom = from.zoom + (target.zoom - from.zoom) * progress;
-        scene.paint(data);
-        if (t < 1) animation = requestAnimationFrame(animate);
+        return t < 1;
       };
-      animation = requestAnimationFrame(animate);
+      motion(start);
+      schedule();
     }
-    let pinch;
+    function coast(pause) {
+      // Integrate exponential drag in real time, including on slower software renderers.
+      const tau = 175;
+      const gain = tau * clamp(1 - pause / 90, 0, 1);
+      const dx = gain * clamp(vx, -0.005, 0.005),
+        dy = gain * clamp(vy, -0.002, 0.002);
+      if (travel < 4 || Math.hypot(dx, dy) < 0.02 || reduced.matches) return;
+      const { yaw, tilt } = data;
+      const start = performance.now();
+      motion = (at) => {
+        if (reduced.matches || document.hidden) return false;
+        const decay = Math.exp(-Math.max(0, at - start) / tau);
+        data.yaw = yaw + dx * (1 - decay);
+        data.tilt = clamp(tilt + dy * (1 - decay), -0.75, 0.75);
+        return decay > 0.005;
+      };
+      schedule();
+    }
     const distance = () => {
       const [a, b] = [...pointers.values()];
-      return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+      return Math.max(1, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY));
     };
     canvas.onpointerdown = (e) => {
-      cancelAnimationFrame(animation);
+      if (e.button !== 0) return;
+      motion = null;
+      vx = vy = travel = 0;
       canvas.setPointerCapture(e.pointerId);
       pointers.set(e.pointerId, e);
-      if (pointers.size === 2) pinch = distance();
+      if (pointers.size === 2) pinch = { span: distance(), zoom: data.zoom };
     };
     canvas.onpointermove = (e) => {
       const prev = pointers.get(e.pointerId);
       if (!prev) return;
       pointers.set(e.pointerId, e);
-      if (pointers.size === 2) {
-        const d = distance();
-        data.zoom = G.ui.clamp((data.zoom * d) / (pinch || 1), 0.7, 1.9);
-        pinch = d;
+      if (pinch) {
+        if (pointers.size !== 2) return;
+        data.zoom = clamp((pinch.zoom * distance()) / pinch.span, 0.7, 1.9);
       } else {
-        data.yaw += ((e.clientX - prev.clientX) * 5) / canvas.clientWidth;
-        data.tilt = G.ui.clamp(
-          data.tilt - ((e.clientY - prev.clientY) * 3) / canvas.clientHeight,
+        const dx = e.clientX - prev.clientX,
+          dy = e.clientY - prev.clientY;
+        const dt = Math.max(1, e.timeStamp - prev.timeStamp);
+        const pixels = Math.hypot(dx, dy);
+        travel += pixels;
+        // Slow drags and close-ups give finer control. Filter release velocity in rad/ms.
+        const gain = (0.72 + 0.38 * Math.min(1, pixels / dt)) / Math.sqrt(data.zoom);
+        const yaw = (dx * gain * 5) / Math.max(1, canvas.clientWidth);
+        const tilt = clamp(
+          data.tilt - (dy * gain * 3) / Math.max(1, canvas.clientHeight),
           -0.75,
           0.75,
         );
+        const blend = 1 - Math.exp(-dt / 42);
+        if (dx * vx < 0) vx = 0;
+        if (dy * vy > 0) vy = 0;
+        vx += (yaw / dt - vx) * blend;
+        vy += ((tilt - data.tilt) / dt - vy) * blend;
+        data.yaw += yaw;
+        data.tilt = tilt;
       }
-      paint();
+      motion = null;
+      schedule();
     };
-    canvas.onlostpointercapture =
-      canvas.onpointercancel =
-      canvas.onpointerup =
-        (e) => pointers.delete(e.pointerId);
+    function release(e) {
+      const prev = pointers.get(e.pointerId);
+      if (!prev) return;
+      pointers.delete(e.pointerId);
+      if (pointers.size === 2) pinch = { span: distance(), zoom: data.zoom };
+      // Keep a pinch locked until every finger lifts, even if one finger lingers.
+      if (pointers.size) return;
+      if (!pinch && e.type === "pointerup") coast(e.timeStamp - prev.timeStamp);
+      pinch = null;
+    }
+    canvas.onlostpointercapture = canvas.onpointercancel = canvas.onpointerup = release;
     return {
       paint,
       transition,
       dispose() {
-        cancelAnimationFrame(animation);
+        if (disposed) return;
+        disposed = true;
+        motion = null;
+        cancelAnimationFrame(frame);
         size.disconnect();
+        canvas.onpointerdown = canvas.onpointermove = null;
+        canvas.onlostpointercapture = canvas.onpointercancel = canvas.onpointerup = null;
+        for (const id of pointers.keys())
+          if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+        pointers.clear();
         scene.dispose();
       },
     };

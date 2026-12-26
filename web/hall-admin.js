@@ -15,6 +15,18 @@ const hallAdmin = (() => {
   };
   const title = (key) => G.sections[key]?.[0] || labels[key] || "";
   const icons = { home: "house", model: "box", close: "monitor-play" };
+  const sampleLink = () =>
+    `<a class="he-demo" href="/assets/hall/index.html" target="_blank" rel="noopener" title="新窗口试用内置示例，不会改变大屏">试用内置示例${icon("arrow-up-right")}</a>`;
+  const statusLine = (live) => `<span class="he-states">
+    <span>${icon("hand")}触屏入口${live?.enabled ? "已启用" : "未启用"}</span>
+    <span title="开启镜头前，顾客仍需在播放端确认">${icon(live?.camera ? "camera" : "camera-off")}镜头互动${live?.camera ? "已允许" : "已关闭"}</span>
+  </span>`;
+  // Fine contour lines behind the console headings. No remote assets or fonts.
+  const lines = `<svg class="he-contours" viewBox="0 0 800 180" preserveAspectRatio="none" aria-hidden="true">
+      ${Array.from({ length: 32 }, (_, i) =>
+        `<path d="M0 ${122 + 4 * i} C260 ${148 - i * 3}, 230 ${42 - i * 5}, 420 ${43 + i * 3}
+        S680 ${135 + i * 4}, 825 ${-75 + 6 * i}"/>`).join("")}
+    </svg>`;
   const press = (op, text, style = "", disabled = false) =>
     `<button type="button" data-he="${op}" class="${style}" ${disabled ? "disabled" : ""}>${text}</button>`;
   const move = (index, count, prefix = "") => {
@@ -30,7 +42,7 @@ const hallAdmin = (() => {
     const enabled = state.hall?.enabled;
     const ready = enabled && !state.hall.standby && ["默认播放", "定时播放"].includes(state.mode);
     const info = !enabled
-      ? "尚未启用"
+      ? "进入“展厅管理”，打开触屏入口并发布。原轮播与计划会保留。"
       : !ready
         ? state.mode === "人工接管"
           ? "接管中，点“恢复自动”可结束接管"
@@ -39,7 +51,7 @@ const hallAdmin = (() => {
           ? "等待播放端上线"
           : screen.report.hall
             ? "当前正在浏览 · " + title(screen.report.hall)
-            : "在大屏打开栏目，顾客可继续触屏浏览";
+            : "选择栏目或查找资料，直接在大屏打开。";
     if (!enabled && !admin()) return "";
     const actions = routes
       .map((key, i) =>
@@ -51,12 +63,21 @@ const hallAdmin = (() => {
         ),
       )
       .join("");
-    return `<section class="panel hall-controls ${enabled ? "he-on" : ""}">
-      <div class="line"><h2>${icon("sparkles")} 互动导览</h2>
-      <div class="row">
-      ${admin() ? btn("管理内容", "nav", 8, "flat") : ""}
-      ${ready && screen.online ? btn(icon("search") + "查找资料", "guide", "", "primary") : ""}</div></div>
-      <small>${info}</small>${ready && screen.online ? '<div class="actions">' + actions + "</div>" : ""}
+    return `<section class="hall-controls ${enabled ? "he-on" : ""}">
+      ${lines}
+      <div class="he-command">
+        <div class="he-summary">
+          <h2>互动导览</h2>
+          ${statusLine(state.hall)}
+          <p>${info}</p>
+        </div>
+        <div class="he-tools">
+          ${sampleLink()}
+          ${admin() ? btn(icon("settings-2") + "展厅管理", "nav", 8, "he-manage") : ""}
+          ${ready && screen.online ? btn(icon("search") + "查找资料", "guide", "", "primary") : ""}
+        </div>
+      </div>
+      ${ready && screen.online ? '<div class="he-routes">' + actions + "</div>" : ""}
       </section>`;
   }
 
@@ -157,16 +178,12 @@ const hallAdmin = (() => {
       const samples = columns
         .map((key) => check("sample-" + key, title(key), config.samples.includes(key)))
         .join("");
-      const add = columns
-        .map((key) =>
-          press(
-            "new:" + key,
-            icon(G.sections[key][1]) +
-              "新增" +
-              { cases: "案例", projects: "项目", doctors: "医生", hospital: "医院介绍" }[key],
-          ),
-        )
-        .join("");
+      const add = columns.map((key) => {
+        const count = list().filter((card) => card.kind === key).length;
+        const noun = { cases: "案例", projects: "项目", doctors: "医生", hospital: "医院介绍" }[key];
+        return press("new:" + key, `${icon(G.sections[key][1])}
+          <span>新增${noun}<small>已有 ${count} 条院方资料</small></span>${icon("plus")}`);
+      }).join("");
       const covers = list()
         .map(
           (card, i) => `<div class="he-entry">${thumb(card.media[0].id)}<div>
@@ -182,9 +199,23 @@ const hallAdmin = (() => {
             press("publish", "发布到播放端", "primary"),
         ) +
         `
-       <section class="panel">
-         <div class="line"><h2>广大医院 · 互动设置</h2>
-         ${tag(data.live.enabled ? "已启用 · V" + data.live.revision : "当前已关闭")}</div>
+       <div class="he-release">
+         ${lines}
+         <div class="he-command">
+           <div class="he-summary">
+             <h2>正式展厅</h2>
+             ${statusLine(data.live)}
+             <p>${!data.live.enabled
+               ? "打开下方触屏入口，核对内容后发布。已有轮播与计划保持不变。"
+               : (data.live.revision ? "已发布第 " + data.live.revision + " 版" : "当前使用内置示例") +
+                 " · " + (data.draft ? "正在编辑草稿，尚未发布" : "保存草稿后可预览，不影响当前播放")}</p>
+           </div>
+           <div class="he-tools">${sampleLink()}</div>
+         </div>
+       </div>
+       <section class="panel he-config">
+         <div class="line"><h2>互动设置</h2>
+         ${data.draft ? tag("已存草稿") : tag("当前配置")}</div>
          <form id="he-settings">
            ${check("enabled", "在自动轮播时显示触屏入口", config.enabled)}
            ${check("camera", "允许顾客主动开启摄像头", config.camera)}
@@ -195,21 +226,21 @@ const hallAdmin = (() => {
                ${check("original", "深色画面使用原色白底", config.original)}
              </div>
              <div class="he-brand-preview"><div class="he-original"></div><div class="he-reverse"></div></div>
-             <small>可从素材管理选择已授权的横版院标。透明单色 PNG 适合反白显示，多色图建议勾选原色白底。正式发布后应用到互动页眉和内置迎宾画面。</small>
+             <small>从素材管理选择已授权的横版标识。透明单色图可自动反白，多色图请选原色白底。发布后用于展厅页眉与内置迎宾画面。</small>
            </div>
          </form>
-         <small>摄像头默认关闭，每次使用前都需顾客确认。仅本机识别动作，退出时关闭设备并清空面诊清单。人工接管优先。</small>
+         <small>镜头默认关闭。启用后，每次使用仍需顾客在大屏确认。仅在本机识别动作，结束体验后关闭镜头并清空面诊清单。</small>
          <div class="he-divider"></div>
          <h3>保留哪些内置内容</h3><div class="actions he-samples">${samples}</div>
          <small>内置案例、医生均为 AI 示意。关闭某栏内置内容前，请先添加该栏的院方资料。院方卡片会排在示例前面。</small>
          <div class="actions he-status">${data.draft ? tag("有未发布的草稿") + press("discard", "撤销草稿", "flat danger") : ""}
            <small class="he-dirty" role="status"></small></div>
        </section>
-       <section class="panel">
+       <section class="panel he-content">
          <div class="line"><h2>展示卡片　${list().length} / 100</h2>${btn("素材管理" + icon("chevron-right"), "nav", 1, "flat")}</div>
-         <p>请先在素材管理上传已授权的图片或视频，再按栏目添加。请勿上传患者资料、病历或可识别的患者影像。</p>
-         <p>自动轮播到卡片素材时，顾客可直接点进详情。多张卡片使用同一素材时，优先打开排在最前的一张。</p>
          <div class="actions he-add">${add}</div>
+         <p>请先上传已授权图片或视频。请勿上传患者资料、病历或可识别的患者影像。</p>
+         ${list().length ? "<p>当轮播素材对应多张卡片时，大屏优先打开排在最前的一张。</p>" : ""}
          <div class="he-list">${covers || "<small>还没有自定义卡片。可先预览内置内容，再添加院方审核过的资料。</small>"}</div>
        </section>`;
       root.querySelector("form").onsubmit = (e) => e.preventDefault();
@@ -508,5 +539,5 @@ const hallAdmin = (() => {
     };
     show();
   }
-  return { edit, controls, title, routes, guide };
+  return { edit, controls, title, routes, guide, sampleLink };
 })();

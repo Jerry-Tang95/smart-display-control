@@ -1,0 +1,504 @@
+/* Guided albums. Keep navigation stable when the hand tracker changes state. */
+#hall .air {
+  position: relative;
+  height: 100%;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 2.1vh;
+}
+#hall .air-band,
+#hall .air-title,
+#hall .air-tabs,
+#hall .air-tabs button,
+#hall .air-guide,
+#hall .air-tools,
+#hall .air-stat,
+#hall .air-save,
+#hall .air-rail,
+#hall .air-actions {
+  display: flex;
+  align-items: center;
+}
+#hall .air-band {
+  justify-content: space-between;
+  padding: 0 0 1.2vh;
+  gap: 1vw;
+  border-bottom: 1px solid var(--rule);
+}
+#hall .air-title {
+  gap: 0.6em;
+  color: var(--gold);
+  font: 500 1.4em var(--serif);
+  white-space: nowrap;
+}
+#hall .air-tabs {
+  gap: 0.15em;
+  padding: 0.24em;
+  background: #061f1f80;
+  border: 1px solid var(--rule);
+  border-radius: 3em;
+}
+#hall .air-tabs button {
+  gap: 0.5em;
+  justify-content: center;
+  padding: 0.88em 1.1em;
+  font-size: 0.96em;
+  color: var(--dim);
+  border-radius: 3em;
+  white-space: nowrap;
+}
+#hall .air-tabs button[aria-pressed="true"] {
+  color: var(--gold);
+  background: #f3d9a817;
+  box-shadow: inset 0 0 0 1px #f3d9a852;
+}
+#hall .air .g-camera {
+  position: relative;
+  z-index: 2;
+  justify-items: end;
+  text-align: right;
+  width: min(22em, 27%);
+  min-height: 5.2em;
+  align-content: center;
+  gap: 0.36em;
+}
+#hall .air .g-camera .g-row {
+  justify-content: end;
+  gap: 0.52em;
+}
+#hall .air .g-camera .g-pill {
+  font-size: 0.92em;
+  padding: 0.75em 1.25em;
+}
+#hall .air .g-camera:has([data-g="allow"]) small {
+  position: absolute;
+  top: 90%;
+  right: 0;
+  width: min(31em, 80vw);
+  background: #153d39;
+  color: var(--cream);
+  padding: 1em 1.35em;
+  box-shadow: 0 1em 2em #00171275;
+  border-radius: 0.8em;
+  border: 1px solid #f3d9a866;
+  text-align: left;
+  line-height: 1.7;
+}
+#hall .air .g-book {
+  grid-template-columns: minmax(0, 1.26fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
+  gap: 4vw;
+}
+#hall .air-stage {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-height: 0;
+  height: 100%;
+  gap: 1.25vh;
+}
+#hall .air .g-spread {
+  touch-action: none;
+  cursor: grab;
+  background: radial-gradient(ellipse at 50% 50%, #264d47, #001f1f 85%);
+  border: 1px solid #f3d9a83b;
+}
+#hall .air .g-spread:active {
+  cursor: grabbing;
+}
+#hall .air-page,
+#hall .air-next {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+}
+#hall .air-sheet {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  gap: 2px;
+  container-type: size;
+}
+#hall .air-sheet.pair .g-frame {
+  max-width: calc(50% - 1px);
+}
+#hall .air-sheet .g-frame:has(.half) {
+  width: min(100cqw, 75cqh);
+  height: min(100cqh, 133.33cqw);
+}
+#hall .air-sheet.pair .g-frame:has(.half) {
+  width: min(49.9cqw, 75cqh);
+  height: min(100cqh, 66.33cqw);
+}
+#hall .air-video {
+  position: absolute;
+  inset: auto auto 1em 1em;
+  background: #032523bb;
+  border-radius: 2em;
+  padding: 0.65em 1.2em;
+  font-size: 0.8em;
+}
+#hall .air-lens {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: hidden;
+  border-radius: 50%;
+  outline: 2px solid var(--gold);
+  box-shadow: 0 0 0 5px #06252354, 0 0.75em 2em #00171488;
+  pointer-events: none;
+}
+#hall .air-lens .g-photo {
+  transform-origin: top left;
+}
+#hall .air .air-sheet .g-badge {
+  z-index: 1;
+  pointer-events: none;
+}
+#hall .air.magnifying .air-trace {
+  opacity: 0;
+}
+#hall .air.magnifying .air-guide span {
+  display: none;
+}
+#hall .air.magnifying .air-guide::after {
+  content: "2× · 移动查看细节";
+  color: var(--gold);
+}
+#hall .air-guide {
+  justify-content: center;
+  gap: 0.7em;
+  font-size: 0.89em;
+  color: var(--dim);
+  letter-spacing: 0.1em;
+}
+#hall .air-guide i {
+  color: var(--gold);
+}
+#hall .air .g-book article {
+  display: flex;
+  flex-direction: column;
+  justify-content: safe center;
+  min-height: 0;
+  max-height: 100%;
+  gap: 2.55vh;
+}
+#hall .air-tools {
+  justify-content: space-between;
+  gap: 1.5em;
+}
+#hall .air-stat {
+  gap: 1em;
+  flex: 1;
+}
+#hall .air-stat .g-count {
+  font-variant-numeric: tabular-nums;
+}
+#hall .air-line {
+  flex: 1;
+  height: 2px;
+  background: #ffffff26;
+}
+#hall .air-line span {
+  display: block;
+  height: 100%;
+  background: var(--gold);
+  transition: width 350ms ease;
+}
+#hall .air .air-save {
+  gap: 0.5em;
+  padding-inline: 0.85em;
+  color: var(--dim);
+  border-radius: 2em;
+  font-size: 0.94em;
+}
+#hall .air-save[aria-pressed="true"] {
+  color: var(--gold);
+  background: #f3d9a815;
+}
+#hall .air .g-book-text h1,
+#hall .air .g-book-text p {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+#hall .air .g-book-text h1 {
+  font-size: 2.42em;
+  line-height: 1.26;
+}
+#hall .air .g-book-text p {
+  color: var(--dim);
+}
+#hall .air.reading article {
+  gap: 1.45vh;
+}
+#hall .air.reading .g-book-text h1 {
+  font-size: 1.76em;
+  margin-bottom: 0;
+}
+#hall .air.reading .g-book-text p {
+  display: none;
+}
+#hall .air-copy {
+  overflow-y: auto;
+  min-height: 3.5em;
+  max-height: 26vh;
+  overscroll-behavior: contain;
+  padding-right: 0.75em;
+}
+#hall .air .air-copy p {
+  font-size: 1em;
+  line-height: 1.72;
+  white-space: pre-line;
+  color: var(--cream);
+  overflow-wrap: anywhere;
+}
+#hall .air-copy small {
+  display: block;
+  margin: 1em 0 0.2em;
+  color: var(--gold);
+}
+#hall .air-rail {
+  gap: 0.75em;
+  flex: none;
+}
+#hall .air-reel {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(44px, 1fr));
+  gap: 0.55em;
+}
+#hall .air .air-tile {
+  position: relative;
+  height: clamp(50px, 11vh, 245px);
+  min-width: 44px;
+  border-radius: 0.56em;
+  overflow: hidden;
+  opacity: 0.64;
+  transition: opacity 250ms;
+  padding: 0;
+}
+#hall .air-tile[aria-pressed="true"] {
+  outline: 0.14em solid var(--gold);
+  outline-offset: 0.16em;
+  opacity: 1;
+}
+#hall .air-actions {
+  gap: 1.25em;
+  flex-wrap: wrap;
+}
+#hall .air .air-actions button {
+  font-size: 1em;
+}
+#hall .air-trace {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  pointer-events: none;
+  z-index: 5;
+}
+#hall .air-pointer,
+#hall .air-tail span {
+  width: 0;
+  height: 0;
+  position: absolute;
+  left: 0;
+  top: 0;
+  will-change: transform;
+}
+#hall .air-pointer::after,
+#hall .air-tail span::after {
+  content: "";
+  display: block;
+  transform: translate(-50%, -50%);
+  width: 1.05em;
+  height: 1.05em;
+  border-radius: 50%;
+  background: #fffbef;
+  box-shadow: 0 0 0 0.1em #ae7e43, 0 0 1.25em 0.45em #ffc86cbb;
+}
+#hall .air-pointer svg {
+  position: absolute;
+  left: -1.85em;
+  top: -1.85em;
+  width: 3.7em;
+  height: 3.7em;
+  transform: rotate(-90deg);
+  filter: drop-shadow(0 1px 2px #001b1bee);
+}
+#hall .air-pointer circle {
+  stroke: #ffdf9b;
+  stroke-width: 4;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  stroke-linecap: round;
+  fill: none;
+}
+#hall .air-tail span {
+  font-size: 0.65em;
+  opacity: 0.45;
+}
+#hall .air-tail span:nth-child(n+4) {
+  font-size: 0.42em;
+  opacity: 0.33;
+}
+#hall .air-tail span:nth-child(n+7) {
+  font-size: 0.25em;
+  opacity: 0.2;
+}
+#hall .air button.air-focus,
+#hall .air .g-spread.air-focus {
+  outline: 0.17em solid #ffe6ae;
+  outline-offset: -0.2em;
+  box-shadow: inset 0 0 2em #ffd39f3b;
+  opacity: 1;
+}
+@media (hover: hover) {
+  #hall .air .air-tile:hover {
+    opacity: 1;
+  }
+  #hall .air-tabs button:hover,
+  #hall .air .air-save:hover {
+    background: #ffffff14;
+    color: var(--cream);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #hall .air-tail {
+    display: none;
+  }
+}
+@media (max-width: 1100px) {
+  #hall .air-tabs button {
+    padding-inline: 0.75em;
+  }
+  #hall .air .g-camera .g-pill {
+    padding-inline: 0.75em;
+  }
+  #hall .air .g-camera {
+    width: 26%;
+  }
+}
+@media (max-aspect-ratio: 6/5), (max-width: 890px) {
+  #hall .air-band {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 1vh;
+  }
+  #hall .air .g-camera {
+    width: 100%;
+    min-height: 4.8em;
+  }
+  #hall .air-tabs {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-content: space-evenly;
+  }
+  #hall .air-tabs button {
+    flex: 1;
+  }
+  #hall .air .g-book {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(200px, 1fr) auto;
+    align-items: start;
+    gap: 1.45vh;
+  }
+  #hall .air .g-book article {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 1.25vh 1.5em;
+    overflow: visible;
+  }
+  #hall .air .air-tools,
+  #hall .air .air-rail,
+  #hall .air .air-copy {
+    grid-column: 1 / -1;
+  }
+  #hall .air-actions {
+    flex-direction: column;
+    gap: 0.45em;
+    grid-column: 2;
+    grid-row: 2;
+  }
+  #hall .air .air-tile {
+    height: clamp(52px, 8vh, 140px);
+  }
+  #hall .air .g-book-text h1 {
+    font-size: 1.7em;
+    margin: 0.16em 0;
+  }
+  #hall .air-copy {
+    max-height: 13vh;
+  }
+}
+@media (max-width: 560px) {
+  #hall .air {
+    gap: 1.2vh;
+  }
+  #hall .air .air-title {
+    font-size: 1.14em;
+  }
+  #hall .air-tabs button i,
+  #hall .air .g-camera .g-pill i {
+    display: none;
+  }
+  #hall .air-tabs button {
+    padding: 0;
+    font-size: 0.92em;
+  }
+  #hall .air .air-rail,
+  #hall .air .air-reel {
+    gap: 0.4em;
+  }
+  #hall .air .g-book article {
+    gap: 0.75vh 0.7em;
+  }
+  #hall .air .g-book-text h1 {
+    font-size: 1.3em;
+  }
+  #hall .air .g-book-text p,
+  #hall .air .g-book article .g-pill {
+    font-size: 0.92em;
+  }
+}
+@media (max-width: 380px) {
+  #hall .air .air-rail,
+  #hall .air .air-reel {
+    gap: 2px;
+  }
+  #hall .air .air-title i {
+    display: none;
+  }
+}
+@media (max-height: 710px) and (orientation: portrait) {
+  #hall .air {
+    min-height: 600px;
+  }
+  #hall .air.reading {
+    min-height: 680px;
+  }
+}
+@media (max-height: 580px) and (orientation: landscape) {
+  #hall .air {
+    min-height: 460px;
+  }
+  #hall .air .g-book {
+    grid-template-columns: minmax(0, 1fr) minmax(285px, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+  #hall .air .g-book article {
+    display: flex;
+    overflow: auto;
+    align-items: stretch;
+  }
+  #hall .air-actions {
+    flex-direction: row;
+  }
+}

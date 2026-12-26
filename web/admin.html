@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>广大医院 · 互动展厅播控</title>
+    <title>广大医院 · 光影展厅 2.0 · 播控中心</title>
     <link rel="stylesheet" href="/assets/package/font/lucide.css" />
     <link rel="stylesheet" href="/assets/admin.css" />
     <link rel="stylesheet" href="/assets/hall/brand.css" />
@@ -14,24 +14,24 @@
     <script defer src="/assets/admin.js"></script>
   </head>
   <body>
-    <aside id="sidebar">
+    <aside id="sidebar" hidden>
       <div class="brand">
         <div class="brand-mark">广大医院</div>
-        <small>互动展厅 · 播控中心</small>
+        <small>光影展厅 2.0</small>
       </div>
-      <nav id="nav"></nav>
+      <nav id="nav" aria-label="管理功能"></nav>
       <div class="sidefoot">
         <a href="/display" target="_blank"
           ><i class="icon-external-link"></i>打开播放端</a
         >
       </div>
     </aside>
-    <div id="workspace">
+    <div id="workspace" class="login">
       <header>
-        <button id="menu" class="flat"><i class="icon-menu"></i></button
-        ><span id="crumb"></span><span class="gap"></span>
+        <button id="menu" class="flat" aria-label="管理菜单" aria-controls="sidebar"><i class="icon-menu"></i></button>
+        <span id="mast-mark"></span><span id="crumb"></span><span class="gap"></span>
         <span id="clock"></span><span class="divider"></span
-        ><button class="flat" id="profile"></button>
+        ><button class="flat" id="profile" title="退出登录"></button>
       </header>
       <main id="main"></main>
     </div>
