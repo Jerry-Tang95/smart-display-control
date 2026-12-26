@@ -664,7 +664,7 @@ def content(item: int, request: Request):
 
 
 AUDIO_TYPES = {
-    ".mp3": ("audio/mpeg", {"mp3"}),
+    ".mp3": ("audio/mpeg", {"mp3", "mp3float"}),
     ".wav": ("audio/wav", {"pcm_s16le", "pcm_s24le", "pcm_s32le", "pcm_f32le", "pcm_u8"}),
     ".m4a": ("audio/mp4", {"aac"}),
     ".ogg": ("audio/ogg", {"vorbis", "opus"}),

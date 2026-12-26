@@ -1,7 +1,6 @@
 """Exercise audio controls with short generated test signals and an isolated database."""
 import math
 import struct
-import time
 import wave
 
 from acceptance import command, login, wait
@@ -50,6 +49,11 @@ def test_music(lab):
     page.click('dialog form > button.primary')
     page.wait_for_selector("dialog",state="hidden")
     assert lab.admin.delete(f"/api/music/{second}").status==409
+    page.click('[data-action=previewScene][data-id="2"]')
+    page.check("#previewMusic")
+    page.click('dialog [data-action="following"]')
+    page.click('dialog [data-action="close"]')
+    assert tv.evaluate("background.paused")
     page.click('nav button[data-id="0"]')
     page.click('.cards [data-id="2"]')
     wait(lambda: tv.evaluate("trackId") == first and tv.evaluate("background.currentTime") > .4)
