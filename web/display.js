@@ -12,6 +12,13 @@ let applied = 0,
   busy = false;
 const pool = { IMG: [], VIDEO: [] };
 const background = new Audio();
+const exhibit = window.Guangda.host(() => {
+  // Keep the automatic timeline moving under the guest UI. Only its audio is suppressed.
+  background.muted = !!exhibit.page;
+  if (active?.tagName === "VIDEO")
+    active.muted = !!exhibit.page || state.muted || active.volume === 0;
+  report();
+});
 let trackId = null, musicError = "", musicAttempt = 0;
 let musicPlaying = false;
 const now = () => performance.now() / 1000;
@@ -31,19 +38,20 @@ async function send(path, data) {
   });
 }
 function report() {
-  if (!applied) return;
+  if (!applied || exhibit.pending) return;
   send("report", {
     version: applied,
+    hall: exhibit.page,
     id: active?.item.id,
     index,
     position: position(),
     duration: duration(),
     ended,
-    error: fault,
+    error: exhibit.error || fault,
     muted: active?.muted ?? state.muted,
     music: {
       id: trackId,
-      playing: musicPlaying && !background.paused && !background.ended && background.volume > 0,
+      playing: musicPlaying && !background.muted && !background.paused && !background.ended && background.volume > 0,
       error: musicError,
     },
   }).catch(() => {});
@@ -148,7 +156,7 @@ async function activate() {
   syncMusic();
   if (el.tagName === "VIDEO") {
     el.volume = (state.volume * state.master) / 10000;
-    el.muted = state.muted || el.volume === 0;
+    el.muted = !!exhibit.page || state.muted || el.volume === 0;
     if (state.paused) el.pause();
     else if (!ended) {
       try {
@@ -237,6 +245,7 @@ function receive(value) {
   if (state && value.version <= state.version) return;
   const change = value.cursor !== state?.cursor;
   state = value;
+  exhibit.sync(value);
   if (change) show(value.index);
   else if (!busy) activate();
 }
@@ -260,7 +269,8 @@ async function start() {
   setInterval(poll, 10000);
   setInterval(report, 2000);
 }
-document.addEventListener("click", () => {
+document.addEventListener("click", (event) => {
+  if (event.target.closest("#hall, #touchEntry")) return;
   if (!document.fullscreenElement)
     document.documentElement.requestFullscreen().catch(() => {});
   if (active) {

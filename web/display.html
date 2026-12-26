@@ -4,7 +4,9 @@
     name="viewport"
     content="width=device-width,initial-scale=1"
   />
-  <title>Smart Display</title>
+  <title>广大医院 · Smart Display</title>
+  <link rel="stylesheet" href="/assets/package/font/lucide.css" />
+  <link rel="stylesheet" href="/assets/hall/hall.css" />
   <style>
     * {
       cursor: none;
@@ -25,13 +27,13 @@
       font-size: 5vmin;
       letter-spacing: 0.15em;
     }
-    small {
+    #safe small {
       font-size: 1.8vmin;
       margin-top: 2em;
       opacity: 0.65;
     }
-    img,
-    video {
+    body > img,
+    body > video {
       position: fixed;
       inset: 0;
       width: 100%;
@@ -39,7 +41,22 @@
       opacity: 0;
       background: black;
     }
+    #touchEntry {
+      position: fixed; z-index: 5; right: 4vw; bottom: 5vh; cursor: pointer;
+      border: 1px solid #fff8; border-radius: 4em; color: #fff8e5;
+      padding: .75em 1.3em; font: 500 clamp(16px, 2.4vmin, 52px) "Microsoft YaHei", sans-serif;
+      background: #092c29d9; backdrop-filter: blur(14px); touch-action: manipulation;
+      box-shadow: 0 6px 30px #061d2433;
+    }
+    #touchEntry i {font-size:1.2em;vertical-align:middle;color:#f3d9a8;cursor:inherit}
+    #touchEntry:active {background:#22544e}
   </style>
   <div id="safe">SMART DISPLAY<small>欢迎莅临</small></div>
+  <button type="button" id="touchEntry" hidden><i class="icon-pointer"></i> 轻触探索 · 广大医院</button>
+  <main id="hall" aria-label="广大医院互动展厅" hidden></main>
+  <script src="/assets/hall/catalog.js"></script>
+  <script src="/assets/hall/studio.js"></script>
+  <script src="/assets/hall/app.js"></script>
+  <script src="/assets/hall/host.js"></script>
   <script src="/assets/display.js"></script>
 </html>

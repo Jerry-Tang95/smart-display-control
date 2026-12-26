@@ -1,0 +1,428 @@
+(() => {
+  "use strict";
+  const G = window.Guangda;
+  const {base,departments,sections} = G;
+  const h = value => String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const icon = name => `<i class="icon-${name}" aria-hidden="true"></i>`;
+  const b = (action, text, css="", attrs="") => `<button type="button" class="${css}" data-g="${action}" ${attrs}>${text}</button>`;
+  const pill = (action,text,ic,css="") => b(action,(ic?icon(ic):"")+text,"g-pill "+css);
+  const circle = (action,ic,label,attrs="") => b(action,icon(ic),"g-round",`aria-label="${label}" ${attrs}`);
+  const pad = n => String(n).padStart(2,"0");
+  const brand = `<svg aria-hidden="true" viewBox="0 0 52 52" fill="none" stroke="currentColor" stroke-width="1.9">
+    <path d="M26 49C13 44 6 34 5 21Q18 23 26 49ZM26 49C39 44 46 34 47 21Q34 23 26 49Z"/>
+    <path d="M26 48Q26 23 13 11Q7 29 26 48ZM26 48Q26 23 39 11Q45 29 26 48Z"/>
+    <path d="M26 43C26 28 12 21 26 3C40 21 26 28 26 43Z"/></svg><span>广大医院<small>GUANGDA HOSPITAL</small></span>`;
+  const src = (m,thumb=false) => m.art ? base+"art/"+m.art+".webp" : (thumb?"/thumb/":"/media/")+m.id;
+  function photo(m,cls="",alt="",thumb=false){
+    const split = m.side!==undefined;
+    return `<span class="g-photo ${cls} ${split?"half side"+m.side:""}"><img alt="${h(alt)}" draggable="false" src="${src(m,thumb)}"></span>`;
+  }
+  const badge = c => c.sample ? `<span class="g-badge">${c.kind==="doctors"?"AI 虚拟人物":c.kind==="hospital"?"AI 意境图":"AI 示意"}</span>` : "";
+  const guide = {
+    cases:"图像为 AI 生成的观察示例，不代表真实病例或治疗效果。",
+    doctors:"虚拟人物仅用于科室导览，实际医生与出诊信息请向院方确认。",
+    projects:"内容供面诊交流，具体项目、适用性和风险请与医生确认。",
+    hospital:"配图为 AI 生成的意境图，不代表院内实景。"
+  };
+  const routes = Object.keys(sections);
+  const clamp = (x,lo,hi)=>Math.min(hi,Math.max(lo,x));
+  G.ui = {h,icon,b,pill,circle,photo,clamp};
+  G.mount = function(root,config,host={},entry="home") {
+    const catalog = G.build(config);
+    const controller = new AbortController();
+    const listener = (node,name,fn,opts={})=>node.addEventListener(name,fn,{...opts,signal:controller.signal});
+    const q = selector=>root.querySelector(selector);
+    const questions = new Set();
+    const history = [];
+    let view = {page:entry}, cleanup, timer, last = performance.now(), priorFocus, startPoint, disposed=false;
+    const touch = () => {last = performance.now()};
+    root.hidden=false;
+    root.innerHTML = `<div class="g-shell">
+      <header class="g-top"></header>
+      <section class="g-main"></section>
+      <nav class="g-nav" aria-label="展厅栏目"></nav>
+    </div>
+    <div class="g-expire" aria-modal="true" role="dialog" aria-label="即将结束本次体验" hidden>
+      <div><h2>还在浏览吗？</h2><p><strong>15</strong> 秒后结束体验并清空选择</p>
+      <div class="g-row">${pill("finish","现在结束","x")}${pill("stay","继续浏览","arrow-right","gold")}</div></div>
+    </div>
+    <div class="g-toast" role="status" hidden></div>`;
+    const shell=q(".g-shell"), expire=q(".g-expire"), main=q(".g-main"), nav=q(".g-nav"), header=q(".g-top");
+    function notice(message) {
+      const toast=q(".g-toast");
+      toast.textContent=message;
+      toast.hidden=false;
+      clearTimeout(timer);
+      timer=setTimeout(()=>toast.hidden=true,2400);
+    }
+    function go(page,params={},replace=false) {
+      touch();
+      if(page==="home"&&!params.slide)history.length=0;
+      else if(!replace){
+        history.push({...view,scroll:main.scrollTop});
+        if(history.length>24)history.shift();
+      }
+      view={page,...params};
+      render();
+    }
+    function back(){
+      view=history.pop()||{page:"home"};
+      render();
+    }
+    function stopMedia(){
+      cleanup?.();
+      cleanup=null;
+      main.querySelectorAll("video").forEach(video=>{
+        video.pause();
+        video.removeAttribute("src");
+        video.load();
+      });
+    }
+    function dismiss(){
+      expire.hidden=true;
+      shell.inert=false;
+      clearTimeout(timer);
+      q(".g-toast").hidden=true;
+      touch();
+    }
+    function destroy(){
+      if(disposed)return;
+      disposed=true;
+      controller.abort();
+      clearInterval(clock);
+      clearTimeout(timer);
+      stopMedia();
+      questions.clear();
+      history.length=0;
+      root.replaceChildren();
+      root.hidden=true;
+      delete root.dataset.page;
+    }
+    function finish(){
+      if(disposed)return;
+      if(host.exit){
+        destroy();
+        host.exit();
+      } else {
+        dismiss();
+        questions.clear();
+        go("home");
+      }
+    }
+    function tick(){
+      if(disposed||(!host.exit && view.page==="home" && !questions.size && !view.slide))return;
+      const remaining=config.idle-Math.floor((performance.now()-last)/1000);
+      if(remaining<=0)return finish();
+      if(remaining<=15){
+        if(expire.hidden){
+          priorFocus=document.activeElement;
+          expire.hidden=false;
+          shell.inert=true;
+          q('[data-g="stay"]').focus({preventScroll:true});
+        }
+        expire.querySelector("strong").textContent=remaining;
+      }
+    }
+    function chrome() {
+      const home=view.page==="home", section=view.page;
+      const studio=["studio","mirror","model","light"].includes(section);
+      header.innerHTML=`<div class="g-row">
+        ${home?"":circle("back","arrow-left","返回")}
+        ${b("home",brand,"g-brand",'aria-label="广大医院首页"')}
+        ${host.draft?'<span class="g-badge">管理预览</span>':""}</div>
+        <div class="g-row">
+        ${b("list",icon("clipboard-list")+'<span>面诊清单</span>'+(questions.size?"<em>"+questions.size+"</em>":""),"g-ask",'aria-label="面诊清单"')}
+        ${!host.exit && home&&!questions.size?circle("fullscreen",document.fullscreenElement?"minimize-2":"maximize-2","切换全屏"):
+          pill("finish","结束体验","x","exit")}
+        </div>`;
+      nav.innerHTML=routes.map(key=>{
+        const [title,ic,en]=sections[key];
+        const active=key===section||(studio&&key==="studio");
+        return b(key,icon(ic)+`<span>${title}<small>${en}</small></span>`,"g-dock",active?'aria-current="page"':"");
+      }).join("");
+    }
+    const heroes=[
+      ["cover","光影之间","看见轮廓","从正面到侧面，探索同一张面孔的不同角度。","cases","探索案例"],
+      ["care","指尖轻转","立体观察","转动三维头模，看看颧骨与下颌骨的位置。","model","进入立体展台"],
+      ["city","在广州","走进广大","从西湾路开始，认识医院与四个科室。","hospital","了解医院"]
+    ];
+    function homePage(){
+      const n=view.slide||0;
+      const [art,title,accent,body,key,action]=heroes[n];
+      const secondary=n===0?pill("model","3D 立体展台","box","glass"):pill("doctors","认识医生","stethoscope","glass");
+      return `<div class="g-hero">
+        ${photo({art},"g-hero-pic")}<div class="g-shade"></div>
+        <div class="g-lead">
+          <div class="g-kicker">广大医院　/　互动展厅</div>
+          <h1>${title}<br><span>${accent}</span></h1>
+          <p>${body}</p>
+          <div class="g-row">${b(key,action+icon("arrow-right"),"g-pill gold")}${secondary}</div>
+        </div>
+        <div class="g-pages">
+          ${circle("slide:-1","chevron-left","上一张", 'data-step="-1"')}
+          <span>${pad(n+1)}</span><div class="g-rule"><i style="left:${n*100/3}%"></i></div><span>03</span>
+          ${circle("slide:1","chevron-right","下一张",'data-step="1"')}
+        </div>
+        <span class="g-credit">${n===0?"AI 形象示意":n===1?"AI 创意静物":"AI 城市意境图"}</span>
+      </div>`;
+    }
+    function heading(name,extra="") {
+      return `<div class="g-heading"><h1>${h(name)}</h1>${extra}</div>`;
+    }
+    function filters(){
+      const dept=view.dept||"";
+      return `<div class="g-filter" aria-label="按科室筛选">${Object.entries({"": "全部",...departments}).map(([id,label])=>
+        b("filter:"+id,label,"",`aria-pressed="${dept===id}"`)).join("")}</div>`;
+    }
+    const capacity=4;
+    function grid(){
+      const kind=view.page;
+      const entries=catalog[kind].filter(c=>!view.dept||view.dept===c.department);
+      const count=capacity, total=Math.ceil(entries.length/count);
+      const group=clamp(view.group||0,0,Math.max(0,total-1));
+      const shown=entries.slice(group*count,(group+1)*count);
+      const pager=total<2?"":`<div class="g-pager">${circle("group:-1","chevron-left","上一组",'data-step="-1"')}
+        <span>${pad(group+1)}　/　${pad(total)}</span>${circle("group:1","chevron-right","下一组",'data-step="1"')}</div>`;
+      const cards=shown.map(c=>{
+        const isDoc=kind==="doctors", dept=departments[c.department];
+        return b("detail:"+c.id,`${photo(c.media[0],"",c.title,true)}
+          ${badge(c)}<div class="g-card-copy">
+          <small>${h(isDoc?c.subtitle:dept)}</small>
+          <h2>${h(c.title)}</h2>
+          </div><span class="g-jump">${icon("arrow-up-right")}</span>`,"g-card");
+      }).join("");
+      return `<div class="g-gallery">
+        ${heading(sections[kind][0],filters())}
+        ${cards?`<div class="g-tiles" data-count="${shown.length}">${cards}</div>`:`<div class="g-empty">该科室还没有发布内容。${pill("filter:","查看全部","layers")}</div>`}
+        <div class="g-meta"><span>${shown.some(c=>c.sample)?guide[kind]:"详细信息以院方公示为准。"}</span>${pager}</div>
+      </div>`;
+    }
+    function projects(){
+      const dept=view.dept||"";
+      const all=catalog.projects.filter(c=>!dept||c.department===dept);
+      return `<div class="g-gallery">
+        ${heading("项目介绍",filters())}
+        <div class="g-projects">${all.map(c=>b("detail:"+c.id,`${photo(c.media[0],"","",true)}
+          <span><small>${departments[c.department]}</small>
+          <strong>${h(c.title)}</strong><span>${h(c.subtitle)}</span></span>${icon("chevron-right")}`,"g-project")).join("")||
+          '<div class="g-empty">该科室暂无项目</div>'}</div>
+        <div class="g-meta">${guide.projects}</div>
+      </div>`;
+    }
+    function hospital(){
+      const entries=catalog.hospital;
+      if(!entries.length)return heading("请先配置医院介绍");
+      const n=view.tab||0,c=entries[n];
+      const media=c.media[0];
+      return `<div class="g-story">
+        ${photo(media,"g-story-pic","",media.kind==="video")}<div class="g-shade"></div>
+        <article>
+          <div class="g-kicker">走进广大　/　${h(c.subtitle)}</div>
+          <h1>${h(c.title)}</h1><p>${h(c.body)}</p>
+          <div class="g-row">
+          ${c.sample?pill("projects","探索项目","layers","gold"):pill("detail:"+c.id,media.kind==="video"?"观看视频":"打开图集","expand","gold")}
+          ${pill("doctors","认识医生","stethoscope","glass")}</div>
+          ${c.sample?'<small>'+guide.hospital+'</small>':""}
+        </article>
+        <div class="g-rail">${entries.map((e,i)=>b("tab:"+i,`<span>${pad(i+1)}</span> ${h(e.title)}`,"",`aria-pressed="${i===n}"`)).join("")}</div>
+      </div>`;
+    }
+    const current=()=>catalog[view.page]?.[view.detail];
+    function galleryMedia(c) {
+      const all=c.media, index=view.index||0, item=all[index];
+      const paired=all.length>=2&&all[0].kind==="image"&&all[1].kind==="image";
+      const mode=view.mode||(paired?(c.slide?"split":"pair"):"one");
+      const caption=(m,i)=>h(m.caption||"画面 "+(i+1));
+      const img=(m,i)=>`<div class="g-frame">${photo(m,"",caption(m,i))}<span class="g-caption">${caption(m,i)}</span></div>`;
+      let display;
+      if(mode==="pair")display=img(all[0],0)+img(all[1],1);
+      else if(mode==="split")display=`<div class="g-split">
+        ${img(all[1],1)}${img(all[0],0)}
+        <span class="g-handle">${icon("chevrons-left-right")}</span>
+        <input type="range" min="0" max="100" value="50" aria-label="拖动比较两张画面"></div>`;
+      else if(item.kind==="video"){
+        display=`<video controls playsinline preload="metadata" controlslist="nodownload nofullscreen noremoteplayback" disablepictureinpicture poster="${src(item,true)}" src="${src(item)}"></video>`;
+      }else display=img(item,index);
+      const tools=[];
+      const choice=(act,text,on)=>b(act,text,"",`aria-pressed="${!!on}"`);
+      if(paired)tools.push(choice("mode:pair","并排",mode==="pair"),choice("mode:split","滑动对照",mode==="split"));
+      if(all.length>1)tools.push(...all.map((m,i)=>choice("media:"+i,(m.kind==="video"?icon("circle-play"):"")+caption(m,i),mode==="one"&&index===i)));
+      return `<div class="g-media ${view.full?"is-full":""} ${c.sample?"sample":""}">
+        <div class="g-viewport g-${mode}">${display}</div>
+        <div class="g-tools">${tools.join("")}
+          ${mode==="one"&&item.kind!=="video"?circle("zoom",view.zoom?"zoom-out":"zoom-in",view.zoom?"还原大小":"放大观察"):""}
+          ${circle("expand",view.full?"minimize-2":"expand",view.full?"收起画面":"放大画面")}
+        </div>
+        ${view.full?`<div class="g-full-caption">${h(c.title)} ${badge(c)}</div>`:""}
+      </div>`;
+    }
+    function links(c){
+      return ["cases","projects","doctors"].filter(k=>k!==c.kind).map(k=>{
+        const target=catalog[k].find(t=>c.topic!==undefined&&t.topic===c.topic);
+        if(!target&&!catalog[k].some(t=>t.department===c.department))return "";
+        const text={cases:"看相关案例",projects:"了解项目",doctors:"看科室医生"}[k];
+        return b(target?`related:${k}:${target.id}`:"department:"+k,icon(sections[k][1])+text,"g-link");
+      }).join("");
+    }
+    function detail(){
+      const c=current(),saved=questions.has(c.question);
+      const text=c.kind==="doctors"&&c.sample?"科室导览 · AI 虚拟人物":(departments[c.department]||"广大医院");
+      return `<div class="g-detail">
+        ${galleryMedia(c)}
+        <article>
+          <div class="g-kicker">${text}</div><h1>${h(c.title)}</h1>
+          <h3>${h(c.subtitle)}</h3><p>${h(c.body)}</p>
+          ${c.question?b("add",`<span>${h(c.question)}<small>${saved?"已加入 · 查看清单":"加入面诊清单"}</small></span>${icon(saved?"check":"plus")}`,"g-question"):""}
+          <div class="g-row">${c.kind==="hospital"?pill("hospital","回到医院介绍","landmark"):links(c)}
+          ${c.department==="jaw"?b("model",icon("box")+"3D 观察","g-link"):""}</div>
+          ${c.sample?`<small class="g-hint">${guide[c.kind]}</small>`:""}
+          <div class="g-next">${b("adjacent:-1",icon("arrow-left")+"上一条","","data-step='-1'")}
+            ${b("adjacent:1","下一条"+icon("arrow-right"),"","data-step='1'")}</div>
+        </article>
+      </div>`;
+    }
+    function listPage(){
+      const general=["有哪些不同选择，分别有什么限制和风险？","面诊前需要准备哪些资料？","后续复诊和护理如何安排？"];
+      const items=[...new Set([...questions,...general])];
+      return `<div class="g-list">
+        <div><div class="g-kicker">本次体验　/　已选 ${questions.size} 项</div>
+        <h1>面诊清单</h1>
+        <p>把想了解的问题留在这里，面诊时可以直接给医生看。结束后自动清空。</p>
+        <div class="g-row">${pill("cases","继续看案例","images","gold")}${questions.size?pill("clear","清空选择","trash-2"):""}</div></div>
+        <div class="g-items">${items.map((t,i)=>b("item:"+i,`${icon(questions.has(t)?"check":"plus")}<span>${h(t)}</span>`,"",`aria-pressed="${questions.has(t)}"`)).join("")}</div>
+      </div>`;
+    }
+    function render(){
+      stopMedia();
+      root.dataset.page=view.page;
+      root.classList.toggle("is-expanded",!!view.full);
+      chrome();
+      const pages={home:homePage,cases:grid,projects,doctors:grid,hospital,list:listPage};
+      main.innerHTML=current()?detail():pages[view.page]?.()||'';
+      if(!pages[view.page]){
+        cleanup=G.studio(main,view.page,{go,config,touch,notice,base});
+      }
+      const input=q(".g-split input");
+      if(input)input.oninput=()=>input.parentElement.style.setProperty("--cut",input.value+"%");
+      const frame=q(".g-one .g-frame");
+      if(frame&&view.zoom){
+        frame.classList.add("zoom");
+        frame.onpointermove=e=>{
+          const rect=frame.getBoundingClientRect();
+          frame.querySelector(".g-photo").style.transformOrigin=`${(e.clientX-rect.x)*100/rect.width}% ${(e.clientY-rect.y)*100/rect.height}%`;
+        };
+      }
+      main.scrollTop=view.scroll||0;
+      const selected=q('.g-rail button[aria-pressed="true"]');
+      if(selected)selected.parentElement.scrollLeft=selected.offsetLeft-selected.parentElement.offsetLeft-16;
+      host.report?.(view.page);
+    }
+    function toggle(t){
+      if(!t)return;
+      if(questions.has(t))questions.delete(t);
+      else if(questions.size<12)questions.add(t);
+      else notice("最多选择 12 个问题");
+    }
+    function act(command) {
+      if(disposed)return;
+      const [action,arg,sub]=command.split(":");
+      const n=Number(arg);
+      if(action==="stay"){dismiss();priorFocus?.focus({preventScroll:true});return}
+      if(action==="finish")return finish();
+      if(!expire.hidden)return;
+      const c=current();
+      if(action==="back"&&view.full){view.full=false;render();return}
+      if(action==="back")return back();
+      if(action==="fullscreen"){
+        const operation=document.fullscreenElement?document.exitFullscreen():root.requestFullscreen?.();
+        operation?.then(chrome).catch(()=>notice("可使用浏览器全屏模式"));
+        return;
+      }
+      if(action==="slide")return go("home",{slide:((view.slide||0)+n+heroes.length)%heroes.length},true);
+      if(action==="group"){
+        const total=Math.ceil(catalog[view.page].filter(e=>!view.dept||e.department===view.dept).length/capacity);
+        return go(view.page,{dept:view.dept,group:((view.group||0)+n+total)%total},true);
+      }
+      if(action==="tab")return go("hospital",{tab:n},true);
+      if(action==="filter")return go(view.page,{dept:arg},true);
+      if(action==="detail")return go(view.page,{detail:n,dept:view.dept});
+      if(action==="department")return go(arg,{dept:c.department});
+      if(action==="related")return go(arg,{detail:Number(sub),dept:c.department});
+      if(action==="adjacent"){
+        const set=catalog[view.page].filter(t=>!view.dept||t.department===view.dept);
+        const to=set[(set.indexOf(c)+n+set.length)%set.length];
+        return go(view.page,{detail:to.id,dept:view.dept},true);
+      }
+      if(action==="mode"||action==="media"){
+        view.mode=action==="mode"?arg:"one";
+        view.index=action==="mode"?0:n;
+        view.zoom=false;render();return;
+      }
+      if(action==="expand"||action==="zoom"){
+        if(action==="zoom")view.zoom=!view.zoom;
+        else view.full=!view.full;
+        render();return;
+      }
+      if(action==="add"){
+        if(questions.has(c.question))return go("list");
+        toggle(c.question);
+        if(questions.has(c.question)){
+          const btn=q('[data-g="add"]');
+          btn.querySelector("small").textContent="已加入 · 查看清单";
+          btn.querySelector("i").className="icon-check";
+          chrome();notice("已加入面诊清单");
+        }
+        return;
+      }
+      if(action==="clear"){questions.clear();render();return}
+      if(action==="item"){
+        toggle(q(`[data-g="item:${n}"] span`).textContent);render();return;
+      }
+      if(["home","list","model","mirror","light",...routes].includes(action)){
+        if(routes.includes(action))history.length=0;
+        go(action,{},routes.includes(action));
+      }
+    }
+    listener(root,"click",e=>{
+      const el=e.target.closest("[data-g]");
+      if(el){e.stopPropagation();act(el.dataset.g)}
+    });
+    listener(root,"contextmenu",e=>e.preventDefault());
+    listener(root,"error",e=>{
+      const el=e.target;
+      if(el.tagName==="IMG"){
+        el.parentElement.classList.add("unavailable");
+        el.hidden=true;
+      }else if(el.tagName==="VIDEO"&&!el.srcObject&&el.hasAttribute("src")){
+        notice("视频暂时无法播放，请尝试其他内容");
+      }
+    },{capture:true});
+    listener(root,"pointerdown",e=>{
+      if(expire.hidden)touch();
+      startPoint=null;
+      if(!e.isPrimary||e.target.closest("input,video,canvas,.g-tools,.g-rail,.g-split,.zoom"))return;
+      startPoint={x:e.clientX,y:e.clientY,id:e.pointerId};
+    },{passive:true});
+    listener(root,"pointerup",e=>{
+      if(!startPoint||e.pointerId!==startPoint.id)return;
+      const dx=e.clientX-startPoint.x,dy=e.clientY-startPoint.y;
+      startPoint=null;
+      if(Math.abs(dx)<65||Math.abs(dy)>Math.abs(dx)*0.55)return;
+      const target=q(`[data-step="${dx<0?1:-1}"]`);
+      if(target&&!view.full)act(target.dataset.g);
+    });
+    listener(root,"wheel",()=>{if(expire.hidden)touch()},{passive:true});
+    listener(document,"keydown",e=>{
+      if(!expire.hidden)return;
+      touch();
+      if(e.key==="Escape"){if(view.page==="home")finish();else act("back")}
+      if(e.target.matches("input,video")||view.full)return;
+      if(e.key==="ArrowRight"||e.key==="ArrowLeft")q(`[data-step="${e.key==="ArrowRight"?1:-1}"]`)?.click();
+    });
+    listener(document,"visibilitychange",()=>{if(document.hidden)finish()});
+    listener(window,"pagehide",finish);
+    const clock=setInterval(tick,500);
+    render();
+    return {destroy,finish};
+  };
+})();
