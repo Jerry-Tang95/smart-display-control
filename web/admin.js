@@ -350,16 +350,20 @@ function dashboard() {
       (scene?.items
         .map(
           (entry, i) =>
-            '<div class="item ' +
+            '<button type="button" data-action="preview" data-id="' +
+            entry.id +
+            '" class="item ' +
             (r.index === i ? "playing" : "") +
             '">' +
             thumb(entry.id) +
-            '<div><h3 class="ell">' +
+            '<span class="item-title"><strong class="ell">' +
             esc(entry.name) +
-            "</h3><small>" +
+            "</strong><small>" +
             itemTime(entry) +
             (r.index === i ? " · " + (r.ended ? "已结束" : r.paused ? "已暂停" : "播放中") : "") +
-            "</small></div></div>",
+            "</small></span>" +
+            icon("expand") +
+            "</button>",
         )
         .join("") || "") +
       "</div></section>";
@@ -617,13 +621,28 @@ function metadata(id) {
     .forEach((el) => (el.required = false));
 }
 function preview(id) {
-  const m = find(catalog.media, id);
+  // Operators receive the active playlist without the administrator's media catalog.
+  const m = find(catalog.media || [], id) || find(status.state.scene.items, id);
+  if (!m) return toast("素材已更新，请刷新后重试");
   dialog(
     esc(m.name),
     m.kind === "video"
-      ? '<video controls muted autoplay src="/media/' + id + '"></video>'
-      : '<div class="preview"><img src="/media/' + id + '"></div>',
+      ? '<video controls muted playsinline autoplay></video>'
+      : '<div class="preview"><img alt="" draggable="false"></div>',
   );
+  const media = modal.querySelector("img, video");
+  media.onerror = () => {
+    const message = document.createElement("p");
+    message.className = "preview-error";
+    message.textContent = "素材暂时无法预览，请检查网络或重新登录后再试。";
+    (media.closest(".preview") || media).replaceWith(message);
+  };
+  media.src = "/media/" + id;
+  modal.addEventListener("close", () => {
+    media.onerror = null;
+    media.pause?.();
+    media.removeAttribute("src");
+  }, { once: true });
 }
 
 function scenes() {

@@ -467,6 +467,9 @@ input[type="range"] {
 }
 .queue .item {
   display: flex;
+  justify-content: flex-start;
+  text-align: left;
+  touch-action: manipulation;
   align-items: center;
   gap: 12px;
   padding: 10px;
@@ -485,13 +488,28 @@ input[type="range"] {
   border-color: #b7ccff;
   background: #f3f7ff;
 }
+.queue .item-title {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.queue .item-title strong {
+  font-size: 15px;
+}
+.queue .item i {
+  flex: none;
+  color: var(--muted);
+  font-size: 16px;
+}
+.queue .item img {
+  pointer-events: none;
+  -webkit-touch-callout: none;
+  -webkit-user-drag: none;
+}
 .ell {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  min-width: 0;
-}
-.item div {
   min-width: 0;
 }
 #toast {
@@ -632,6 +650,15 @@ input[type="checkbox"] {
 }
 dialog .line {
   margin-bottom: 18px;
+}
+dialog .line h2 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+dialog .preview-error {
+  padding: 24px 0;
+  color: var(--muted);
+  text-align: center;
 }
 dialog video,
 dialog .preview {

@@ -19,7 +19,8 @@ def ack(lab, version, timeout=12):
 
 def login(lab, mobile=False):
     page = lab.browser.new_page(
-        viewport=dict(width=390, height=844) if mobile else dict(width=1440, height=960)
+        viewport=dict(width=390, height=844) if mobile else dict(width=1440, height=960),
+        has_touch=mobile,
     )
     page.on("pageerror", lambda error: print("ADMIN ERROR", error))
     page.goto(lab.url + "/admin")
@@ -84,6 +85,18 @@ def test_switches(lab, desktop, mobile):
     desktop.click("[data-action=auto]")
     wait(lambda: lab.get("status")["screen"]["report"]["scene"] == "日常营业")
     print("Mobile, desktop, auto PASS")
+
+
+def test_queue_preview(lab, mobile):
+    version = lab.get("status")["state"]["version"]
+    for item in (1, 4, 2):
+        mobile.locator(f'.queue [data-id="{item}"]').tap()
+        image = mobile.locator("dialog[open] img")
+        wait(lambda: image.evaluate("el => el.naturalWidth") == 1600)
+        assert image.get_attribute("src") == f"/media/{item}"
+        mobile.locator("dialog [data-action=close]").tap()
+    assert lab.get("status")["state"]["version"] == version
+    print("Touch previews of all three queue entries without changing TV state PASS")
 
 
 def test_media(lab, page):
@@ -215,6 +228,7 @@ if __name__ == "__main__":
         desktop = login(lab)
         mobile = login(lab, True)
         test_switches(lab, desktop, mobile)
+        test_queue_preview(lab, mobile)
         ids = test_media(lab, desktop)
         test_playback(lab, ids)
         test_disconnect(lab)
