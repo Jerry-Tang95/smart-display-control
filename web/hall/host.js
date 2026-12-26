@@ -11,7 +11,16 @@ window.Guangda.host = function(onChange) {
   };
   let session, state, request, consumed=0, retryTimer, activeItem, destination;
   const host={page:"", pending:false, error:"", sync, playing};
-  const available=()=>state?.hall?.enabled && ["默认播放","定时播放"].includes(state.mode);
+  const available=()=>state?.hall?.enabled && !state.hall.standby && ["默认播放","定时播放"].includes(state.mode);
+  function setAudio(video){
+    if(!video)return;
+    video.volume=state.master*state.volume/10000;
+    video.muted=state.muted||video.volume===0;
+    video.onvolumechange=()=>{
+      const limit=state.master*state.volume/10000;
+      if(video.volume>limit)video.volume=limit;
+    };
+  }
 
   function playing(item){
     activeItem=item;
@@ -59,6 +68,7 @@ window.Guangda.host = function(onChange) {
       entry.hidden=true;
       session=window.Guangda.mount(root,config,{
         detail,
+        setAudio,
         report:current=>{host.page=current;onChange()},
         exit:close
       },page);
@@ -79,6 +89,8 @@ window.Guangda.host = function(onChange) {
     if(!available() || prior?.hall?.revision!==value.hall.revision ||
        prior?.cursor!==value.cursor || prior?.paused!==value.paused)close();
     else {entry.hidden=!!session;playing(activeItem)}
+    if(session&&(prior.muted!==value.muted||prior.master!==value.master||prior.volume!==value.volume))
+      setAudio(root.querySelector(".g-media video"));
     const cue=value.cue;
     if(!cue||cue.serial<=consumed||!available())return;
     consumed=cue.serial;

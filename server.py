@@ -209,7 +209,8 @@ def hall_media(config):
 
 
 def hall_open(state):
-    return state.get("hall", {}).get("enabled") and state["mode"] in ("默认播放", "定时播放")
+    hall = state.get("hall", {})
+    return hall.get("enabled") and not hall.get("standby") and state["mode"] in ("默认播放", "定时播放")
 
 
 def hall_document(db, body):
@@ -350,6 +351,8 @@ def resolve(db, command=None, actor="调度"):
         index=0 if changed else old.get("index", 0),
         hall=hall_settings(db),
     )
+    if scene["id"] == int(setting(db, "standby")):
+        state["hall"]["standby"] = True
     if action in ("next", "prev", "replay"):
         report = json.loads(one(db, "SELECT report FROM devices WHERE id=?", DEVICE)[0])
         index = report.get("index", 0) if report.get("cursor") == state["cursor"] else state["index"]

@@ -14,8 +14,8 @@ const hallAdmin = (() => {
   };
   function controls(state,screen) {
     const enabled=state.hall?.enabled;
-    const ready=enabled&&["默认播放","定时播放"].includes(state.mode);
-    const info=!enabled?"尚未启用":!ready?"接管或活动播放期间暂停互动":!screen.online?"等待播放端上线":screen.report.hall?"当前正在浏览 · "+title(screen.report.hall):"轻触下方按钮，让大屏直接打开对应栏目";
+    const ready=enabled&&!state.hall.standby&&["默认播放","定时播放"].includes(state.mode);
+    const info=!enabled?"尚未启用":!ready?"接管、待机或活动播放期间暂停互动":!screen.online?"等待播放端上线":screen.report.hall?"当前正在浏览 · "+title(screen.report.hall):"轻触下方按钮，让大屏直接打开对应栏目";
     if(!ready&&!admin())return "";
     const actions=routes.map((key,i)=>btn(icon(G.sections[key]?.[1]||icons[key])+title(key),"exhibit",i,
        key===screen.report.hall?"primary":"")).join("");

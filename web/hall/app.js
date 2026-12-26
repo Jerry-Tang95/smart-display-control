@@ -77,6 +77,7 @@
       cleanup?.();
       cleanup=null;
       main.querySelectorAll("video").forEach(video=>{
+        video.onvolumechange=null;
         video.pause();
         video.removeAttribute("src");
         video.load();
@@ -381,6 +382,7 @@
       chrome();
       const pages={home:homePage,cases:grid,projects,doctors:grid,hospital,list:listPage};
       main.innerHTML=current()?detail():pages[view.page]?.()||'';
+      host.setAudio?.(q(".g-media video"));
       nav.inert=header.inert=!!view.full;
       const article=q(".g-detail article");
       if(article)article.inert=!!view.full;
