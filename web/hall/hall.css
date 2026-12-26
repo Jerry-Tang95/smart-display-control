@@ -129,24 +129,28 @@
   flex-wrap: nowrap;
 }
 #hall .g-brand {
+  width: clamp(164px, min(25vw, 43vh), 900px);
+  height: clamp(36px, min(4.3vw, 7.1vh), 158px);
   font: 600 1.66em/1 var(--serif);
-  letter-spacing: 0.14em;
-  gap: 0.4em;
   white-space: nowrap;
 }
-#hall .g-brand svg {
-  width: 1.72em;
-  height: 1.72em;
-  color: var(--gold);
-}
-#hall .g-brand small {
+#hall .g-brand > span {
   display: block;
-  font:
-    500 0.32em/1.1 "Segoe UI",
-    sans-serif;
-  color: var(--gold);
-  letter-spacing: 0.14em;
-  margin-top: 0.72em;
+  width: 100%;
+  height: 100%;
+}
+#hall .g-top > .g-row:first-child {
+  min-width: 0;
+  flex: 1;
+}
+#hall .g-top > .g-row:last-child {
+  flex: none;
+}
+@media (orientation: portrait) {
+  #hall .g-brand {
+    width: min(51vw, 630px);
+    height: min(9vw, 108px);
+  }
 }
 #hall .g-ask {
   font-size: 0.93em;
@@ -175,9 +179,6 @@
   }
 }
 @media (max-width: 359px) {
-  #hall .g-round + .g-brand svg {
-    display: none;
-  }
   #hall .g-top .g-row {
     gap: 0.25em;
   }

@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>广大医院 · 新安装迎宾演示</title>
+<link rel="stylesheet" href="../web/hall/brand.css">
 <style>
   :root{--gold:#f4d8a8;--paper:#fffaf0}
   *{box-sizing:border-box}
@@ -11,10 +12,7 @@
   section:target{display:block}
   .photo,.fade{position:absolute;inset:0;height:100%;width:100%;object-fit:cover;z-index:-2;object-position:75% 28%}
   .fade{z-index:-1;background:linear-gradient(90deg,#021e1ecc,#04252542 55%,transparent 76%),linear-gradient(transparent 60%,#001e1dc9)}
-  .brand{position:fixed;z-index:2;left:96px;top:70px;display:flex;align-items:center;gap:20px}
-  .brand strong{font:600 38px/1.08 SimSun,serif;letter-spacing:.18em}
-  .brand small{display:block;font:600 12px/1.2 "Segoe UI",sans-serif;letter-spacing:.21em;color:var(--gold);margin-top:10px}
-  svg{width:62px;color:var(--gold)}
+  .brand{position:fixed;z-index:2;left:6vw;top:7.5vh;width:29vw;height:4.45vw}
   .lead{position:absolute;left:108px;top:245px}
   .eyebrow{font-size:23px;letter-spacing:.22em;color:var(--gold);display:flex;align-items:center;gap:18px}
   .eyebrow:before{content:"";width:58px;height:1px;background:var(--gold)}
@@ -36,10 +34,7 @@
   @media (orientation:portrait) {
     body{font-size:32px}
     section{width:1080px;height:1920px;background:linear-gradient(160deg,#103c38,#082725 80%)}
-    .brand{left:72px;top:80px;gap:25px}
-    svg{width:76px}
-    .brand strong{font-size:48px}
-    .brand small{font-size:15px}
+    .brand{left:6vw;top:4.3vh;width:47vw;height:7.2vw}
     .photo{height:1340px;object-position:86% center}
     #city .photo{object-position:82% center}
     #care .photo{object-position:88% center}
@@ -62,14 +57,12 @@
 </style>
 </head>
 <body>
-<header class="brand">
-  <svg aria-hidden="true" viewBox="0 0 52 52" fill="none" stroke="currentColor" stroke-width="1.9">
-    <path d="M26 49C13 44 6 34 5 21Q18 23 26 49ZM26 49C39 44 46 34 47 21Q34 23 26 49Z"/>
-    <path d="M26 48Q26 23 13 11Q7 29 26 48ZM26 48Q26 23 39 11Q45 29 26 48Z"/>
-    <path d="M26 43C26 28 12 21 26 3C40 21 26 28 26 43Z"/>
-  </svg>
-  <strong>广大医院<small>GUANGDA HOSPITAL</small></strong>
-</header>
+<header class="brand"></header>
+<script src="../web/hall/catalog.js"></script>
+<script src="../web/hall/brand.js"></script>
+<script>
+  if (location.search === "?brand") window.Guangda.wordmark(document.querySelector(".brand"));
+</script>
 <section id="welcome">
   <img class="photo" alt="" src="../web/hall/art/cover.webp">
   <div class="fade"></div>

@@ -161,6 +161,7 @@ async function login() {
     '<button class="primary">' +
     (setup ? "创建并登录" : "登录") +
     "</button></form></div>";
+  window.Guangda.wordmark($("#login .brand-mark"), {}, true);
   main.querySelector("form").onsubmit = handle(async (e) => {
     e.preventDefault();
     await api("login", Object.fromEntries(new FormData(e.target)));
@@ -174,6 +175,7 @@ async function boot() {
     return login();
   }
   catalog = await api("catalog");
+  window.Guangda.wordmark($("#sidebar .brand-mark"), status.state.hall?.enabled ? status.state.hall : {}, true);
   $("#clock").textContent = date(status.now) + "  北京时间";
   $("#sidebar").hidden = false;
   $("#workspace").className = "";
@@ -198,6 +200,7 @@ async function refresh() {
     const value = await api("status");
     if (!status || value.now < status.now) return;
     status = value;
+    window.Guangda.wordmark($("#sidebar .brand-mark"), value.state.hall?.enabled ? value.state.hall : {}, true);
     $("#clock").textContent = date(status.now) + "  北京时间";
     const r = status.screen.report;
     if (pending && status.screen.online) {

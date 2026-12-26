@@ -6,6 +6,7 @@
   />
   <title>广大医院 · Smart Display</title>
   <link rel="stylesheet" href="/assets/package/font/lucide.css" />
+  <link rel="stylesheet" href="/assets/hall/brand.css" />
   <link rel="stylesheet" href="/assets/hall/hall.css" />
   <style>
     * {
@@ -36,8 +37,24 @@
       background: radial-gradient(ellipse at 65% 28%, #265954, #082725 70%);
       color: #f5dcaf;
     }
-    #safe.guangda span, #safe:not(.guangda) strong { display: none; }
-    #safe.guangda strong { font: 500 8vmin SimSun, serif; letter-spacing: .16em; }
+    #safe.guangda > span, #safe:not(.guangda) strong { display: none; }
+    #safe.guangda strong {
+      width: min(76vw, 100vh);
+      height: min(12vw, 16vh);
+      font: 500 8vmin SimSun, serif;
+    }
+    #safe .gd-wordmark {justify-content:center}
+    #safe .gd-wordmark > span {background-position:center}
+    #welcomeMark {
+      position: fixed;
+      left: max(6vw, 50vw - 78.22vh);
+      top: max(7.5vh, 50vh - 23.9vw);
+      width: min(29vw, 51.56vh);
+      height: min(4.45vw, 7.91vh);
+      font-size: min(2.6vw, 4.6vh);
+      pointer-events:none;
+      z-index: 2;
+    }
     body > img,
     body > video {
       position: fixed;
@@ -65,18 +82,27 @@
         content: var(--portrait);
         background: #082725;
       }
+      body:has(> img[data-welcome]:last-child) #welcomeMark {
+        left: max(6vw, 50vw - 24.75vh);
+        top: max(4.3vh, 50vh - 81.25vw);
+        width: min(47vw, 26.44vh);
+        height: min(7.2vw, 4.05vh);
+        font-size: min(4.5vw, 2.53vh);
+      }
       #touchActions {left:4vw;right:4vw;justify-content:center;gap:2vw}
       #touchActions button {font-size:clamp(14px,3.25vmin,48px)}
     }
     @media(max-width:430px){#touchActions button{padding:.62em .84em}}
   </style>
   <div id="safe"><span>SMART DISPLAY</span><strong>广大医院</strong><small>欢迎莅临</small></div>
+  <div id="welcomeMark" hidden></div>
   <div id="touchActions">
     <button type="button" id="moreEntry" hidden><i class="icon-arrow-up-right"></i> 查看详情</button>
     <button type="button" id="touchEntry" hidden><i class="icon-pointer"></i> 轻触探索 · 广大医院</button>
   </div>
   <main id="hall" aria-label="广大医院互动展厅" hidden></main>
   <script src="/assets/hall/catalog.js"></script>
+  <script src="/assets/hall/brand.js"></script>
   <script src="/assets/hall/studio.js"></script>
   <script src="/assets/hall/app.js"></script>
   <script src="/assets/hall/host.js"></script>

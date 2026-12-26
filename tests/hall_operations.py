@@ -12,6 +12,9 @@ from support import Lab
 
 def legacy(lab):
     current = lab.get("status")["state"]
+    # Leave the SSE connection and stop heartbeat writes before changing an
+    # isolated Windows WAL database to emulate an older installation.
+    lab.tv.goto("about:blank")
     lab.stop()
     # Simulate a pre-upgrade database: no new-install opt-in and no hall field
     # on the persisted playback snapshot. Never open the user's runtime database.
@@ -22,7 +25,7 @@ def legacy(lab):
         state.pop("hall")
         db.execute("UPDATE playback_state SET state=?", (json.dumps(state),))
     lab.start()
-    lab.tv.reload()
+    lab.tv.goto(lab.url + "/display")
     after = lab.get("status")["state"]
     ack(lab, after["version"])
     assert not lab.tv.locator("#touchEntry").is_visible()

@@ -130,6 +130,9 @@ def editor(lab, page):
         page.wait_for_selector("#he-settings")
         fit(page)
     page.check('[name="camera"]')
+    page.select_option('[name="logo"]', str(image))
+    page.check('[name="original"]')
+    page.wait_for_selector(".he-brand-preview .gd-plate[role=img]")
     page.uncheck('[name="sample-doctors"]')
     page.fill('[name="idle"]', "40")
     page.click('[data-he="new:doctors"]')
@@ -155,6 +158,8 @@ def editor(lab, page):
     page.wait_for_selector("dialog", state="hidden")
     page.wait_for_selector(".he-list .he-entry")
     draft = lab.get("hall")["draft"]
+    assert draft["logo"] == image and draft["original"] == 1
+    assert tv.request.get(f"/media/{image}").status == 403
     assert [m["id"] for m in draft["cards"][0]["media"]] == [image, video]
     assert draft["cards"][0]["media"][1]["caption"] == "介绍视频"
     assert not tv.request.get("/api/exhibit").json()["cards"]
@@ -162,6 +167,7 @@ def editor(lab, page):
         page.click(".he-preview")
     preview = popup.value
     guest(preview, "doctors")
+    preview.wait_for_selector(".g-brand .gd-plate[role=img]")
     assert preview.locator(".g-card h2").inner_text() == "演示角色 <A>"
     preview.close()
     # Same-specialty references are independent of presentation order.
@@ -189,6 +195,9 @@ def editor(lab, page):
     tv.wait_for_selector(".g-card")
     report(lab, "doctors")
     assert tv.locator(".g-card h2").inner_text() == "演示角色 <A>"
+    assert tv.locator(".g-brand .gd-plate span").evaluate(
+        "e=>e.style.backgroundImage"
+    ).endswith(f'/media/{image}")')
     guest(tv, "detail:0", "linked:projects")
     assert tv.locator(".g-detail h1").inner_text() == "肤质示意"
     guest(tv, "linked:doctors", "media:1")

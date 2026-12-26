@@ -2,6 +2,8 @@
 __pycache__/
 data/
 .test*/
+# Local hospital wordmark supplied for this installation only.
+/web/hall/wordmark.png
 *.log
 *.pid
 *.zip

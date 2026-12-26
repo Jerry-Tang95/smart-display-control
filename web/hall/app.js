@@ -14,10 +14,6 @@
   const circle = (action, ic, label, attrs = "") =>
     b(action, icon(ic), "g-round", `aria-label="${label}" ${attrs}`);
   const pad = (n) => String(n).padStart(2, "0");
-  const brand = `<svg aria-hidden="true" viewBox="0 0 52 52" fill="none" stroke="currentColor" stroke-width="1.9">
-    <path d="M26 49C13 44 6 34 5 21Q18 23 26 49ZM26 49C39 44 46 34 47 21Q34 23 26 49Z"/>
-    <path d="M26 48Q26 23 13 11Q7 29 26 48ZM26 48Q26 23 39 11Q45 29 26 48Z"/>
-    <path d="M26 43C26 28 12 21 26 3C40 21 26 28 26 43Z"/></svg><span>广大医院<small>GUANGDA HOSPITAL</small></span>`;
   const src = (m, thumb = false) =>
     m.art ? base + "art/" + m.art + ".webp" : (thumb ? "/thumb/" : "/media/") + m.id;
   function photo(m, cls = "", alt = "", thumb = false) {
@@ -39,6 +35,8 @@
   G.ui = { h, icon, b, pill, circle, photo, clamp };
   G.mount = function (root, config, host = {}, entry = "home") {
     const catalog = G.build(config);
+    const brand = document.createElement("span");
+    G.wordmark(brand, config);
     const controller = new AbortController();
     const listener = (node, name, fn, opts = {}) =>
       node.addEventListener(name, fn, { ...opts, signal: controller.signal });
@@ -166,7 +164,7 @@
       const studio = ["studio", "mirror", "model", "light", "browse"].includes(section);
       header.innerHTML = `<div class="g-row">
         ${home ? "" : circle("back", "arrow-left", "返回")}
-        ${b("home", brand, "g-brand", 'aria-label="广大医院首页"')}
+        ${b("home", "", "g-brand", 'aria-label="广大医院首页"')}
         ${host.draft ? '<span class="g-badge">管理预览</span>' : ""}</div>
         <div class="g-row">
         ${b("list", icon("clipboard-list") + "<span>面诊清单</span>" + (savedCount() ? "<em>" + savedCount() + "</em>" : ""), "g-ask", 'aria-label="面诊清单"')}
@@ -176,6 +174,7 @@
             : pill("finish", "结束体验", "x", "exit")
         }
         </div>`;
+      q(".g-brand").append(brand);
       nav.innerHTML = routes
         .map((key) => {
           const [title, ic, en] = sections[key];

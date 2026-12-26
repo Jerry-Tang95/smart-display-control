@@ -3,6 +3,7 @@ window.Guangda.host = function (onChange) {
   const root = document.querySelector("#hall");
   const entry = document.querySelector("#touchEntry");
   const extra = document.querySelector("#moreEntry");
+  const welcome = document.querySelector("#welcomeMark");
   const demo = {
     "广大医院 · 光影之间 · 演示": ["cases"],
     "走进广大 · 演示": ["hospital"],
@@ -61,6 +62,9 @@ window.Guangda.host = function (onChange) {
 
   function playing(item) {
     activeItem = item;
+    const trailer =
+      state?.hall?.welcome && item?.id === 5 && item.kind === "video" && item.name === "展厅巡览 · 演示";
+    welcome.hidden = !isWelcome(item) && !trailer;
     destination = state?.hall?.shortcuts?.[item?.id] || (isWelcome(item) ? demo[item.name] : null);
     extra.hidden = !available() || !!session || host.pending || !destination;
     if (extra.hidden) return;
@@ -136,6 +140,9 @@ window.Guangda.host = function (onChange) {
   function sync(value) {
     const prior = state;
     state = value;
+    const branding = state.hall?.enabled ? state.hall : {};
+    window.Guangda.wordmark(welcome, branding);
+    window.Guangda.wordmark(document.querySelector("#safe strong"), branding);
     document.querySelector("#safe").classList.toggle("guangda", !!state.hall?.enabled);
     if (
       !available() ||

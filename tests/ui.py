@@ -40,6 +40,7 @@ try:
     capture("phone-guide.png", full=False)
     page.locator("dialog [data-action=close]").click()
     print("Desktop admin, mobile control and four doctor examples PASS")
+    assert lab.tv.locator("#welcomeMark").is_visible()
     lab.tv.screenshot(path=out / "display.png")
     for width, height in [(3840, 2160), (1080, 1920)]:
         lab.tv.set_viewport_size(dict(width=width, height=height))
@@ -64,6 +65,7 @@ try:
     lab.tv.wait_for_selector("video", timeout=20000)
     lab.tv.wait_for_timeout(1300)
     assert lab.tv.evaluate("active.currentTime") > 0
+    assert lab.tv.locator("#welcomeMark").is_visible()
     lab.tv.screenshot(path=out / "tour.png")
     lab.tv.wait_for_selector('img[src^="/media/4?"]', timeout=15000)
     assert not errors, errors

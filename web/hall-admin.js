@@ -148,6 +148,12 @@ const hallAdmin = (() => {
     let saving = false;
     const list = () => config.cards;
     function render() {
+      const marks = [
+        [0, "本机默认院标"],
+        ...catalog.media
+          .filter((m) => m.enabled && m.kind === "image")
+          .map((m) => [m.id, (m.category || "素材") + " / " + m.name]),
+      ];
       const samples = columns
         .map((key) => check("sample-" + key, title(key), config.samples.includes(key)))
         .join("");
@@ -183,6 +189,14 @@ const hallAdmin = (() => {
            ${check("enabled", "在自动轮播时显示触屏入口", config.enabled)}
            ${check("camera", "允许顾客主动开启摄像头", config.camera)}
            ${field("idle", "无人操作后退出（秒）", config.idle, "number", 'min="30" max="600" step="1"')}
+           <div class="he-brand">
+             <div>
+               ${select("logo", "院标与标准字", marks, config.logo || 0)}
+               ${check("original", "深色画面使用原色白底", config.original)}
+             </div>
+             <div class="he-brand-preview"><div class="he-original"></div><div class="he-reverse"></div></div>
+             <small>可从素材管理选择已授权的横版院标。透明单色 PNG 适合反白显示，多色图建议勾选原色白底。正式发布后应用到互动页眉和内置迎宾画面。</small>
+           </div>
          </form>
          <small>摄像头默认关闭，每次使用前都需顾客确认。仅本机识别动作，退出时关闭设备并清空面诊清单。人工接管优先。</small>
          <div class="he-divider"></div>
@@ -199,7 +213,15 @@ const hallAdmin = (() => {
          <div class="he-list">${covers || "<small>还没有自定义卡片。可先预览内置内容，再添加院方审核过的资料。</small>"}</div>
        </section>`;
       root.querySelector("form").onsubmit = (e) => e.preventDefault();
+      function previewMark() {
+        const fields = root.querySelector("form").elements;
+        const brand = { logo: +fields.logo.value, original: +fields.original.checked };
+        G.wordmark(root.querySelector(".he-original"), brand, true);
+        G.wordmark(root.querySelector(".he-reverse"), brand);
+      }
+      previewMark();
       root.oninput = () => {
+        previewMark();
         root.querySelector(".he-dirty").textContent = "设置已变更，请先保存草稿再预览。";
         root.querySelector(".he-preview").hidden = true;
       };
@@ -209,6 +231,8 @@ const hallAdmin = (() => {
       if (!form.reportValidity()) return false;
       config.enabled = +form.elements.enabled.checked;
       config.camera = +form.elements.camera.checked;
+      config.logo = +form.elements.logo.value;
+      config.original = +form.elements.original.checked;
       config.idle = form.elements.idle.valueAsNumber;
       config.samples = columns.filter((k) => root.querySelector('[name="sample-' + k + '"]').checked);
       return true;

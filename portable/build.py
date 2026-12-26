@@ -48,11 +48,20 @@ def dependencies(cache):
     return archive, wheels
 
 
-def player(folder, archive, wheels):
+def player(folder, archive, wheels, with_local_brand=False):
     for name in ("run.py", "server.py", "scheduler.py", "seed.py", "requirements.txt"):
         shutil.copyfile(ROOT / name, folder / name)
     for name in ("web", "demo", "migrations"):
-        shutil.copytree(ROOT / name, folder / name, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+        shutil.copytree(
+            ROOT / name,
+            folder / name,
+            ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "wordmark.png"),
+        )
+    if with_local_brand:
+        mark = Path("web/hall/wordmark.png")
+        if not (ROOT / mark).is_file():
+            raise FileNotFoundError("The optional local brand file web/hall/wordmark.png is missing.")
+        shutil.copyfile(ROOT / mark, folder / mark)
     for name in ("Start.cmd", "Start-LAN.cmd", "Open-Admin.cmd", "Stop.cmd", "launcher.py"):
         shutil.copyfile(HERE / name, folder / name)
     shutil.copyfile(HERE / "Player.md", folder / "README.md")
@@ -110,6 +119,7 @@ def pack(folder, output):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", type=Path, default=ROOT / ".test-portable")
+    parser.add_argument("--with-local-brand", action="store_true", help="Include the local hospital PNG for private deployment")
     args = parser.parse_args()
     output = args.out.resolve()
     output.mkdir(exist_ok=True, parents=True)
@@ -117,7 +127,7 @@ def main():
     with tempfile.TemporaryDirectory(dir=output) as tmp:
         player_dir = Path(tmp) / "SmartDisplay-Player"
         player_dir.mkdir()
-        player(player_dir, archive, wheels)
+        player(player_dir, archive, wheels, args.with_local_brand)
         pack(player_dir, output / (player_dir.name + "-Windows-x64.zip"))
 
 

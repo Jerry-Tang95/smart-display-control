@@ -57,6 +57,12 @@ def test_player(player):
         try:
             run_cmd(player, "Start.cmd")
             assert page.goto(BASE + "/admin").ok
+            mark = player / "web/hall/wordmark.png"
+            if mark.is_file():
+                assert mark.read_bytes() == (ROOT / "web/hall/wordmark.png").read_bytes()
+                page.wait_for_selector("#login .gd-original[role=img]", timeout=10000)
+                assert page.request.get(BASE + "/assets/hall/wordmark.png").body() == mark.read_bytes()
+                print("Private package wordmark, source bytes and loaded login logo PASS")
             page.fill("[name=code]", (data / "setup.txt").read_text())
             for name, value in credentials.items():
                 page.fill(f"[name={name}]", value)
@@ -72,6 +78,13 @@ def test_player(player):
             assert screen["report"]["id"] == 1
             assert status()["state"]["hall"]["enabled"] == 1
             assert status()["state"]["hall"]["camera"] == 0
+            page.locator('[data-action="guide"]').click()
+            page.locator(".he-guide input").fill("整形外科医生")
+            page.locator("[data-guide]").click()
+            wait(lambda: status()["screen"]["report"].get("hall") == "doctors", 12)
+            page.locator('[data-action="exhibit"][data-id="7"]').click()
+            wait(lambda: not status()["screen"]["report"].get("hall"), 12)
+            print("Published doctor selected from phone guide in packaged player PASS")
             for target, index in (("doctors", 3), ("model", 6), ("", 7)):
                 page.click(f'[data-action="exhibit"][data-id="{index}"]')
                 wait(lambda: status()["screen"]["report"].get("hall") == target, 12)

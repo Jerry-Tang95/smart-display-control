@@ -61,6 +61,11 @@ def publish(lab):
         dict(idle=0),
         dict(idle=True),
         dict(camera=2),
+        dict(logo=-1),
+        dict(logo=True),
+        dict(logo=5),  # Video.
+        dict(logo=999999),
+        dict(original=2),
         dict(cards=[None]),
         dict(cards=[dict(item(mid), media=[])]),
         dict(cards=[item(mid + 9000)]),

@@ -207,7 +207,10 @@ def hall_live(db):
 
 
 def hall_media(config):
-    return {item["id"] for card in config["cards"] for item in card["media"]}
+    ids = {item["id"] for card in config["cards"] for item in card["media"]}
+    if config.get("logo"):
+        ids.add(config["logo"])
+    return ids
 
 
 def hall_open(state):
@@ -223,7 +226,13 @@ def hall_document(db, body):
         enabled=number(body.get("enabled"), 0, 1),
         idle=number(body.get("idle"), 30, 600),
         camera=number(body.get("camera"), 0, 1),
+        logo=number(body.get("logo", 0), 0, 2**53),
+        original=number(body.get("original", 0), 0, 1),
     )
+    if config["logo"] and not one(
+        db, "SELECT id FROM media WHERE id=? AND kind='image' AND enabled=1", config["logo"]
+    ):
+        fail("请重新选择可用的院标图片")
     cards, samples = body.get("cards"), body.get("samples")
     if not isinstance(samples, list) or any(key not in HALL_KINDS for key in samples):
         fail("内置栏目无效")
@@ -661,7 +670,7 @@ def save_hall(request: Request, body: dict):
                         fail("停用内置内容前请补齐对应栏目的展示资料")
             config["revision"] = edit + 1
             put(db, "hall_live", json.dumps(config, ensure_ascii=False))
-            settings = {k: config[k] for k in ("revision", "enabled", "camera", "idle")}
+            settings = {k: config[k] for k in ("revision", "enabled", "camera", "idle", "logo", "original")}
             settings["shortcuts"] = hall_shortcuts(config) if config["enabled"] else {}
             put(db, "hall_settings", json.dumps(settings))
             db.execute("DELETE FROM system_settings WHERE key='hall_draft'")
@@ -856,9 +865,12 @@ def content(item: int, request: Request):
         row = one(db, "SELECT * FROM media WHERE id=?", item)
         if not row:
             fail("素材不存在", 404)
+        state = current(db)[0]
+        branding = state.get("hall", {})
+        is_logo = branding.get("enabled") and branding.get("logo") == item
         try:
             account = user(db, request)
-            if account["role"] != "admin" and not one(
+            if account["role"] != "admin" and not is_logo and not one(
                 db,
                 """SELECT 1 FROM scene_items i JOIN scenes s ON s.id=i.scene
                 WHERE i.media=? AND s.enabled=1""",
@@ -869,8 +881,7 @@ def content(item: int, request: Request):
             if exc.status_code != 401:
                 raise
             device(db, request)
-            state = current(db)[0]
-            if (item not in [i["id"] for i in state["scene"]["items"]]
+            if (not is_logo and item not in [i["id"] for i in state["scene"]["items"]]
                     and not (hall_open(state) and item in hall_media(hall_live(db)))):
                 fail("未授权素材", 403)
         file = MEDIA / (row["filename"] + (".thumb.jpg" if thumb else ""))
