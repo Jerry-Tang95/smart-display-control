@@ -17,6 +17,11 @@ window.Guangda.scenePicker = function ({ current, submit, receive, refresh, exit
     entry.hidden = false;
     entryTimer = setTimeout(() => { entry.hidden = true; }, 5000);
   }
+  function playbackClick() {
+    // A background tap can dismiss a menu, but only an explicit button can open one.
+    if (!root.hidden) return close();
+    showEntry();
+  }
   function close() {
     clearTimeout(hideTimer);
     request?.abort();
@@ -227,5 +232,5 @@ window.Guangda.scenePicker = function ({ current, submit, receive, refresh, exit
   window.addEventListener("resize", () => { if (!root.hidden) position(); });
   window.addEventListener("pagehide", close);
   document.addEventListener("visibilitychange", () => { if (document.hidden) close(); });
-  return { toggle, close, sync };
+  return { playbackClick, toggle, close, sync };
 };

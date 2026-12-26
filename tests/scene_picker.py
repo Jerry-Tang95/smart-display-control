@@ -15,13 +15,57 @@ def choice(page, name):
     return page.locator(".scene-list").get_by_role("button", name=name, exact=True)
 
 
+def expect_entry(page):
+    assert page.is_visible("#sceneEntry") and page.is_hidden("#scenePicker")
+    assert page.locator("#sceneEntry").inner_text().strip() == "切换场景"
+    assert not page.locator(".scene-list button").count()
+
+
 def show(page):
     if page.is_visible("#hall"):
         guest(page, "scenes")
     else:
         page.mouse.click(120, 160)
+        expect_entry(page)
+        page.click("#sceneEntry")
     page.wait_for_selector(".scene-list button")
     page.locator(".scene-options").evaluate("row => Promise.all(row.getAnimations().map(a => a.finished))")
+
+
+def entry_gestures(page):
+    requests = []
+
+    def track(request):
+        if request.url.endswith(PICKER):
+            requests.append(request.method)
+
+    page.on("request", track)
+    page.mouse.move(400, 300)
+    page.wait_for_selector("#sceneEntry", state="hidden")
+    # Keep the mouse still so a pointer move cannot make a broken click look successful.
+    for _ in range(2):
+        page.mouse.down()
+        page.mouse.up()
+        expect_entry(page)
+    assert not requests
+    page.click("#sceneEntry")
+    page.wait_for_selector(".scene-list button")
+    assert requests == ["GET"] and page.is_hidden("#sceneEntry")
+    page.mouse.click(400, 300)
+    assert page.is_hidden("#scenePicker")
+
+    # A touch tap has no mouse hover. It must only reveal the button, even on repeat taps.
+    for _ in range(2):
+        drag(page, "#safe", [[(.5, .4)]])
+        expect_entry(page)
+    assert requests == ["GET"]
+    drag(page, "#sceneEntry", [[(.5, .5)]])
+    page.wait_for_selector(".scene-list button")
+    assert requests == ["GET", "GET"]
+    drag(page, "#safe", [[(.5, .4)]])
+    assert page.is_hidden("#scenePicker")
+    page.remove_listener("request", track)
+    print("Mouse and touch on playback reveal only the shortcut. Only the button fetches scenes PASS")
 
 
 def controls(lab):
@@ -44,6 +88,7 @@ def controls(lab):
     assert not device.get(PICKER).json()["unlocked"]
     print("Pairing, minimal directory, staff check and standby isolation PASS")
 
+    entry_gestures(page)
     video = lab.upload(ROOT / "demo/tour.mp4", "showroom.mp4", "video/mp4")
     scene = lab.get("catalog")["scenes"][0]
     lab.post("scenes", dict(scene, items=[dict(id=video, seconds=10)]))

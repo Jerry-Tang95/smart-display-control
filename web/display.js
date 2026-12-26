@@ -425,7 +425,7 @@ document.addEventListener("click", (event) => {
   if (active) {
     fault = "";
     activate();
-    picker.toggle();
+    picker.playbackClick();
   }
 });
 start().catch(() => setTimeout(start, 3000));
