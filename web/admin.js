@@ -477,13 +477,34 @@ function dialog(title, body, submit) {
   if (submit)
     modal.querySelector("form").onsubmit = handle(async (e) => {
       e.preventDefault();
-      const data = Object.fromEntries(new FormData(e.target));
-      for (const el of e.target.querySelectorAll("input[type=checkbox]"))
+      const form = e.target;
+      if (form.inert) return;
+      const data = Object.fromEntries(new FormData(form));
+      for (const el of form.querySelectorAll("input[type=checkbox]"))
         data[el.name] = +el.checked;
-      await submit(data);
-      modal.close();
-      await reload();
-      toast("已保存");
+      // Keep the saved list and the visible list in sync. Closing before reload
+      // lets a stale render erase a selection or preview the previous scene.
+      const close = modal.querySelector('[data-action="close"]');
+      const save = form.querySelector(":scope > button.primary");
+      const preventCancel = (event) => event.preventDefault();
+      modal.addEventListener("cancel", preventCancel);
+      form.inert = close.disabled = true;
+      save.textContent = "保存中…";
+      let saved = false;
+      try {
+        await submit(data);
+        saved = true;
+        await reload();
+        toast("已保存");
+      } catch (error) {
+        if (saved) throw Error("已保存，列表刷新失败，请重新打开页面查看");
+        throw error;
+      } finally {
+        modal.removeEventListener("cancel", preventCancel);
+        form.inert = close.disabled = false;
+        save.textContent = "保存";
+        if (saved && form.isConnected) modal.close();
+      }
     });
 }
 async function reload() {

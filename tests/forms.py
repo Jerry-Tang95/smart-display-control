@@ -24,14 +24,33 @@ def forms(lab):
     def save():
         page.locator("dialog form > button.primary").click()
         page.wait_for_selector("dialog", state="hidden")
-        page.wait_for_timeout(250)
 
     click("nav", 2)
     click("copy", 2)
     page.fill("dialog [name=name]", "测试复制")
     click("down", 0)
     page.locator("dialog #items input").first.fill("12")
-    save()
+    # Hold only the first read after saving. Users must not see a stale list
+    # while the saved scene is already available on the server.
+    page.evaluate("""() => {
+        const original = window.fetch;
+        window.fetch = async (...args) => {
+            if (args[0] === "/api/catalog") {
+                window.fetch = original;
+                await new Promise(resolve => window.resumeRead = resolve);
+            }
+            return original(...args);
+        };
+    }""")
+    page.locator("dialog form > button.primary").click()
+    wait(lambda: page.evaluate("typeof window.resumeRead === 'function'"))
+    assert page.locator("dialog[open] form[inert]").count() == 1
+    page.keyboard.press("Escape")
+    assert page.locator("dialog").is_visible()
+    page.evaluate("window.resumeRead()")
+    page.wait_for_selector("dialog", state="hidden")
+    assert page.get_by_text("测试复制", exact=True).first.is_visible()
+    print("Delayed catalogue refresh, duplicate-save guard and immediate post-save actions PASS")
     scene = lab.get("catalog")["scenes"][-1]
     assert scene["name"] == "测试复制"
     assert [item["id"] for item in scene["items"]] == [5, 2, 4]
