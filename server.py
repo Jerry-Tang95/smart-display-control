@@ -123,7 +123,7 @@ def scenes(db):
     for scene in result:
         scene["items"] = rows(
             db,
-            """SELECT m.id,m.name,m.kind,m.duration,i.seconds
+            """SELECT m.id,m.name,m.kind,m.duration,i.seconds,i.music_id
             FROM scene_items i JOIN media m ON i.media=m.id
             WHERE i.scene=? AND m.enabled=1 ORDER BY i.position""",
             scene["id"],
@@ -134,6 +134,44 @@ def scenes(db):
 def current(db):
     saved = one(db, "SELECT * FROM playback_state WHERE device=?", DEVICE)
     return json.loads(saved["state"]), saved["version"]
+
+
+def scene_music_ids(scene):
+    return {item.get("music_id") for item in scene.get("items", [])} | {scene.get("music_id")}
+
+
+def music_id(db, value):
+    if value is None or value == 0:
+        return None
+    mid = number(value, 1, 2**53)
+    if not one(db, "SELECT 1 FROM music WHERE id=?", mid):
+        fail("背景音乐不存在，请重新选择")
+    return mid
+
+
+def music_state(db, scene, previous, command):
+    music = previous or dict(
+        enabled=bool(scene.get("music_enabled")),
+        volume=scene.get("music_volume", 30),
+        loop=bool(scene.get("music_loop", 1)),
+        override=None,
+    )
+    if command and command["action"] == "music":
+        music = dict(music)
+        if "id" in command:
+            music["override"] = music_id(db, command["id"])
+        for field in ("enabled", "loop"):
+            if field in command:
+                music[field] = bool(number(command[field], 0, 1))
+        if "volume" in command:
+            music["volume"] = number(command["volume"], 0, 100)
+        if music["enabled"] and not (music["override"] or any(scene_music_ids(scene))):
+            fail("请先选择背景音乐")
+    return music
+
+
+def allowed_music(state):
+    return scene_music_ids(state["scene"]) | {state.get("music", {}).get("override")}
 
 
 def resolve(db, command=None, actor="调度"):
@@ -155,6 +193,8 @@ def resolve(db, command=None, actor="调度"):
             "insert": action == "insert",
             "until": now + minutes * 60 if minutes else None,
         }
+        if action == "insert":
+            manual["music_id"] = music_id(db, command.get("music_id"))
     scene_id = plans[0]["scene"] if plans else int(setting(db, "default"))
     mode = ("特殊活动" if plans[0]["special"] else "定时播放") if plans else "默认播放"
     if manual:
@@ -169,6 +209,8 @@ def resolve(db, command=None, actor="调度"):
             volume=100,
             fit="contain",
             fade=1,
+            music_id=manual.get("music_id"),
+            music_enabled=bool(manual.get("music_id")),
             items=[dict(item, seconds=10)] if item else [],
         )
     else:
@@ -197,6 +239,7 @@ def resolve(db, command=None, actor="调度"):
         paused=False if changed else old.get("paused", False),
         muted=bool(scene["muted"]) if changed else old.get("muted", True),
         volume=scene["volume"] if changed else old.get("volume", 100),
+        music=music_state(db, scene, None if changed else old.get("music"), command),
         cursor=old.get("cursor", 0) + int(changed),
         index=0 if changed else old.get("index", 0),
     )
@@ -214,7 +257,7 @@ def resolve(db, command=None, actor="调度"):
         state["muted"] = not state["muted"]
     elif action == "volume":
         state["volume"] = number(command["volume"], 0, 100)
-    elif action and action not in ("switch", "insert", "auto"):
+    elif action and action not in ("switch", "insert", "auto", "music"):
         fail("未知指令")
     if state != old or command:
         version += 1
@@ -278,11 +321,12 @@ async def security(request, call_next):
         ):
             return JSONResponse({"error": "来源校验失败"}, 403)
         if request.method == "POST":
-            maximum = LIMIT + 65536 if request.url.path == "/api/media" else 1024**2
+            uploading = request.url.path in ("/api/media", "/api/music")
+            maximum = LIMIT + 65536 if uploading else 1024**2
             length = request.headers.get("content-length", "")
             if not length.isdecimal() or int(length) > maximum:
                 return JSONResponse({"error": "文件或请求超过大小限制"}, 413)
-            if request.url.path == "/api/media":
+            if uploading:
                 try:
                     await asyncio.to_thread(check_upload, request)
                 except HTTPException as exc:
@@ -458,10 +502,15 @@ def catalog(request: Request):
     with transaction() as db:
         account = user(db, request)
         result = dict(
-            scenes=scenes(db), default=int(setting(db, "default")), standby=int(setting(db, "standby"))
+            scenes=scenes(db), default=int(setting(db, "default")), standby=int(setting(db, "standby")),
+            music=rows(db, "SELECT id,name,bytes,duration,created FROM music ORDER BY id DESC"),
         )
         if account["role"] == "operator":
             result["scenes"] = [s for s in result["scenes"] if s["enabled"] and s["id"] != result["standby"]]
+            tracks = allowed_music(current(db)[0])
+            for scene in result["scenes"]:
+                tracks.update(scene_music_ids(scene))
+            result["music"] = [track for track in result["music"] if track["id"] in tracks]
             return result
         plans = rows(db, "SELECT * FROM schedules ORDER BY special DESC,priority DESC,id")
         for p in plans:
@@ -490,6 +539,14 @@ def control(request: Request, body: dict):
         if body.get("action") in ("insert", "switch"):
             number(body.get("id"), 1, 2**53)
             number(body.get("minutes"), 0, 60)
+        if body["action"] == "music" and "id" in body and account["role"] != "admin":
+            number(body["id"], 0, 2**53)
+            approved = allowed_music(current(db)[0])
+            for scene in scenes(db):
+                if scene["enabled"] and scene["id"] != int(setting(db, "standby")):
+                    approved.update(scene_music_ids(scene))
+            if body["id"] and body["id"] not in approved:
+                fail("播控员只能使用已启用场景的音乐", 403)
         state = resolve(db, body, account["name"])
         return {"version": state["version"], "online": snapshot(db, account)["screen"]["online"]}
 
@@ -547,6 +604,10 @@ def report(request: Request, body: dict):
         items = state["scene"]["items"]
         if not body.get("error") and (index >= len(items) or items[index]["id"] != body.get("id")):
             fail("素材与播放指令不符")
+        music = body.get("music", {})
+        if not isinstance(music, dict) or (music.get("id") is not None and
+                number(music["id"], 1, 2**53) not in allowed_music(state)):
+            fail("背景音乐与播放指令不符")
         status = dict(
             version=version,
             cursor=state["cursor"],
@@ -560,9 +621,13 @@ def report(request: Request, body: dict):
             position=float(body.get("position", 0)),
             duration=float(body.get("duration", 0)),
             muted=bool(body.get("muted")),
+            music=dict(id=music.get("id"), playing=music.get("playing") is True,
+                       error=str(music.get("error", ""))[:160]),
         )
         if previous.get("version") != version or previous.get("error") != status["error"]:
             log(db, "展厅主屏", f"#{version} " + (status["error"] or "已执行 · " + status["scene"]))
+        if status["music"]["error"] and previous.get("music", {}).get("error") != status["music"]["error"]:
+            log(db, "展厅主屏", f"#{version} " + status["music"]["error"])
         db.execute("UPDATE devices SET seen=?,report=? WHERE id=?", (time.time(), json.dumps(status), DEVICE))
         return {"accepted": True}
 
@@ -594,6 +659,49 @@ def content(item: int, request: Request):
         if not file.is_file():
             fail("文件缺失", 404)
     return FileResponse(file, media_type="image/jpeg" if thumb else None)
+
+
+AUDIO_TYPES = {
+    ".mp3": ("audio/mpeg", {"mp3"}),
+    ".wav": ("audio/wav", {"pcm_s16le", "pcm_s24le", "pcm_s32le", "pcm_f32le", "pcm_u8"}),
+    ".m4a": ("audio/mp4", {"aac"}),
+    ".ogg": ("audio/ogg", {"vorbis", "opus"}),
+}
+
+
+@app.get("/music/{item}")
+def audio_content(item: int, request: Request):
+    with transaction() as db:
+        try:
+            account = user(db, request)
+            limited = account["role"] != "admin"
+        except HTTPException as exc:
+            if exc.status_code != 401:
+                raise
+            device(db, request)
+            limited = True
+        if limited and item not in allowed_music(current(db)[0]):
+            fail("未授权背景音乐", 403)
+        row = one(db, "SELECT filename FROM music WHERE id=?", item)
+        if not row or not (MEDIA / row[0]).is_file():
+            fail("音乐文件缺失", 404)
+        path = MEDIA / row[0]
+    return FileResponse(path, media_type=AUDIO_TYPES[path.suffix][0])
+
+
+def inspect_audio(path, suffix, mime):
+    expected, codecs = AUDIO_TYPES[suffix]
+    aliases = {".wav": "audio/x-wav", ".m4a": "audio/x-m4a"}
+    if not mime or mime not in {expected, "application/octet-stream", aliases.get(suffix)}:
+        fail("文件类型与音乐格式不符")
+    with av.open(str(path)) as audio:
+        if not audio.streams.audio or audio.streams.video or not audio.duration or audio.duration <= 0:
+            fail("请上传独立音频文件")
+        stream = audio.streams.audio[0]
+        if stream.codec_context.name not in codecs:
+            fail("音频编码不兼容，请导出为 MP3 或 WAV")
+        next(audio.decode(stream))
+        return audio.duration / 1000000
 
 
 def inspect_media(path, suffix, mime):
@@ -644,6 +752,7 @@ def folder_name(value):
     return value.strip()
 
 
+@app.post("/api/music")
 @app.post("/api/media")
 def upload(request: Request, file: UploadFile, category: str = Form("")):
     with transaction() as db:
@@ -651,6 +760,9 @@ def upload(request: Request, file: UploadFile, category: str = Form("")):
     name = label(file.filename, 180)
     category = folder_name(category)
     suffix = Path(name).suffix.lower()
+    is_music = request.url.path == "/api/music"
+    if is_music and suffix not in AUDIO_TYPES:
+        fail("请选择 MP3、WAV、M4A 或 OGG 文件")
     if any(ch in name for ch in "/\\:") or not file.size or file.size > LIMIT:
         fail("文件名或大小不符合限制")
     target = MEDIA / (secrets.token_hex(20) + suffix)
@@ -660,7 +772,10 @@ def upload(request: Request, file: UploadFile, category: str = Form("")):
         with temp.open("xb") as out:
             shutil.copyfileobj(file.file, out)
         try:
-            kind, width, height, duration = inspect_media(temp, suffix, file.content_type)
+            if is_music:
+                duration = inspect_audio(temp, suffix, file.content_type)
+            else:
+                kind, width, height, duration = inspect_media(temp, suffix, file.content_type)
         except (
             OSError,
             ValueError,
@@ -669,15 +784,22 @@ def upload(request: Request, file: UploadFile, category: str = Form("")):
             av.FFmpegError,
             SyntaxError,
         ):
-            fail("文件无法解码，请重新导出图片或 MP4 H.264 + AAC")
+            fail("音乐无法解码，请重新导出为 MP3 或 WAV" if is_music else "文件无法解码，请重新导出图片或 MP4 H.264 + AAC")
         with transaction() as db:
             user(db, request, True)
             if (
-                one(db, "SELECT coalesce(sum(bytes),0) FROM media")[0] + file.size > QUOTA
+                one(db, "SELECT coalesce(sum(bytes),0) FROM (SELECT bytes FROM media UNION ALL SELECT bytes FROM music)")[0] + file.size > QUOTA
                 or shutil.disk_usage(DATA).free < 512 * 1024**2
             ):
                 fail("存储空间不足")
             temp.replace(target)
+            if is_music:
+                item = db.execute(
+                    "INSERT INTO music(filename,name,bytes,duration,created) VALUES(?,?,?,?,?)",
+                    (target.name, name, file.size, duration, time.time()),
+                ).lastrowid
+                log(db, account["name"], "上传背景音乐 " + name)
+                return {"id": item}
             preview.replace(str(target) + ".thumb.jpg")
             item = db.execute(
                 """INSERT INTO media(filename,name,kind,bytes,width,height,duration,created,category)
@@ -713,6 +835,12 @@ def save_scene(db, body):
     )
     if any(flag not in (0, 1) for flag in (fields[1], fields[2], fields[4], fields[5])):
         fail("场景开关无效")
+    track = music_id(db, body.get("music_id"))
+    enabled = number(body.get("music_enabled", 0), 0, 1)
+    music_volume = number(body.get("music_volume", 30), 0, 100)
+    music_loop = number(body.get("music_loop", 1), 0, 1)
+    if enabled and not (track or any(item.get("music_id") for item in items)):
+        fail("请先为场景或单条素材选择背景音乐")
     scene = number(body.get("id", 0), 0, 2**53)
     if scene:
         existing = one(db, "SELECT revision FROM scenes WHERE id=?", scene)
@@ -735,12 +863,15 @@ def save_scene(db, body):
         scene = db.execute(
             "INSERT INTO scenes(name,enabled,loop,fit,fade,muted,volume) VALUES(?,?,?,?,?,?,?)", fields
         ).lastrowid
+    db.execute("UPDATE scenes SET music_id=?,music_enabled=?,music_volume=?,music_loop=? WHERE id=?",
+               (track, enabled, music_volume, music_loop, scene))
     for index, item in enumerate(items):
         mid = number(item["id"], 1, 2**53)
         if not one(db, "SELECT 1 FROM media WHERE id=? AND enabled=1", mid):
             fail("素材已停用或不存在")
         db.execute(
-            "INSERT INTO scene_items VALUES(?,?,?,?)", (scene, index, mid, number(item["seconds"], 1, 86400))
+            "INSERT INTO scene_items(scene,position,media,seconds,music_id) VALUES(?,?,?,?,?)",
+            (scene, index, mid, number(item["seconds"], 1, 86400), music_id(db, item.get("music_id")))
         )
     return name
 
@@ -844,6 +975,11 @@ def update(resource: str, request: Request, body: dict):
                 if affected.rowcount != len(ids):
                     fail("有素材已被删除，请刷新后重试", 409)
                 message = f"移动 {len(ids)} 份素材到文件夹 {category}"
+            elif resource == "music-name":
+                mid = music_id(db, body["id"])
+                name = label(body["name"])
+                db.execute("UPDATE music SET name=? WHERE id=?", (name, mid))
+                message = "修改音乐名称 " + name
             elif resource == "metadata":
                 mid = number(body["id"], 1, 2**53)
                 if not one(db, "SELECT 1 FROM media WHERE id=?", mid):
@@ -861,7 +997,7 @@ def update(resource: str, request: Request, body: dict):
                 message = "编辑素材 " + name
             else:
                 fail("未知操作", 404)
-        except (KeyError, TypeError, ValueError, OverflowError, sqlite3.IntegrityError):
+        except (KeyError, TypeError, ValueError, AttributeError, OverflowError, sqlite3.IntegrityError):
             fail("请检查输入、名称或关联数据")
         log(db, account["name"], message)
         return resolve(db)
@@ -885,6 +1021,17 @@ def remove(resource: str, item: int, request: Request):
             if not row:
                 fail("素材不存在", 404)
             db.execute("DELETE FROM media WHERE id=?", (item,))
+        elif resource == "music":
+            refs = rows(db, """SELECT name FROM scenes WHERE music_id=? OR id IN
+                       (SELECT scene FROM scene_items WHERE music_id=?)""", item, item)
+            if refs:
+                fail("音乐关联场景：" + "、".join(r["name"] for r in refs), 409)
+            if item in allowed_music(current(db)[0]):
+                fail("音乐正在使用，请先切换场景或取消选择", 409)
+            row = one(db, "SELECT filename FROM music WHERE id=?", item)
+            if not row:
+                fail("音乐不存在", 404)
+            db.execute("DELETE FROM music WHERE id=?", (item,))
         elif resource == "schedules":
             db.execute("DELETE FROM schedules WHERE id=?", (item,))
         else:
@@ -894,6 +1041,8 @@ def remove(resource: str, item: int, request: Request):
     if resource == "media":
         for suffix in ("", ".thumb.jpg"):
             (MEDIA / (row[0] + suffix)).unlink(missing_ok=True)
+    elif resource == "music":
+        (MEDIA / row[0]).unlink(missing_ok=True)
     return {"ok": True}
 
 
@@ -918,8 +1067,8 @@ def backup(db):
             copy.commit()
             copy.execute("PRAGMA journal_mode=DELETE")
         files = [folder / "snapshot.db"]
-        for row in db.execute("SELECT filename FROM media"):
-            for suffix in ("", ".thumb.jpg"):
+        for row in db.execute("SELECT filename,1 FROM media UNION ALL SELECT filename,0 FROM music"):
+            for suffix in ("", ".thumb.jpg") if row[1] else ("",):
                 filename = row[0] + suffix
                 shutil.copyfile(MEDIA / filename, folder / filename)
                 files.append(folder / filename)
@@ -971,17 +1120,16 @@ def restore(request: Request, body: dict):
                 if Path(file).name != file or checksum(folder / file) != sha:
                     fail("备份校验失败")
             db.execute("ATTACH DATABASE ? AS saved", (str(folder / "snapshot.db"),))
-            if (
-                one(db, "PRAGMA saved.integrity_check")[0] != "ok"
-                or one(db, "PRAGMA saved.user_version")[0] != one(db, "PRAGMA user_version")[0]
-            ):
+            saved_version = one(db, "PRAGMA saved.user_version")[0]
+            if one(db, "PRAGMA saved.integrity_check")[0] != "ok" or saved_version not in (1, 2):
                 fail("数据库版本或完整性校验失败")
             before = backup(db)
-            prior = rows(db, "SELECT filename FROM media")
+            prior = rows(db, "SELECT filename,1 AS thumb FROM media UNION ALL SELECT filename,0 FROM music")
             version = current(db)[1]
             tables = (
                 "users",
                 "media",
+                "music",
                 "scenes",
                 "scene_items",
                 "schedules",
@@ -992,17 +1140,25 @@ def restore(request: Request, body: dict):
             for table in ("sessions", *reversed(tables)):
                 db.execute(f"DELETE FROM main.{table}")
             for table in tables:
-                db.execute(f"INSERT INTO main.{table} SELECT * FROM saved.{table}")
-            for row in rows(db, "SELECT id,filename FROM media"):
-                filename = row["filename"]
-                if not re.fullmatch(r"(?:demo[0-3]|tour|[a-f0-9]{40})\.(?:jpe?g|webp|png|mp4)", filename):
-                    fail("备份包含无效路径")
-                replacement = secrets.token_hex(20) + Path(filename).suffix
-                for suffix in ("", ".thumb.jpg"):
-                    if filename + suffix not in manifest:
-                        fail("备份缺少媒体文件")
-                    shutil.copyfile(folder / (filename + suffix), MEDIA / (replacement + suffix))
-                db.execute("UPDATE media SET filename=? WHERE id=?", (replacement, row["id"]))
+                if saved_version == 1 and table == "music":
+                    continue
+                columns = ",".join(r["name"] for r in rows(db, f"PRAGMA main.table_info({table})")
+                                   if saved_version == 2 or not r["name"].startswith("music_"))
+                db.execute(f"INSERT INTO main.{table} ({columns}) SELECT {columns} FROM saved.{table}")
+            for table in ("media", "music"):
+                for row in rows(db, f"SELECT id,filename FROM {table}"):
+                    filename = row["filename"]
+                    valid = re.fullmatch(r"(?:demo[0-3]|tour|[a-f0-9]{40})\.(?:jpe?g|webp|png|mp4)", filename)
+                    if table == "music":
+                        valid = re.fullmatch(r"[a-f0-9]{40}\.(?:mp3|wav|m4a|ogg)", filename)
+                    if not valid:
+                        fail("备份包含无效路径")
+                    replacement = secrets.token_hex(20) + Path(filename).suffix
+                    for suffix in ("", ".thumb.jpg") if table == "media" else ("",):
+                        if filename + suffix not in manifest:
+                            fail("备份缺少媒体文件")
+                        shutil.copyfile(folder / (filename + suffix), MEDIA / (replacement + suffix))
+                    db.execute(f"UPDATE {table} SET filename=? WHERE id=?", (replacement, row["id"]))
             db.execute("UPDATE devices SET seen=0,report='{}'")
             db.execute(
                 "UPDATE playback_state SET version=?,state=json_set(state,'$.cursor',?)",
@@ -1014,7 +1170,7 @@ def restore(request: Request, body: dict):
         except (OSError, sqlite3.Error, ValueError, TypeError):
             fail("恢复失败，请检查备份和磁盘空间")
     for row in prior:
-        for suffix in ("", ".thumb.jpg"):
+        for suffix in ("", ".thumb.jpg") if row["thumb"] else ("",):
             (MEDIA / (row["filename"] + suffix)).unlink(missing_ok=True)
     return {"backup": before}
 

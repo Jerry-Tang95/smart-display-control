@@ -11,6 +11,8 @@ let applied = 0,
   ended = false,
   busy = false;
 const pool = { IMG: [], VIDEO: [] };
+const background = new Audio();
+let trackId = null, musicError = "", musicAttempt = 0;
 const now = () => performance.now() / 1000;
 const duration = () =>
   active?.tagName === "VIDEO" ? active.duration : active?.item.seconds || 0;
@@ -38,8 +40,56 @@ function report() {
     ended,
     error: fault,
     muted: active?.muted ?? state.muted,
+    music: {
+      id: trackId,
+      playing: !background.paused && !background.ended && background.volume > 0,
+      error: musicError,
+    },
   }).catch(() => {});
 }
+function syncMusic() {
+  const config = state.music;
+  const selected = active && config?.enabled
+    ? config.override || active.item.music_id || state.scene.music_id || null
+    : null;
+  if (selected !== trackId) {
+    musicAttempt++;
+    background.pause();
+    background.removeAttribute("src");
+    background.load();
+    trackId = selected;
+    musicError = "";
+    if (trackId) background.src = "/music/" + trackId;
+  }
+  if (!trackId) return;
+  background.loop = config.loop;
+  background.volume = (config.volume * state.master) / 10000;
+  if (state.paused || ended || !background.volume) {
+    musicAttempt++;
+    background.pause();
+    musicError = "";
+    return;
+  }
+  if (!background.paused || (background.ended && !config.loop)) return;
+  const attempt = ++musicAttempt;
+  background.play().then(() => {
+    if (attempt !== musicAttempt) return;
+    musicError = "";
+    report();
+  }).catch(error => {
+    if (attempt !== musicAttempt || error.name === "AbortError") return;
+    musicError = error.name === "NotAllowedError"
+      ? "背景音乐需要在播放端点击一次以启用声音"
+      : "背景音乐无法播放，请检查文件或重新选择";
+    report();
+  });
+}
+background.onended = report;
+background.onerror = () => {
+  if (!trackId) return;
+  musicError = "背景音乐加载失败，请检查文件";
+  report();
+};
 function preload(item) {
   const tag = item.kind === "video" ? "VIDEO" : "IMG";
   const el = pool[tag].pop() || document.createElement(tag);
@@ -78,6 +128,7 @@ function advance() {
   if (busy || state.paused) return;
   if (!state.scene.loop && index === state.scene.items.length - 1) {
     ended = true;
+    syncMusic();
     report();
     return;
   }
@@ -88,6 +139,7 @@ async function activate() {
   if (!active || busy) return;
   const el = active,
     version = state.version;
+  syncMusic();
   if (el.tagName === "VIDEO") {
     el.volume = (state.volume * state.master) / 10000;
     el.muted = state.muted || el.volume === 0;
@@ -126,6 +178,7 @@ async function show(target, failures = 0) {
     next = null;
     release(active);
     active = null;
+    syncMusic();
     fault = "无可用素材，已启用保底画面";
     applied = state.version;
     busy = false;
@@ -204,7 +257,7 @@ async function start() {
 document.addEventListener("click", () => {
   if (!document.fullscreenElement)
     document.documentElement.requestFullscreen().catch(() => {});
-  if (active?.tagName === "VIDEO") {
+  if (active) {
     fault = "";
     activate();
   }

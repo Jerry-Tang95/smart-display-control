@@ -1,0 +1,16 @@
+BEGIN;
+CREATE TABLE music (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  filename TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL,
+  bytes INTEGER NOT NULL CHECK(bytes > 0),
+  duration REAL NOT NULL CHECK(duration > 0),
+  created REAL NOT NULL
+);
+ALTER TABLE scenes ADD COLUMN music_id INTEGER REFERENCES music(id);
+ALTER TABLE scenes ADD COLUMN music_enabled INTEGER NOT NULL DEFAULT 0 CHECK(music_enabled IN (0,1));
+ALTER TABLE scenes ADD COLUMN music_volume INTEGER NOT NULL DEFAULT 30 CHECK(music_volume BETWEEN 0 AND 100);
+ALTER TABLE scenes ADD COLUMN music_loop INTEGER NOT NULL DEFAULT 1 CHECK(music_loop IN (0,1));
+ALTER TABLE scene_items ADD COLUMN music_id INTEGER REFERENCES music(id);
+PRAGMA user_version=2;
+COMMIT;

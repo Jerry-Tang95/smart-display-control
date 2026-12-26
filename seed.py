@@ -35,7 +35,7 @@ def seed(db, media):
             (name,),
         ).lastrowid
         for pos, item in enumerate(playlist):
-            db.execute("INSERT INTO scene_items VALUES(?,?,?,?)", (scene, pos, item, 15))
+            db.execute("INSERT INTO scene_items(scene,position,media,seconds) VALUES(?,?,?,?)", (scene, pos, item, 15))
     db.execute("INSERT INTO system_settings VALUES('default','1'),('standby','7'),('volume','100')")
 
 

@@ -9,6 +9,7 @@ const pages = [
   ["设备管理", "monitor"],
   ["系统设置", "settings"],
   ["操作日志", "file-clock"],
+  ["背景音乐", "music-2"],
 ];
 let page = 0,
   catalog,
@@ -200,7 +201,7 @@ async function refresh() {
     const r = status.screen.report;
     if (pending && status.screen.online) {
       if (r.version === pending) {
-        toast(r.error || "电视已确认执行");
+        toast(r.error || r.music?.error || "电视已确认执行");
         pending = null;
       } else if (status.state.version > pending) {
         toast("指令已被更新的操作替代");
@@ -218,7 +219,7 @@ async function refresh() {
     }
   }
 }
-async function control(action, id, volume) {
+async function control(action, id, volume, extra = {}) {
   const standby = action === "switch" && id === catalog.standby;
   if (standby && !confirm("确认切换到待机画面？")) return;
   const minutes = Number($("#minutes")?.value ?? 0);
@@ -228,6 +229,7 @@ async function control(action, id, volume) {
     minutes,
     volume,
     confirm: standby,
+    ...extra,
   });
   pending = result.version;
   toast(
@@ -248,7 +250,7 @@ function render(id) {
     .querySelectorAll("nav button")
     .forEach((b) => b.classList.toggle("selected", +b.dataset.id === id));
   main.innerHTML = "";
-  [dashboard, media, scenes, plans, devices, settings, logs][id]();
+  [dashboard, media, scenes, plans, devices, settings, logs, musicLibrary][id]();
 }
 const durationOptions = [
   [5, "接管 5 分钟"],
@@ -271,6 +273,7 @@ function dashboard() {
     r.muted,
     screen.online,
     r.error,
+    r.music,
     catalog.scenes,
   ]);
   if (key !== signature) {
@@ -340,6 +343,7 @@ function dashboard() {
       '</select></div><div class="cards">' +
       buttons +
       "</div></section></div>" +
+      musicControls(state, r, actual) +
       '<section class="panel queue"><div class="line"><h2>播放队列</h2><span class="muted">' +
       (scene
         ? scene.items.length +
@@ -377,12 +381,45 @@ function dashboard() {
     $("#volume").onchange = handle((e) =>
       control("volume", 0, +e.target.value),
     );
+    $("#musicSelect").onchange = handle(e => {
+      const id = +e.target.value;
+      const configured = state.scene.music_id || state.scene.items.some(entry => entry.music_id);
+      return control("music", id, undefined, {enabled: +(id > 0 || !!configured)});
+    });
+    $("#musicEnabled").onchange = handle(e => control("music", undefined, undefined, {enabled: +e.target.checked}));
+    $("#musicLoop").onchange = handle(e => control("music", undefined, undefined, {loop: +e.target.checked}));
+    $("#musicVolume").oninput = e => $("#musicLevel").textContent = e.target.value + "%";
+    $("#musicVolume").onchange = handle(e => control("music", undefined, +e.target.value));
   }
   const pos = screen.online ? r.position || 0 : 0;
   $("#times").textContent =
     time(pos) + " / " + time(screen.online ? r.duration || 0 : 0);
   $("#progress").style.width =
     (r.duration ? Math.min(100, (pos / r.duration) * 100) : 0) + "%";
+}
+function trackOptions(first) {
+  return [[0, first], ...catalog.music.map(m => [m.id, m.name])];
+}
+function musicControls(state, report, actual) {
+  const music = state.music;
+  const scene = state.scene;
+  const configured = scene.music_id || scene.items.some(entry => entry.music_id);
+  const track = find(catalog.music, report.music?.id);
+  const hint = !actual ? "等待电视回报" : report.music?.error ||
+    (report.music?.playing ? "正在播放 · " + (track?.name || "背景音乐") :
+      music.enabled ? (state.paused ? "已暂停" : "当前无音乐播放") : "已关闭");
+  return '<section class="panel soundtrack"><div class="row"><h2>' + icon("music-2") +
+    '背景音乐</h2><label class="check"><input id="musicEnabled" type="checkbox" ' +
+    (music.enabled ? "checked " : "") + (music.override || configured ? "" : "disabled") +
+    '>开启音乐</label><span class="gap"></span><small class="ell">' + esc(hint) + '</small></div>' +
+    '<div class="row"><select id="musicSelect" class="gap" aria-label="选择背景音乐">' +
+    options(trackOptions(configured ? "跟随场景配乐" : "选择音乐"), music.override || 0) +
+    '</select><label class="check"><input id="musicLoop" type="checkbox" ' +
+    (music.loop ? "checked" : "") + '>循环</label><label class="row">' +
+    icon("volume-2") + '<input id="musicVolume" aria-label="背景音乐音量" type="range" min="0" max="100" value="' +
+    music.volume + '"><span id="musicLevel">' + music.volume + '%</span></label>' +
+    (admin() && !catalog.music.length ? btn("上传音乐", "uploadMusic") : "") +
+    '</div></section>';
 }
 function devices() {
   const { screen } = status,
@@ -410,7 +447,7 @@ function devices() {
     " · 执行版本 " +
     (r.version || "—") +
     "</p><p>" +
-    esc(r.error || "暂无异常") +
+    esc(r.error || r.music?.error || "暂无异常") +
     "</p></div>";
 }
 function dialog(title, body, submit) {
@@ -535,37 +572,62 @@ function moveMedia() {
   });
   modal.querySelector("[name=category]").required = true;
 }
-function upload(directory = false) {
-  const current = $("#category").value.slice(7);
+function musicLibrary() {
+  main.innerHTML = bar(btn(icon("upload") + "上传音乐", "uploadMusic", "", "primary")) +
+    '<section class="panel"><div class="line"><h2>音乐素材</h2><small>MP3、WAV、M4A、OGG</small></div>' +
+    (catalog.music.map(track =>
+      '<div class="listrow music-row"><div class="gap"><h3 class="ell">' + esc(track.name) +
+      '</h3><small>' + time(track.duration) + ' · ' + size(track.bytes) + '</small></div>' +
+      '<audio controls preload="none" src="/music/' + track.id + '"></audio>' +
+      '<div class="actions">' + btn("在电视播放", "playMusic", track.id, "primary") +
+      btn("重命名", "renameMusic", track.id) + btn("删除", "deleteMusic", track.id, "danger") +
+      '</div></div>').join("") || '<p class="muted">上传音乐后，可以在这里试听，或在场景管理中选择配乐。</p>') +
+    '</section>';
+  main.querySelectorAll("audio").forEach(audio => {
+    audio.onplay = () => main.querySelectorAll("audio").forEach(other => {
+      if (other !== audio) other.pause();
+    });
+    audio.onerror = () => toast("音乐无法试听，请检查网络或音频格式");
+  });
+}
+function renameMusic(id) {
+  const track = find(catalog.music, id);
+  dialog("重命名音乐", field("name", "音乐名称", track.name),
+    data => api("music-name", {id, name: data.name}));
+}
+function upload(directory = false, audio = false) {
+  const current = $("#category")?.value.slice(7) || "";
+  const extensions = audio ? ".mp3,.wav,.m4a,.ogg" : ".jpg,.jpeg,.webp,.png,.mp4";
   dialog(
-    directory ? "上传文件夹" : "上传素材",
+    audio ? "上传音乐" : directory ? "上传文件夹" : "上传素材",
     "<p>仅上传经审核的公开内容，禁止上传患者信息。单个文件上限 " +
       size(catalog.limit) + "。</p>" +
-      folderInput(directory ? "" : current) +
+      (audio ? '<p class="muted">请选择 MP3、WAV、M4A 或 OGG 音频，可批量上传。</p>' : folderInput(directory ? "" : current)) +
       (directory ? '<p class="muted">选择电脑上的文件夹，默认使用其名称，包括子文件夹内的图片和视频。</p>' : "") +
       '<input id="files" type="file" multiple ' + (directory ? "webkitdirectory" : "") +
-      ' accept=".jpg,.jpeg,.webp,.png,.mp4"><div id="uploads"></div>',
+      ' accept="' + extensions + '"><div id="uploads"></div>',
   );
   const destination = modal.querySelector("[name=category]");
   $("#files").onchange = async (e) => {
     const selected = Array.from(e.target.files);
-    const files = selected.filter(file => /\.(jpe?g|png|webp|mp4)$/i.test(file.name));
+    const files = selected.filter(file => extensions.split(",").some(ext => file.name.toLowerCase().endsWith(ext)));
     const skipped = selected.length - files.length;
     const output = $("#uploads");
     if (!files.length) {
-      output.textContent = "没有可上传的图片或 MP4 视频";
+      output.textContent = audio ? "没有可上传的音乐文件" : "没有可上传的图片或 MP4 视频";
       return;
     }
     if (directory && !destination.value.trim()) {
       destination.value = files[0].webkitRelativePath.split("/")[0];
     }
-    const category = destination.value.trim();
+    const category = destination?.value.trim() || "";
     if (category.length > 60) {
       output.textContent = "文件夹名称最多 60 个字符，请修改后重新选择";
       return;
     }
     output.textContent = skipped ? "已跳过 " + skipped + " 个不支持的文件" : "";
-    e.target.disabled = destination.disabled = true;
+    e.target.disabled = true;
+    if (destination) destination.disabled = true;
     let uploaded = 0;
     for (const file of files) {
       const row = document.createElement("div");
@@ -577,7 +639,7 @@ function upload(directory = false) {
       try {
         await new Promise((resolve, reject) => {
           const xhr = new XMLHttpRequest();
-          xhr.open("POST", "/api/media");
+          xhr.open("POST", audio ? "/api/music" : "/api/media");
           xhr.setRequestHeader("X-Display", "1");
           xhr.upload.onprogress = (event) =>
             (progress.value = event.loaded / event.total);
@@ -598,10 +660,13 @@ function upload(directory = false) {
         row.textContent = file.name + " · " + error.message;
       }
     }
-    e.target.disabled = destination.disabled = false;
+    e.target.disabled = false;
+    if (destination) destination.disabled = false;
     if (uploaded) {
       catalog = await api("catalog");
       if (page === 1) media(category);
+      if (audio && page === 7) musicLibrary();
+      if (audio && page === 0) render(0);
     }
     toast("上传成功 " + uploaded + " 份，失败 " + (files.length - uploaded) + " 份");
   };
@@ -619,6 +684,15 @@ function metadata(id) {
   modal
     .querySelectorAll("[data-optional]")
     .forEach((el) => (el.required = false));
+}
+function insertMedia(id) {
+  if (!catalog.music.length) return control("insert", id);
+  const item = find(catalog.media, id);
+  dialog("临时插播", '<p class="ell">' + esc(item.name) + '</p>' +
+    select("music_id", "背景音乐", trackOptions("无背景音乐"), 0) +
+    select("minutes", "接管时长", durationOptions, 15),
+    data => control("insert", id, undefined, {music_id: +data.music_id, minutes: +data.minutes}));
+  modal.querySelector('form > button.primary').textContent = "立即播放";
 }
 function preview(id) {
   // Operators receive the active playlist without the administrator's media catalog.
@@ -709,9 +783,15 @@ function editScene(id, copy = false) {
       field("volume", "音量 (%)", s.volume, "number", 'min="0" max="100"') +
       check("loop", "循环播放", s.loop) +
       check("fade", "淡入淡出", s.fade) +
-      check("muted", "静音", s.muted) +
+      check("muted", "视频原声静音", s.muted) +
       check("enabled", "启用场景", s.enabled) +
       "</div>" +
+      '<div class="folder-picker"><div class="fields">' +
+      select("music_id", "背景音乐", trackOptions("无默认配乐"), s.music_id || 0) +
+      field("music_volume", "音乐音量 (%)", s.music_volume ?? 30, "number", 'min="0" max="100"') +
+      check("music_enabled", "开启背景音乐", s.music_enabled) +
+      check("music_loop", "音乐循环", s.music_loop ?? 1) +
+      '</div><small>可为单条素材选曲。连续使用同一首音乐时，切换画面会接着播。</small></div>' +
       '<div class="folder-picker"><div class="row"><select id="folderChoice" aria-label="素材文件夹" class="gap">' +
       options([["", "选择素材文件夹"], ...groups.map((group,i) => [String(i), group.name + " · " + group.items.length + " 份"])], "") +
       "</select>" + btn("添加整个文件夹", "appendFolder", "", "primary") +
@@ -723,6 +803,8 @@ function editScene(id, copy = false) {
       api("scenes", {
         ...data,
         volume: +data.volume,
+        music_id: +data.music_id,
+        music_volume: +data.music_volume,
         id: copy ? 0 : id,
         revision: s.revision,
         items,
@@ -758,6 +840,10 @@ function editScene(id, copy = false) {
           btn(icon("arrow-up"), "up", i, "flat") +
           btn(icon("arrow-down"), "down", i, "flat") +
           btn(icon("trash-2"), "remove", i, "flat") +
+          (catalog.music.length
+            ? '<select class="item-music" aria-label="单条素材配乐">' +
+              options(trackOptions("跟随场景配乐"), item.music_id || 0) + '</select>'
+            : "") +
           "</div>"
         );
       })
@@ -776,6 +862,11 @@ function editScene(id, copy = false) {
         };
         const input = row.querySelector("input");
         if (input) input.oninput = () => (items[i].seconds = +input.value);
+        const music = row.querySelector(".item-music");
+        if (music) music.onchange = () => {
+          items[i].music_id = +music.value;
+          if (items[i].music_id) modal.querySelector("[name=music_enabled]").checked = true;
+        };
       });
   };
   const move = (from, to) => {
@@ -814,6 +905,9 @@ function editScene(id, copy = false) {
     draw();
   };
   $("#folderChoice").onchange = draw;
+  modal.querySelector("[name=music_id]").onchange = e => {
+    if (+e.target.value) modal.querySelector("[name=music_enabled]").checked = true;
+  };
   draw();
 }
 function previewScene(id) {
@@ -1010,7 +1104,7 @@ function settings() {
       'min="0" max="100"',
     ) +
     "<p>素材占用 " +
-    size(catalog.media.reduce((sum, m) => sum + m.bytes, 0)) +
+    size([...catalog.media, ...catalog.music].reduce((sum, m) => sum + m.bytes, 0)) +
     " / " +
     size(catalog.quota) +
     "<br>磁盘剩余 " +
@@ -1109,6 +1203,11 @@ const actions = {
   reload,
   upload: () => upload(),
   uploadFolder: () => upload(true),
+  uploadMusic: () => upload(false, true),
+  playMusic: id => control("music", id, undefined, {enabled: 1}),
+  renameMusic,
+  deleteMusic: id => remove("music", id),
+  insert: insertMedia,
   moveMedia,
   preview,
   metadata,
