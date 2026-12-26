@@ -110,6 +110,9 @@ def start_player(base, edge):
             "--no-first-run",
             # This dedicated display must be able to play remotely selected audio.
             "--autoplay-policy=no-user-gesture-required",
+            # Edge can defer audio loading when another window covers the display.
+            "--disable-backgrounding-occluded-windows",
+            "--disable-features=CalculateNativeWinOcclusion",
             "--kiosk",
             base + "/display#" + code,
             "--edge-kiosk-type=fullscreen",
