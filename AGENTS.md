@@ -29,6 +29,7 @@
 
 - 所有测试使用独立 `.test-*` 目录和本机回环端口，与 8765 及真实数据分离。更新后端先确认服务归属和初始状态。已运行的本机开发实例使用 `stop.ps1`、`start.ps1` 有序重启并检查地址和设备回报。原先停止的实例保持停止，使用隔离实例验证启动与重启。勿为测试启用真实摄像头、改动实际数据或占用生产设备。
 - 运行 `.\check.ps1`，用 `node --check` 检查改动的前端脚本。测试使用 `py -3.14 -X utf8 -u tests/脚本名.py`。展厅改动按影响运行 `hall_api.py`、`hall.py`、`hall_camera.py`、`hall_operations.py`、`hall_layout.py`，覆盖权限、草稿发布、四栏导览、虚拟摄像头、接管与恢复、老库升级、触控手势和横竖屏降级。
+- 互动转盘位于 `web/hall/showcase.js` 和 `showcase.css`，示例页 `web/hall/index.html#studio` 可直达。改动转盘、翻组和详情动效时运行 `hall_motion.py` 和 `hall_exhibit.py`，检查中断回拨、减少动态效果、横竖屏、单击直达及无摄像头操作。画面过渡不得复制访客镜像或阻塞播控指令。
 - 资料目录、手机查找或院标变更时补测 `hall_scale.py`、`hall_brand.py` 和 `ui.py`。在隔离数据目录检查迎宾图、医生墙、手机和后台。截图只用虚构资料，隐去登录身份，带院标的本机预览留在忽略目录。
 - 连续接待、摄像头或设备回报变更时，运行 `hall_sessions.py` 和 `hall_operations.py`。模拟延迟回报和快速切换，确认手机最终显示当前栏目。逐轮验证清空选择、释放媒体轨与识别线程，确认退出后旧展厅页面可回收。
 - 保留 `folders.py`、`forms.py`、`acceptance.py` 基础回归。涉及播放、音频、计划或长时间运行时补测 `edgecases.py`、`audio.py`、`music.py`、`watchdog.py`、`clocktest.py`、`soak.py` 等相关场景。参见 README 的测试清单。

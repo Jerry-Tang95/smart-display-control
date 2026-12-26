@@ -15,5 +15,6 @@
       return;
     }
   }
-  G.mount(root, config, { draft });
+  const entry = !draft && location.hash === "#studio" ? "studio" : "home";
+  G.mount(root, config, { draft }, entry);
 })();

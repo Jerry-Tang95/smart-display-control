@@ -1,0 +1,368 @@
+/* The dial and its shadows share a square coordinate system in both orientations. */
+#hall[data-page="studio"] {
+  background:
+    radial-gradient(ellipse at 69% 37%, #23564a 0%, transparent 46%),
+    radial-gradient(ellipse at 15% 5%, #16443d, transparent 44%),
+    linear-gradient(132deg, #092b27, #061e20 65%, #0f3633);
+}
+#hall .g-studio {
+  height: 100%;
+  min-height: 24em;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto auto;
+  gap: 1.65vh;
+  isolation: isolate;
+}
+#hall .gm-stage {
+  position: relative;
+  display: grid;
+  grid-template-columns: 46% 54%;
+  align-items: center;
+  min-height: 0;
+  overflow: clip;
+  touch-action: none;
+  cursor: grab;
+}
+#hall .gm-stage.gm-dragging {
+  cursor: grabbing;
+}
+#hall .gm-copy {
+  padding-left: 3vw;
+  position: relative;
+  z-index: 1;
+}
+#hall .gm-index {
+  display: inline-block;
+  border-left: 1px solid #f1ddb260;
+  padding-left: 1.2em;
+  font: 1.08em Georgia, serif;
+  letter-spacing: .12em;
+}
+#hall .gm-intro h1 {
+  margin: .26em 0 .24em;
+  font: 500 min(4.8vw, 8.2vh) / 1.24 var(--serif);
+  letter-spacing: .07em;
+}
+#hall .gm-intro p {
+  font-size: 1.03em;
+  color: #d3e9dd;
+  letter-spacing: .035em;
+}
+#hall .gm-controls,
+#hall .gm-arrows,
+#hall .gm-help {
+  display: flex;
+  align-items: center;
+  gap: .75em;
+}
+#hall .gm-controls {
+  margin-top: 3.5vh;
+  gap: 1.45em;
+}
+#hall .gm-controls .gold {
+  gap: 1.6em;
+  padding-inline: 1.7em;
+  min-height: max(46px, 3.15em);
+}
+#hall .gm-help {
+  margin-top: 3vh;
+  font-size: .85em;
+  color: #b5d4c9;
+  gap: .52em;
+}
+#hall .gm-help i {
+  color: var(--gold);
+  font-size: 1.3em;
+}
+#hall .gm-help span {
+  width: 1px;
+  height: 1.1em;
+  margin-inline: .65em;
+  background: var(--rule);
+}
+#hall .gm-art {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 100%;
+  width: 100%;
+  container-type: size;
+  pointer-events: none;
+}
+#hall .gm-dial {
+  width: min(100cqh, 96cqw);
+  aspect-ratio: 1;
+  position: relative;
+  border-radius: 50%;
+  background: radial-gradient(circle, #3674674d 40%, #76c8a61f 58%, #1d554b00 69%);
+}
+#hall .gm-silk {
+  position: absolute;
+  height: 76%;
+  width: 125%;
+  top: 12%;
+  left: -25%;
+  mask-image: linear-gradient(90deg, transparent, black 18%, black 79%, transparent);
+  pointer-events: none;
+}
+#hall .gm-gold {
+  color: #ffdf9f;
+}
+#hall .gm-jade {
+  color: #88f1dc;
+}
+#hall .gm-graduations {
+  color: var(--gold);
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+#hall .gm-pin {
+  position: absolute;
+  inset: 4.2% auto auto 50%;
+  width: 2.2%;
+  aspect-ratio: 1;
+  transform: translate(-50%,-50%) rotate(45deg);
+  background: #fff6dc;
+  box-shadow: 0 0 .55em #fff1bd, 0 0 1.3em #ffcf78;
+  z-index: 2;
+}
+#hall .gm-grip {
+  position: absolute;
+  inset: 4.2%;
+  border-radius: 50%;
+  background: conic-gradient(from 52deg, transparent, #ffe6ac 38deg, transparent 76deg);
+  mask: radial-gradient(closest-side, transparent 98%, #000 99.7%);
+  opacity: 0;
+}
+#hall .gm-grip:after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: 0;
+  width: 3%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #fffde3;
+  transform: translate(50%, -50%);
+  box-shadow: 0 0 1em #ffe7b4;
+}
+#hall .gm-dragging .gm-grip { opacity: 1; }
+#hall .gm-seam,
+#hall .gm-smile i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: max(1px, .12em);
+  background: #fff7da;
+  box-shadow: 0 0 .5em #fff0a9, 0 0 1.3em #ffcb7b;
+}
+#hall .gm-smile i {
+  width: 100%;
+  height: max(1px, .12em);
+  bottom: auto;
+}
+#hall .gm-lens {
+  border-radius: 50%;
+  position: absolute;
+  inset: 10%;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 24% 16%, #92e9b733, transparent 53%),
+    radial-gradient(ellipse at 82% 78%, #e7c97c26, transparent 46%),
+    radial-gradient(ellipse at 58% 44%, #29796f, #0d3935 59%, #041a1a);
+  box-shadow:
+    0 0 0 1px #dbedbe77, inset 0 0 2vw #64d2b64f,
+    0 .8em 3em #04191866;
+}
+#hall .gm-plate,
+#hall .gm-plate > :is(.g-photo, canvas, svg) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+#hall .gm-bust img,
+#hall .g-activity:first-child img {
+  object-position: 77% center;
+}
+#hall .gm-bust.gm-ready .g-photo {
+  opacity: 0;
+}
+#hall .gm-whorl {
+  transform-origin: 0 0;
+}
+#hall .gm-album .g-photo {
+  width: 48%;
+  height: 66%;
+  inset: 15% auto auto 26%;
+  border-radius: 6%;
+  outline: 1px solid #ffe5aa90;
+  box-shadow: 0 6px 24px #00161374;
+  transform-origin: 50% 85%;
+}
+#hall .gm-shine {
+  position: absolute;
+  inset: 9.6%;
+  border-radius: 50%;
+  box-shadow: inset 0 0 .75em #ffdd941c;
+  background: conic-gradient(from 300deg, transparent 12%, #b3e6cd66 22%, transparent 39%, #ffc36d44 50%, #fff7d1 58%, transparent 68%, #fcdea655 78%, transparent 92%);
+  mask: radial-gradient(closest-side, transparent 97.6%, #000 100%);
+}
+#hall .gm-shortcuts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--gap);
+}
+#hall .g-activity {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  justify-items: start;
+  min-height: 4.55em;
+  border-radius: .9em;
+  gap: 1em;
+  padding: .55em 1.2em .55em .55em;
+  background: #c8edda08;
+  border: 1px solid #b5d8ce28;
+  font-size: 1.06em;
+  letter-spacing: .035em;
+}
+#hall .g-activity .g-photo {
+  width: 3.25em;
+  height: 3.25em;
+  border-radius: .55em;
+}
+#hall .g-activity i {
+  opacity: .6;
+}
+#hall .g-activity:is(.gm-selected, :hover, :focus-visible) {
+  background: linear-gradient(117deg, #eddda731, #ffe7aa0a);
+  border-color: #e6cf9c94;
+  color: var(--gold);
+}
+#hall .g-activity.gm-selected i {
+  opacity: 1;
+}
+#hall .g-studio > small {
+  text-align: center;
+  line-height: 1.5;
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* Expand only the illustration. Keep controls and the live mirror outside the mask. */
+  #hall :is(.g-mirror .g-poses, .g-light .g-stage canvas, .air .air-page) {
+    animation: gm-iris .48s cubic-bezier(.15,.79,.22,1) backwards;
+  }
+  #hall .g-model .g-orbit {
+    animation: gm-unfold .54s cubic-bezier(.14,.79,.19,1.05) backwards;
+  }
+  #hall :is(.g-workshop article > h1, .g-workshop article > p, .air .g-book-text) {
+    animation: gm-rise .43s cubic-bezier(.16,.76,.2,1) backwards;
+  }
+  #hall .gm-grip { transition: opacity .35s; }
+  #hall .gm-dragging .gm-grip { transition-duration: .08s; }
+  #hall .gm-copy > * {
+    animation: gm-rise .52s cubic-bezier(.15,.72,.24,1) backwards;
+  }
+  #hall .gm-copy .gm-controls { animation-delay: .08s; }
+  #hall .gm-copy .gm-help { animation-delay: .13s; }
+  #hall .gm-lens {
+    animation: gm-unfold .78s cubic-bezier(.14,.79,.19,1.05) backwards;
+  }
+  #hall .gm-graduations {
+    animation: gm-turn .92s cubic-bezier(.16,.72,.22,1.04) backwards;
+  }
+  #hall .gm-shortcuts .g-activity {
+    animation: gm-rise .52s cubic-bezier(.15,.72,.24,1) backwards;
+  }
+  #hall .gm-shortcuts .g-activity:nth-child(2) { animation-delay: .045s; }
+  #hall .gm-shortcuts .g-activity:nth-child(3) { animation-delay: .09s; }
+  #hall .gm-shortcuts .g-activity:nth-child(4) { animation-delay: .135s; }
+  #hall .g-activity:hover i {
+    translate: .12em -.12em;
+  }
+  #hall .g-activity i,
+  #hall .gm-bust .g-photo {
+    transition: opacity .32s, translate .28s;
+  }
+}
+@keyframes gm-unfold {
+  from { scale: .78; opacity: .15; }
+}
+@keyframes gm-iris {
+  from { clip-path: circle(24%); opacity: .52; }
+  to { clip-path: circle(72%); opacity: 1; }
+}
+@keyframes gm-rise {
+  from { translate: 0 .85em; opacity: .1; }
+}
+@keyframes gm-turn {
+  from { rotate: 24deg; opacity: .1; }
+}
+@media (max-aspect-ratio: 6/5), (max-width: 950px) {
+  #hall .gm-copy { padding-left: 1vw; }
+  #hall .gm-stage { grid-template-columns: 50% 50%; }
+  #hall .g-activity { gap: .65em; padding: .48em; font-size: 1em; }
+  #hall .g-activity .g-photo { width: 2.8em; height: 2.8em; }
+  #hall .gm-intro p { min-height: 3.2em; max-width: 19em; }
+}
+@media (max-aspect-ratio: 1/1) {
+  #hall .g-studio {
+    min-height: 28em;
+    gap: 1vh;
+  }
+  #hall .gm-stage {
+    grid-template-columns: 100%;
+    grid-template-rows: minmax(0, 1fr) auto;
+    gap: .8vh;
+  }
+  #hall .gm-art { grid-row: 1; min-height: 0; }
+  #hall .gm-silk { left: 0; width: 100%; }
+  #hall .gm-copy { padding: .2em 0 .45em; text-align: center; }
+  #hall .gm-copy .g-kicker { justify-content: center; }
+  #hall .gm-copy .g-kicker:before { display: none; }
+  #hall .gm-intro h1 { font-size: min(7.85vw, 5vh); margin-block: .18em; }
+  #hall .gm-intro p { margin: auto; font-size: .94em; max-width: none; min-height: 0; }
+  #hall .gm-controls { justify-content: center; margin-top: 1.6vh; gap: 1.3em; }
+  #hall .gm-help { justify-content: center; margin-top: 1.3vh; }
+  #hall .gm-shortcuts { grid-template-columns: repeat(2,minmax(0,1fr)); gap: .6em; }
+  #hall .g-activity { min-height: max(44px, 3.25em); gap: .7em; padding: .36em .76em .36em .36em; }
+  #hall .g-activity .g-photo { width: 2.54em; height: 2.54em; }
+  #hall .g-studio > small { letter-spacing: .01em; }
+}
+@media (max-width: 500px) {
+  #hall .gm-intro p { font-size: .93em; letter-spacing: 0; }
+  #hall .g-activity { font-size: .95em; gap: .5em; letter-spacing: 0; }
+  #hall .g-studio > small { text-wrap: balance; }
+}
+@media (max-width: 365px) {
+  #hall .gm-intro p { font-size: 12px; }
+  #hall .g-activity i { display: none; }
+  #hall .gm-help span { margin-inline: .15em; }
+  #hall .gm-controls .gold { padding-inline: 1em; }
+}
+@media (max-height: 650px) and (orientation: portrait) {
+  #hall .gm-stage { gap: .3em; }
+  #hall .gm-copy { padding: 0; }
+  #hall .gm-copy .g-kicker { display: none; }
+  #hall .gm-controls, #hall .gm-help { margin-top: .45em; }
+  #hall .gm-intro h1 { margin-top: 0; }
+  #hall .g-studio > small { line-height: 1.3; }
+}
+@media (max-height: 610px) and (orientation: landscape) {
+  #hall .g-studio { min-height: 15em; gap: .8vh; }
+  #hall .gm-intro p { min-height: 0; font-size: .9em; }
+  #hall .gm-controls, #hall .gm-help { margin-top: .55em; }
+  #hall .gm-controls .gold { padding-inline: .9em; gap: .7em; }
+  #hall .g-activity { min-height: 44px; padding: .3em; gap: .25em; font-size: .9em; }
+  #hall .g-activity .g-photo { width: 2.6em; height: 2.6em; }
+  #hall .g-activity i { display: none; }
+}
+@media (max-height: 410px) and (orientation: landscape) {
+  #hall .g-studio { min-height: 14em; }
+  #hall .gm-intro p { display: none; }
+  #hall .g-studio > small { font-size: 12px; letter-spacing: 0; }
+  #hall .gm-help span { margin-inline: .1em; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #hall .g-studio * { transition: none; }
+}

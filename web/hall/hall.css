@@ -242,6 +242,7 @@
   scrollbar-gutter: stable both-edges;
 }
 #hall .g-nav {
+  position: relative;
   margin: 0 var(--gutter);
   padding: 1.6vh 0 2.3vh;
   display: grid;
@@ -284,14 +285,20 @@
   background: var(--soft);
   color: var(--gold);
 }
-#hall .g-dock[aria-current]:after {
-  content: "";
+#hall .gx-indicator {
   position: absolute;
-  top: -1.6vh;
-  left: 22%;
-  width: 56%;
+  top: 0;
+  left: 0;
+  width: 20%;
+  opacity: 0;
   height: 2px;
-  background: var(--gold);
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent 19%, var(--gold) 28% 72%, transparent 81%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  #hall .gx-indicator {
+    transition: transform .51s cubic-bezier(.19,.94,.23,1.08), opacity .2s;
+  }
 }
 #hall .g-photo {
   display: block;
@@ -1209,7 +1216,7 @@
   #hall .g-story article {
     animation: g-lead 0.7s ease;
   }
-  #hall :is(.g-gallery, .g-detail, .g-list, .g-studio) {
+  #hall :is(.g-gallery, .g-detail, .g-list) {
     animation: g-show 0.32s ease;
   }
   @keyframes g-lead {
@@ -1383,9 +1390,6 @@
   #hall .g-dock:not(:first-child):before {
     display: none;
   }
-  #hall .g-dock[aria-current]:after {
-    top: -1vh;
-  }
   #hall .g-tiles {
     min-height: max(290px, 44vh);
   }
@@ -1531,63 +1535,6 @@
 }
 
 /* Touch and camera activities share one stage and an accessible set of controls. */
-#hall .g-studio {
-  height: 100%;
-  min-height: 350px;
-  display: flex;
-  flex-direction: column;
-  gap: 3vh;
-}
-#hall .g-studio-cards {
-  flex: 1;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--gap);
-}
-#hall .g-activity {
-  display: block;
-  position: relative;
-  border-radius: 1em;
-  isolation: isolate;
-  overflow: hidden;
-  text-align: left;
-}
-#hall .g-activity .g-photo {
-  position: absolute;
-  inset: 0;
-  z-index: -2;
-  transition: transform 0.7s;
-}
-#hall .g-activity:first-child img {
-  object-position: 77% center;
-}
-#hall .g-activity:hover .g-photo {
-  transform: scale(1.05);
-}
-#hall .g-activity:after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(transparent 30%, #001417ef);
-  z-index: -1;
-}
-#hall .g-activity > div {
-  position: absolute;
-  left: 1.7em;
-  bottom: 2em;
-  right: 1em;
-}
-#hall .g-activity i {
-  color: var(--gold);
-  font-size: 1.7em;
-}
-#hall .g-activity h2 {
-  font: 500 1.47em var(--serif);
-  margin: 0.35em 0;
-}
-#hall .g-activity > div > span {
-  font-size: 0.9em;
-}
 #hall .g-workshop {
   height: 100%;
   min-height: 360px;
@@ -1931,9 +1878,6 @@
   #hall .g-book .g-pill {
     padding-inline: 0.85em;
   }
-  #hall .g-studio-cards {
-    flex: none;
-  }
   #hall .g-workshop {
     grid-template-columns: 100%;
     height: auto;
@@ -1945,33 +1889,6 @@
     max-height: none;
     overflow: visible;
     gap: 1em;
-  }
-  #hall .g-studio {
-    gap: 1em;
-  }
-  #hall .g-studio-cards {
-    grid-template-columns: 100%;
-    gap: 1em;
-    grid-auto-rows: minmax(126px, 1fr);
-  }
-  #hall .g-activity:after {
-    background: linear-gradient(90deg, #001413 12%, transparent);
-  }
-  #hall .g-activity > div {
-    left: 1.3em;
-    bottom: 50%;
-    transform: translateY(50%);
-    width: 56%;
-  }
-  #hall .g-activity h2 {
-    font-size: 1.35em;
-  }
-  #hall .g-activity i {
-    font-size: 1.2em;
-  }
-  #hall .g-activity .g-photo {
-    left: 42%;
-    width: 58%;
   }
   #hall .g-workshop .g-zoom {
     font-size: 0.85em;

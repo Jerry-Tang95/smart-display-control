@@ -218,37 +218,6 @@
     return () => stop();
   }
 
-  function menu(main, ctx) {
-    const { photo, icon, b } = G.ui;
-    const flip = ctx.config.camera && location.protocol !== "file:";
-    const cards = [
-      ["model", "care", "3D 立体展台", "转动头模，点亮面部骨骼", "box"],
-      ["mirror", "expression", "微笑互动镜", "看表情变化，让光点绽放", "scan-face"],
-      ["light", "palm", "掌心花园", "点亮花瓣，探索四个科室", "hand"],
-      [
-        "browse",
-        "outline",
-        flip ? "隔空导览" : "展厅图册",
-        flip ? "移动掌心选资料，挥手翻页" : "拖动翻页，长按读简介",
-        "book-open",
-      ],
-    ];
-    main.innerHTML = `<div class="g-studio">
-      <div class="g-heading"><h1>互动体验</h1><span class="g-kicker">轻触开启</span></div>
-      <div class="g-studio-cards">${cards
-        .map(([key, art, title, detail, ic]) =>
-          b(
-            key,
-            photo({ art, side: key === "mirror" ? 1 : key === "browse" ? 0 : undefined }) +
-              `<div>${icon(ic)}<h2>${title}</h2><span>${detail}</span></div>`,
-            "g-activity",
-          ),
-        )
-        .join("")}
-      </div>
-      <small>不使用摄像头也可体验。演示画面仅供互动，不用于诊断或效果预测。</small>
-    </div>`;
-  }
   function model(main, ctx) {
     const { icon, b, circle, pill, clamp } = G.ui;
     const parts = {
@@ -813,7 +782,15 @@
       const action = inScope ? hit.dataset.g || (inspect && "airLens") : null;
       // Holding a hand still after opening an item must never trigger the
       // button that has just appeared underneath it.
-      if (lock && Math.hypot(x - lock.x, y - lock.y) > lock.radius) lock = null;
+      if (lock) {
+        // A wave changes the page before the palm finishes travelling. Follow
+        // its trailing samples only in the original direction. Use the raw
+        // target here so the eased cursor can't unlock its own landing point.
+        const u = lock.wave ? tx : x;
+        const v = lock.wave ? ty : y;
+        if (lock.wave && now < pausedUntil && (u - lock.x) * lock.wave < 0) lock.x = u;
+        if (Math.hypot(u - lock.x, v - lock.y) > lock.radius) lock = null;
+      }
       if (lens.active()) lens.move(x, y, hand);
       const armed = !lens.active() && !lock && now >= pausedUntil && action && action !== "airOpen";
       focus(armed ? hit : null, now);
@@ -866,7 +843,10 @@
       fresh = now;
     }
     return {
-      block: () => block(performance.now()),
+      land(step) {
+        lock = { x: tx, y: ty, radius: clamp(room.clientHeight * 0.075, 30, 72), wave: step };
+        block(performance.now());
+      },
       clear,
       move,
       magnifying: lens.active,
@@ -1058,7 +1038,7 @@
     function restartWave() {
       resumeWave = wave((step) => {
         if (items().length > 1) {
-          cursor.block();
+          cursor.land(step);
           turn(step);
         }
       });
@@ -1152,5 +1132,5 @@
       cursor.clear();
     };
   }
-  G.studio = (main, page, ctx) => ({ studio: menu, model, mirror, light, browse })[page](main, ctx);
+  G.studio = (main, page, ctx) => ({ studio: G.showcase, model, mirror, light, browse })[page](main, ctx);
 })();

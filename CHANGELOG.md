@@ -1,5 +1,11 @@
 # 更新日志
 
+## 未发布 · 展厅互动预览
+
+- “互动体验”可横滑、转动外圈或用方向键切换，竖滑预览头模、表情、花瓣和图册。保留四个直达入口。摄像头仍需顾客每次确认。
+- 案例、医生多组列表和医院介绍可在松手前预览相邻内容。进入详情和返回列表时保留选中位置，支持系统减少动态效果。
+- 修复隔空导览挥手翻页后，手掌停在照片上意外开启放大镜、导致反向挥手失效的问题。
+
 ## v2.0.0 · 互动展厅与播控系统
 
 2026-12-26　[Windows x64 免安装包](https://github.com/Jerry-Tang95/smart-display-control/releases/download/v2.0.0/SmartDisplay-Player-Windows-x64.zip) · [GitHub Release](https://github.com/Jerry-Tang95/smart-display-control/releases/tag/v2.0.0) · [对比 v1.1.0](https://github.com/Jerry-Tang95/smart-display-control/compare/v1.1.0...v2.0.0)

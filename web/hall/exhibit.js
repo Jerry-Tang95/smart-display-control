@@ -4,6 +4,7 @@
   "use strict";
   const G = window.Guangda;
   const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const chapters = ["面部图谱", "立体观察", "走进广大"];
   const areas = [
     ["brow", 0.639, 0.237, "额部表情", "观察抬眉与放松时，额部线条的细微变化。", 4],
     ["eyes", 0.672, 0.342, "眼周神采", "从睁眼到闭眼，留意上睑与眼尾的线条。", 2],
@@ -17,7 +18,6 @@
     const { b, photo, pill, icon } = G.ui;
     const n = view.slide || 0;
     const air = config.camera && location.protocol !== "file:";
-    const pages = ["面部图谱", "立体观察", "走进广大"];
     const scene = !n
       ? `
       ${photo({ art: "cover" }, "g-hero-pic")}
@@ -60,7 +60,7 @@
       <h1>走进广大</h1><p>从西湾路开始，认识医院与四个科室。</p>
       <div class="gx-actions">${pill("hospital", "医院介绍", "landmark", "gold")}${pill("doctors", "医生团队", "stethoscope")}</div></div>`;
     return `<div class="g-hero gx-scene gx-chapter${n}">${scene}
-      <div class="gx-tabs">${pages.map((name, i) => b("chapter:" + i, `<i>0${i + 1}</i>${name}`, "", `aria-pressed="${n === i}"`)).join("")}</div>
+      <div class="gx-tabs">${chapters.map((name, i) => b("chapter:" + i, `<i>0${i + 1}</i>${name}`, "", `aria-pressed="${n === i}"`)).join("")}</div>
       <span class="g-credit">${["AI 形象示意", "通用三维雕塑", "AI 城市意境图"][n]}</span>
     </div>`;
   };
@@ -171,6 +171,7 @@
       slider = q("input"),
       photo = q(".g-hero-pic");
     const thread = filament(hero, scale);
+    const page = edgePreview(hero, ctx, false);
     let index = -1,
       points = [],
       box,
@@ -285,6 +286,7 @@
       hero.setPointerCapture(e.pointerId);
       if (fingers.size === 2) {
         pinched = true;
+        page.cancel(true);
         swiping = false;
         pinch = span() || 1;
       }
@@ -299,7 +301,12 @@
         y = e.clientY;
       ctx.touch();
       fingers.set(e.pointerId, { x, y });
-      if (swiping) return;
+      if (swiping) {
+        const dx = x - anchor.x;
+        if (Math.abs(dx) > Math.abs(y - anchor.y) * 1.2) page.pull(dx);
+        else page.cancel(true);
+        return;
+      }
       let u = x,
         v = y;
       if (fingers.size === 2) {
@@ -324,6 +331,7 @@
       const across = (swiping && Math.abs(dx) > 64) || Math.abs(dx) > hero.clientWidth * 0.31;
       if (!pinched && e.type === "pointerup" && across && Math.abs(dx) > Math.abs(dy) * 1.7)
         ctx.act("slide:" + (dx < 0 ? 1 : -1));
+      else page.cancel();
     }
     hero.onpointermove = move;
     hero.onpointerup = hero.onpointercancel = hero.onlostpointercapture = release;
@@ -410,10 +418,132 @@
       <small>${cards.some((c) => c.sample) ? "AI 示意仅用于导览。" : ""}图片按画面相对位置同步，实际比例与拍摄角度可能不同。</small>
     </section>`;
   }
+  // Capture geometry only, never a snapshot or a copy of a visitor's screen.
+  // The route and the paired-screen report change synchronously. Transitions
+  // run on the destination, so interrupting one cannot open an older item.
+  function journey(main, from, to, step, previewGroup) {
+    if (reduced() || from.page !== to.page || from.full || to.full) return;
+    const q = (selector) => main.querySelector(selector);
+    const entrance = { duration: 420, easing: "cubic-bezier(.16,.82,.22,1)" };
+    if (step && q(".g-tiles")) {
+      const old = q(".g-tiles");
+      const extent = old.clientWidth + (parseFloat(getComputedStyle(old).columnGap) || 0);
+      const offset = old.firstElementChild.style.translate || "0px";
+      const distance = q(".gx-incoming")?.style.translate || step * extent + "px";
+      const outgoing = previewGroup(0);
+      return () => {
+        const row = q(".g-tiles");
+        if (!row) return;
+        row.parentElement.style.animation = "none";
+        row.getAnimations({ subtree: true }).forEach((a) => a.cancel());
+        row.classList.add("gx-sliding");
+        for (const card of row.children) {
+          card.animate([{ translate: distance }, { translate: "0px" }], { ...entrance, id: "hall-turn" });
+        }
+        // Keep the trailing edge visible until the arriving row fills the stage.
+        // This is inert thumbnail markup, with no live controls or media players.
+        row.insertAdjacentHTML("beforeend", outgoing);
+        const trailing = row.lastElementChild;
+        trailing.classList.add("gx-outgoing");
+        const turn = trailing.animate([{ translate: offset }, { translate: -step * extent + "px" }], {
+          ...entrance, fill: "forwards",
+        });
+        turn.onfinish = () => {
+          if (!trailing.isConnected) return;
+          trailing.remove();
+          row.classList.remove("gx-sliding");
+        };
+      };
+    }
+    if (step && from.detail !== undefined && to.detail !== undefined) {
+      return () => {
+        q(".g-viewport")?.animate([{ translate: `${step * 10}%`, opacity: .4 }, { translate: "0px", opacity: 1 }], entrance);
+      };
+    }
+    const opening = to.detail !== undefined;
+    if (opening === (from.detail !== undefined)) return;
+    const id = opening ? to.detail : from.detail;
+    const tile = `[data-g="detail:${id}"]`;
+    const source = q(opening ? tile : ".g-viewport");
+    if (!source || source.querySelector("video")) return;
+    const rect = source.getBoundingClientRect();
+    return () => {
+      const target = q(opening ? ".g-viewport" : tile);
+      if (!target || target.querySelector("video")) return;
+      target.getAnimations().forEach((a) => a.cancel());
+      main.firstElementChild.style.animation = "none";
+      const dest = target.getBoundingClientRect();
+      if (!dest.width || !dest.height || dest.top > innerHeight || dest.bottom < 0) return;
+      // Keep the returning card inside the list, clear of filters and the tray.
+      const area = (opening ? main : target.parentElement).getBoundingClientRect();
+      const scale = G.ui.clamp(Math.min(rect.width / dest.width, rect.height / dest.height), 0.4, opening ? 1.1 : 1);
+      const shift = (origin, edge, size, start, end) => {
+        const radius = size * scale / 2;
+        return G.ui.clamp(origin, start + radius, end - radius) - edge - size / 2;
+      };
+      const x = shift(rect.x + rect.width / 2, dest.x, dest.width, area.left, area.right);
+      const y = shift(rect.y + rect.height / 2, dest.y, dest.height, area.top, area.bottom);
+      target.animate([
+        { transform: `translate(${x}px,${y}px) scale(${scale})`, opacity: .72 },
+        { transform: "none", opacity: 1 },
+      ], { ...entrance, id: "hall-focus" });
+      if (opening) {
+        q(".g-detail article").animate([{ opacity: .25, translate: "0 1em" }, { opacity: 1, translate: "0px" }], entrance);
+      } else {
+        target.animate([{ boxShadow: "0 0 0 2px #f3d9a8" }, { boxShadow: "0 0 0 2px #f3d9a800" }], {
+          duration: 1050,
+          easing: "ease-in",
+        });
+      }
+    };
+  }
   function deck(row, ctx) {
     const tray = row.parentElement.querySelector(".gx-tray");
-    let timer, drag;
+    const paged = !!row.parentElement.querySelector(".g-pager");
+    let timer, drag, incoming, direction, returnSlide;
     const cards = [...row.children];
+    function resetSlide() {
+      returnSlide?.cancel();
+      incoming?.remove();
+      row.querySelector(".gx-outgoing")?.remove();
+      returnSlide = incoming = null;
+      row.classList.remove("gx-sliding");
+      for (const card of cards) {
+        card.style.translate = "";
+        card.getAnimations().forEach((a) => {
+          if (a.id === "hall-turn") a.cancel();
+        });
+      }
+    }
+    function slide(dx) {
+      const dir = dx < 0 ? 1 : -1;
+      if (paged && (!incoming || direction !== dir)) {
+        incoming?.remove();
+        row.insertAdjacentHTML("beforeend", ctx.previewGroup(dir));
+        incoming = row.lastElementChild;
+        incoming.classList.add("gx-incoming");
+        direction = dir;
+      }
+      const limit = paged ? drag.width : Math.min(48, drag.width * .08);
+      const shift = -dir * limit * Math.tanh(Math.abs(dx) / limit);
+      for (const card of cards) card.style.translate = shift + "px";
+      if (incoming) incoming.style.translate = shift + dir * (drag.width + drag.gap) + "px";
+    }
+    function rebound() {
+      if (reduced()) return resetSlide();
+      const options = { duration: 350, easing: "cubic-bezier(.15,.85,.2,1.09)", id: "hall-turn" };
+      for (const card of cards) {
+        const translate = card.style.translate;
+        card.style.translate = "";
+        returnSlide = card.animate([{ translate }, { translate: "0px" }], options);
+      }
+      if (incoming) {
+        const translate = incoming.style.translate;
+        incoming.style.translate = direction * 101 + "%";
+        incoming.animate([{ translate }, { translate: incoming.style.translate }], options);
+      }
+      returnSlide.onfinish = resetSlide;
+    }
     function drop(card) {
       ctx.act("pick:" + card.dataset.g.split(":")[1]);
     }
@@ -436,7 +566,12 @@
       };
       card.onpointerdown = (e) => {
         if (e.button !== 0 || !e.isPrimary) return;
-        drag = { card, id: e.pointerId, x: e.clientX, y: e.clientY };
+        resetSlide();
+        card.getAnimations().forEach((a) => a.cancel());
+        drag = {
+          card, id: e.pointerId, x: e.clientX, y: e.clientY,
+          width: Math.max(1, row.clientWidth), gap: parseFloat(getComputedStyle(row).columnGap) || 0,
+        };
         card.setPointerCapture(e.pointerId);
         card.onclick = null;
         if (tray)
@@ -452,15 +587,17 @@
         clearTimeout(timer);
         ctx.touch();
         card.onclick = (ev) => {
+          if (!ev.detail) return;
           ev.preventDefault();
           ev.stopPropagation();
           card.onclick = null;
         };
         drag.axis ||= Math.abs(dx) > Math.abs(dy) ? "x" : "y";
         if (drag.axis === "x") {
-          row.style.transform = `translate3d(${dx * 0.42}px,0,0)`;
+          row.classList.add("gx-sliding");
+          slide(dx);
         } else if (tray) {
-          const progress = G.ui.clamp(dy / 100, 0, 1);
+          const progress = Math.tanh(Math.max(0, dy) / 72);
           card.classList.add("gx-drag");
           card.style.transform = `translate3d(${dx * 0.25}px,${dy * 0.6}px,0) rotate(${progress * 2}deg) scale(${1 - progress * 0.18})`;
           tray.classList.toggle("gx-ready", dy > 38);
@@ -476,24 +613,27 @@
               axis = drag.axis;
             clearTimeout(timer);
             drag = null;
-            const target = axis === "x" ? row : card;
-            const from = target.style.transform;
+            const from = card.style.transform;
             card.classList.remove("gx-drag");
             tray?.classList.remove("gx-ready");
-            target.style.transform = "";
+            card.style.transform = "";
             if (e.type === "pointerup") {
-              if (axis === "x" && Math.abs(dx) > 55 && row.parentElement.querySelector(".g-pager"))
+              if (axis === "x" && Math.abs(dx) > 55 && paged)
                 return ctx.step(dx < 0 ? 1 : -1);
               if (axis === "y" && dy > 38 && tray) return drop(card);
             }
+            if (axis === "x") return rebound();
             if (from && !reduced())
-              target.animate([{ transform: from }, { transform: "none" }], {
+              card.animate([{ transform: from }, { transform: "none" }], {
                 duration: 410,
                 easing: "cubic-bezier(.18,.94,.26,1.22)",
               });
           };
     });
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      returnSlide?.cancel();
+    };
   }
   function synchronize(pair, ctx) {
     const frames = [...pair.querySelectorAll(".g-frame")];
@@ -601,13 +741,53 @@
           if (active === e.pointerId) active = null;
         };
   }
-  function turn(scene, ctx, hospital) {
-    const entries = ctx.catalog.hospital,
-      n = ctx.view.tab || 0;
+  // Pull in only a thumbnail. Browsing across the edge never mounts a second
+  // 3D renderer, requests a video, or changes what is reported to the host.
+  function edgePreview(scene, ctx, hospital) {
+    const entries = hospital ? ctx.catalog.hospital : chapters;
+    const n = (hospital ? ctx.view.tab : ctx.view.slide) || 0;
     const next = (dir) => (n + dir + entries.length) % entries.length;
-    if (hospital && entries.length < 2) return;
-    let start, preview;
-    const art = scene.querySelector(".g-story-pic,.gx-lead");
+    let preview;
+    function pull(dx) {
+      if (Math.abs(dx) < 8) return cancel(true);
+      const dir = dx < 0 ? 1 : -1;
+      const index = next(dir);
+      if (preview?.dataset.side !== String(dir)) {
+        cancel(true);
+        const title = hospital ? entries[index].title : entries[index];
+        const media = hospital ? entries[index].media[0] : { art: ["cover", "care", "city"][index] };
+        const sample = !hospital || entries[index].sample;
+        scene.insertAdjacentHTML("beforeend",
+          `<div class="gx-peek" data-side="${dir}" aria-hidden="true">
+            ${G.ui.photo(media, "", "", true)}
+            <div><strong>${G.ui.h(title)}</strong>${sample ? "<small>AI 示意</small>" : ""}</div>
+          </div>`);
+        preview = scene.lastElementChild;
+      }
+      const width = Math.max(scene.clientWidth, 1);
+      const amount = Math.tanh(Math.abs(dx) / width);
+      preview.style.transform = `translateX(${dir * (1 - amount) * 100}%)`;
+      preview.firstElementChild.style.transform = `translateX(${-dir * (1 - amount) * 43}%)`;
+      preview.lastElementChild.style.transform = `translateX(${-dir * (1 - amount) * 50}%)`;
+      preview.lastElementChild.style.opacity = G.ui.clamp((amount * width - 95) / 100, 0, 1);
+    }
+    function cancel(instant = false) {
+      if (!preview) return;
+      const pane = preview;
+      preview = null;
+      if (instant || reduced()) return pane.remove();
+      const retreat = pane.animate([
+        { transform: pane.style.transform },
+        { transform: `translateX(${pane.dataset.side * 100}%)` },
+      ], { duration: 270, easing: "cubic-bezier(.2,.78,.25,1)", fill: "forwards" });
+      retreat.onfinish = () => pane.remove();
+    }
+    return { pull, cancel, next };
+  }
+  function turn(scene, ctx, hospital) {
+    if (hospital && ctx.catalog.hospital.length < 2) return;
+    let start;
+    const page = edgePreview(scene, ctx, hospital);
     if (hospital) scene.insertAdjacentHTML("beforeend", '<span class="gx-swipe-hint">←　左右滑动　→</span>');
     scene.addEventListener("pointerdown", (e) => {
       if (e.button || !e.isPrimary || e.target.closest("button,canvas,input,.g-rail")) return;
@@ -617,21 +797,9 @@
     scene.addEventListener("pointermove", (e) => {
       if (e.pointerId !== start?.id) return;
       const dx = e.clientX - start.x;
-      if (Math.abs(dx) < 9 && !preview) return;
       ctx.touch();
-      art.style.translate = dx * 0.25 + "px";
-      if (!hospital) return;
-      const index = next(dx < 0 ? 1 : -1);
-      if (preview?.dataset.index !== String(index)) {
-        preview?.remove();
-        const c = entries[index];
-        scene.insertAdjacentHTML(
-          "beforeend",
-          `<div class="gx-peek" data-index="${index}">${G.ui.photo(c.media[0], "", "", true)}<strong>${G.ui.h(c.title)}</strong></div>`,
-        );
-        preview = scene.lastElementChild;
-      }
-      preview.style.clipPath = `inset(0 ${dx > 0 ? Math.max(0, scene.clientWidth - dx) : 0}px 0 ${dx < 0 ? Math.max(0, scene.clientWidth + dx) : 0}px)`;
+      if (Math.abs(dx) > Math.abs(e.clientY - start.y) * 1.3) page.pull(dx);
+      else page.cancel(true);
     });
     function release(e) {
       if (e.pointerId !== start?.id) return;
@@ -639,11 +807,9 @@
         dy = e.clientY - start.y,
         dir = dx < 0 ? 1 : -1;
       start = null;
-      art.style.translate = "";
-      preview?.remove();
-      preview = null;
       if (e.type === "pointerup" && Math.abs(dx) > Math.max(52, Math.abs(dy) * 1.3))
-        ctx.act(hospital ? "tab:" + next(dir) : "slide:" + dir);
+        ctx.act(hospital ? "tab:" + page.next(dir) : "slide:" + dir);
+      else page.cancel();
     }
     for (const name of ["pointerup", "pointercancel", "lostpointercapture"])
       scene.addEventListener(name, release);
@@ -661,5 +827,5 @@
     if (q(".g-pair,.g-duo")) synchronize(q(".g-pair,.g-duo"), ctx);
     if (q(".g-story")) turn(q(".g-story"), ctx, true);
   }
-  G.exhibit = { home, compare, tray, bind };
+  G.exhibit = { home, compare, tray, bind, journey };
 })();

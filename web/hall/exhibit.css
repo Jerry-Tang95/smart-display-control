@@ -417,6 +417,26 @@
 #hall .g-tiles .gx-chosen {
   box-shadow: 0 0 0 2px var(--gold);
 }
+#hall .g-tiles.gx-sliding {
+  position: relative;
+  overflow: clip;
+  overflow-clip-margin: 3px;
+}
+#hall .g-tiles:is(.gx-incoming, .gx-outgoing) {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+#hall :is(.gx-incoming, .gx-outgoing) .g-card {
+  line-height: 1.35;
+  min-width: 0;
+}
+#hall .gx-sliding > .g-card {
+  transition: none;
+}
+#hall .gx-sliding > .g-card:active {
+  transform: none;
+}
 #hall .g-tiles .gx-drag {
   transition: none;
   box-shadow:
@@ -570,15 +590,38 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
+  overflow: hidden;
+  z-index: 1;
+  border-inline: 1px solid var(--gold);
+  background: #082a28;
+  box-shadow: 0 0 3em #021718a6;
 }
-#hall .gx-peek strong {
+#hall .gx-peek > div {
   position: absolute;
   inset: 0;
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  justify-content: center;
+  gap: .7em;
+  text-shadow: 0 2px 20px #001d1d;
+}
+#hall .gx-peek .g-photo::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(#031919b8, #072c2a40 22%, #071a1c94 62%, #021414e8);
+}
+#hall .gx-peek strong {
+  font: min(2.25em, 4.8vw) var(--serif);
+  max-width: 12em;
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#hall .gx-peek small {
   color: var(--gold);
-  font: 2em var(--serif);
-  background: #04181a70;
 }
 @keyframes gx-rotate {
   to {

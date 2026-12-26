@@ -98,19 +98,23 @@
       clearTimeout(timer);
       timer = setTimeout(() => (toast.hidden = true), 2400);
     }
-    function go(page, params = {}, replace = false) {
+    function openView(next, step) {
+      const enter = G.exhibit.journey(main, view, next, step, previewGroup);
+      view = next;
+      render();
+      enter?.();
+    }
+    function go(page, params = {}, replace = false, step) {
       touch();
       if (page === "home" && !params.slide) history.length = 0;
       else if (!replace) {
-        history.push({ ...view, scroll: main.scrollTop });
+        history.push({ ...view, scroll: main.scrollTop, listScroll: q(".g-projects,.g-map-results")?.scrollTop });
         if (history.length > 24) history.shift();
       }
-      view = { page, ...params };
-      render();
+      openView({ page, ...params }, step);
     }
     function back() {
-      view = history.pop() || { page: "home" };
-      render();
+      openView(history.pop() || { page: "home" });
     }
     function stopMedia() {
       cleanup?.();
@@ -184,18 +188,21 @@
         }
         </div>`;
       q(".g-brand").append(brand);
-      nav.innerHTML = routes
-        .map((key) => {
+      if (!nav.firstElementChild) {
+        nav.innerHTML = routes.map((key) => {
           const [title, ic, en] = sections[key];
-          const active = key === section || (studio && key === "studio");
-          return b(
-            key,
-            icon(ic) + `<span>${title}<small>${en}</small></span>`,
-            "g-dock",
-            active ? 'aria-current="page"' : "",
-          );
-        })
-        .join("");
+          return b(key, icon(ic) + `<span>${title}<small>${en}</small></span>`, "g-dock");
+        }).join("") + '<span class="gx-indicator" aria-hidden="true"></span>';
+      }
+      const index = routes.indexOf(studio ? "studio" : section);
+      routes.forEach((key, i) => {
+        const node = nav.children[i];
+        if (index === i) node.setAttribute("aria-current", "page");
+        else node.removeAttribute("aria-current");
+      });
+      const indicator = nav.lastElementChild;
+      indicator.style.opacity = index < 0 ? 0 : 1;
+      if (index >= 0) indicator.style.transform = `translateX(${index * 100}%)`;
     }
     function homePage() {
       return G.exhibit.home(view, config);
@@ -247,6 +254,28 @@
         ? "「" + group + "」暂无已分类的" + sections[view.page][0] + "。" + pill("jawGroup:", "查看颌面外科全部", "layers")
         : "该科室还没有发布内容。" + pill("filter:", "查看全部", "layers")}</div>`;
     }
+    function tiles(shown, preview = false) {
+      const cards = shown.map((c) => {
+        const line = c.kind === "doctors" ? c.subtitle : departmentName(c);
+        const content = `${photo(c.media[0], "", c.title, true)}
+          ${badge(c)}<div class="g-card-copy">
+          <small>${h(line)}</small>
+          <h2>${h(c.title)}</h2>
+          </div><span class="g-jump">${icon("arrow-up-right")}</span>`;
+        return preview ? `<div class="g-card">${content}</div>` : b("detail:" + c.id, content, "g-card");
+      }).join("");
+      return `<div class="g-tiles" data-count="${shown.length}"${preview ? ' inert aria-hidden="true"' : ""}>${cards}</div>`;
+    }
+    // Previews and committed page turns must always use the same filtered slice.
+    function nextGroup(n, entries) {
+      const total = Math.ceil(entries.length / capacity);
+      return ((view.group || 0) + n + total) % total;
+    }
+    function previewGroup(n) {
+      const entries = filtered();
+      const offset = nextGroup(n, entries) * capacity;
+      return tiles(entries.slice(offset, offset + capacity), true);
+    }
     function grid() {
       const kind = view.page;
       if (view.duo)
@@ -264,21 +293,6 @@
           ? ""
           : `<div class="g-pager">${circle("group:-1", "chevron-left", "上一组", 'data-step="-1"')}
         <span>${pad(group + 1)}　/　${pad(total)}</span>${circle("group:1", "chevron-right", "下一组", 'data-step="1"')}</div>`;
-      const cards = shown
-        .map((c) => {
-          const isDoc = kind === "doctors",
-            dept = departmentName(c);
-          return b(
-            "detail:" + c.id,
-            `${photo(c.media[0], "", c.title, true)}
-          ${badge(c)}<div class="g-card-copy">
-          <small>${h(isDoc ? c.subtitle : dept)}</small>
-          <h2>${h(c.title)}</h2>
-          </div><span class="g-jump">${icon("arrow-up-right")}</span>`,
-            "g-card",
-          );
-        })
-        .join("");
       const browse =
         entries.length > 1 && !view.subset
           ? pill(
@@ -291,7 +305,7 @@
       return `<div class="g-gallery">
         <div class="g-heading"><div class="g-row"><h1>${sections[kind][0]}</h1>${browse}</div>${filters()}</div>
         ${jawFilters()}
-        ${cards ? `<div class="g-tiles" data-count="${shown.length}">${cards}</div>` : emptyResults()}
+        ${shown.length ? tiles(shown) : emptyResults()}
         ${catalog[kind].length > 1 && entries.length ? G.exhibit.tray(catalog[kind][view.pick]) : ""}
         <div class="g-meta"><span>${shown.some((c) => c.sample) ? guide[kind] : "详细信息以院方公示为准。"}</span>${pager}</div>
       </div>`;
@@ -642,6 +656,7 @@
           act,
           linked,
           faceMap,
+          previewGroup,
           touch,
           notice,
           step: (n) => q(`[data-step="${n}"]`)?.click(),
@@ -671,6 +686,8 @@
         row.scrollLeft = picked.offsetLeft - row.offsetLeft - (row.clientWidth - picked.offsetWidth) / 2;
       }
       main.scrollTop = view.scroll || 0;
+      const projectList = q(".g-projects,.g-map-results");
+      if (projectList && view.listScroll) projectList.scrollTop = view.listScroll;
       const selected = q('.g-rail button[aria-pressed="true"]');
       if (selected)
         selected.parentElement.scrollLeft = selected.offsetLeft - selected.parentElement.offsetLeft - 16;
@@ -725,7 +742,6 @@
         return;
       }
       if (action === "group") {
-        const total = Math.ceil(filtered().length / capacity);
         return go(
           view.page,
           {
@@ -733,9 +749,10 @@
             subset: view.subset,
             source: view.source,
             pick: view.pick,
-            group: ((view.group || 0) + n + total) % total,
+            group: nextGroup(n, filtered()),
           },
           true,
+          n,
         );
       }
       if (action === "tab") return go("hospital", { tab: n }, true);
@@ -770,7 +787,7 @@
       if (action === "adjacent") {
         const set = filtered();
         const to = set[(set.indexOf(c) + n + set.length) % set.length];
-        return go(view.page, { detail: to.id, ...scope(), subset: view.subset }, true);
+        return go(view.page, { detail: to.id, ...scope(), subset: view.subset }, true, n);
       }
       if (action === "mode" || action === "media") {
         view.mode = action === "mode" ? arg : "one";
@@ -884,7 +901,7 @@
           !e.isPrimary ||
           !main.contains(e.target) ||
           e.target.closest(
-            "input,video,canvas,.g-tools,.g-rail,.g-filter,.g-split,.zoom,.g-tiles,.g-pair,.g-hero,.g-plane,.g-story",
+            "input,video,canvas,.g-tools,.g-rail,.g-filter,.g-split,.zoom,.g-tiles,.g-pair,.g-hero,.g-plane,.g-story,.g-studio",
           )
         )
           return;
@@ -918,6 +935,7 @@
       }
       if (e.target.matches("input,video") || view.full) return;
       if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+        if (e.defaultPrevented) return;
         const dir = e.key === "ArrowRight" ? 1 : -1;
         if (view.page === "home") return act("slide:" + dir);
         q(`[data-step="${dir}"]`)?.click();

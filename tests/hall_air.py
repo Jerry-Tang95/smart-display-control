@@ -67,6 +67,27 @@ def touch_album(page):
     print("Touch swipe, linked magnifiers and hold-to-read PASS")
 
 
+def wave_landing(page):
+    # The sweep crosses the threshold before the hand actually stops. Keep
+    # holding over a photo beyond both the turn cooldown and the dwell time.
+    def hand(x):
+        page.evaluate("x=>labCamera.hand={count:1,palm:x,palmY:0.4}", x)
+
+    hand(0.68)
+    page.wait_for_timeout(260)
+    hand(0.39)
+    page.get_by_text("2 / 4", exact=True).wait_for()
+    hand(0.32)
+    page.wait_for_timeout(1900)
+    assert page.locator(".g-count").inner_text() == "2 / 4"
+    assert not page.locator(".air-lens").count(), "Landing after a wave must not magnify the next photo"
+    hand(0.48)
+    page.wait_for_timeout(205)
+    hand(0.68)
+    page.get_by_text("1 / 4", exact=True).wait_for()
+    print("End of a wave is not a second dwell, deliberate return sweep PASS")
+
+
 def air_album(page):
     click(page, "consent", "cancel")
     assert page.evaluate("labCamera.requests.length===0")
@@ -89,6 +110,7 @@ def air_album(page):
             page.locator(f'[data-g="album:{section}"]').get_attribute("aria-pressed")
             == "true"
         )
+    wave_landing(page)
     dwell(page, "airCard:2")
     assert page.locator(".g-count").inner_text() == "3 / 4"
     dwell(page, "airSave")
