@@ -91,9 +91,18 @@ def touch(browser):
     tap(page, "detail:4")
     drag(page, ".g-split input", [[(.5, .4)], [(.58, .4)], [(.77, .4)]])
     assert int(page.locator(".g-split input").input_value()) > 69
+    tap(page, "media:1")
+    drag(page, ".g-one .g-frame", [[(.42, .5), (.58, .5)], [(.35, .5), (.65, .5)], [(.24, .5), (.76, .5)]])
+    assert page.locator(".g-one .g-frame.zoom").count() == 1
+    image = page.locator(".g-frame.zoom .g-photo")
+    original = image.evaluate("e=>e.style.transform")
+    drag(page, ".g-frame.zoom", [[(.25, .5)], [(.32, .5)], [(.46, .51)]])
+    assert original != image.evaluate("e=>e.style.transform")
+    tap(page, "zoom")
+    assert not page.locator(".g-frame.zoom").count()
     assert not errors, errors
     page.close()
-    print("Swiping and touch comparison PASS")
+    print("Swiping, touch comparison, photo pinch and panning PASS")
 
 
 def layout(browser):

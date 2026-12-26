@@ -50,6 +50,7 @@ window.Guangda.host = function(onChange) {
   }
   async function open(page,detail) {
     if(!available())return;
+    if(session&&detail===undefined)return session.navigate(page);
     close();
     const controller=new AbortController();
     request=controller;

@@ -198,7 +198,7 @@
           <h2>${h(c.title)}</h2>
           </div><span class="g-jump">${icon("arrow-up-right")}</span>`,"g-card");
       }).join("");
-      const browse=config.camera&&entries.length>1&&!view.subset?pill("browse","隔空翻页","hand","gold"):"";
+      const browse=entries.length>1&&!view.subset?pill("browse",config.camera&&location.protocol!=="file:"?"隔空翻页":"翻阅图册","book-open","gold"):"";
       return `<div class="g-gallery">
         <div class="g-heading"><div class="g-row"><h1>${sections[kind][0]}</h1>${browse}</div>${filters()}</div>
         ${cards?`<div class="g-tiles" data-count="${shown.length}">${cards}</div>`:`<div class="g-empty">该科室还没有发布内容。${pill("filter:","查看全部","layers")}</div>`}
@@ -276,13 +276,20 @@
       if(!entries.length)return heading("请先配置医院介绍");
       const n=view.tab||0,c=entries[n];
       const media=c.media[0];
+      const timeline=c.story==="timeline"?`<div class="g-timeline">
+        <div><strong>1973</strong><span>医院前身创办</span></div>
+        <div><strong>2011.04</strong><span>广州广大医院在西湾路现址运营</span></div></div>`:"";
+      const specialties=c.story==="departments"?`<div class="g-specialties">
+        ${Object.entries(departments).map(([key,name])=>b("specialty:"+key,name+icon("arrow-up-right"),"g-pill glass")).join("")}
+      </div>`:"";
       return `<div class="g-story">
         ${photo(media,"g-story-pic","",media.kind==="video")}<div class="g-shade"></div>
         <article>
           <div class="g-kicker">走进广大　/　${h(c.subtitle)}</div>
-          <h1>${h(c.title)}</h1><p>${h(c.body)}</p>
+          <h1>${h(c.title)}</h1><p>${h(c.body)}</p>${timeline}${specialties}
           <div class="g-row">
-          ${c.sample?pill("projects","探索项目","layers","gold"):pill("detail:"+c.id,media.kind==="video"?"观看视频":"打开图集","expand","gold")}
+          ${c.sample?(c.story==="intro"?pill("tab:"+entries.find(s=>s.story==="timeline").id,"医院沿革","landmark","gold"):
+            pill("projects","探索项目","layers","gold")):pill("detail:"+c.id,media.kind==="video"?"观看视频":"打开图集","expand","gold")}
           ${pill("doctors","认识医生","stethoscope","glass")}</div>
           ${c.sample?'<small>'+guide.hospital+'</small>':""}
         </article>
@@ -311,7 +318,7 @@
       if(all.length>1)tools.push(...all.map((m,i)=>choice("media:"+i,(m.kind==="video"?icon("circle-play"):"")+caption(m,i),mode==="one"&&index===i)));
       return `<div class="g-media ${view.full?"is-full":""} ${c.sample?"sample":""}">
         <div class="g-viewport g-${mode==="split"?"compare":mode}">${display}</div>
-        <div class="g-tools">${tools.join("")}
+        <div class="g-tools"><div class="g-picks">${tools.join("")}</div>
           ${mode==="one"&&item.kind!=="video"?circle("zoom",view.zoom?"zoom-out":"zoom-in",view.zoom?"还原大小":"放大观察"):""}
           ${circle("expand",view.full?"minimize-2":"expand",view.full?"收起画面":"放大画面")}
         </div>
@@ -373,6 +380,57 @@
         ${items.map((t,i)=>b("item:"+i,`${icon(questions.has(t)?"check":"plus")}<span>${h(t)}</span>`,"",`aria-pressed="${questions.has(t)}"`)).join("")}</div>
       </div>`;
     }
+    function enableZoom(frame){
+      const image=frame.querySelector(".g-photo");
+      const button=q('[data-g="zoom"]');
+      const fingers=new Map();
+      const distance=()=>{
+        const [a,b]=[...fingers.values()];
+        return Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);
+      };
+      let span=1;
+      function apply(zoom,x=0,y=0){
+        view.zoom=clamp(zoom,1,4);
+        const edge=(view.zoom-1)/2;
+        view.x=clamp(x,-edge,edge);view.y=clamp(y,-edge,edge);
+        const enlarged=view.zoom>1;
+        frame.classList.toggle("zoom",enlarged);
+        image.style.transform=`translate(${view.x*100}%,${view.y*100}%) scale(${view.zoom})`;
+        if(button.dataset.zoomed!==String(enlarged)){
+          button.innerHTML=icon(enlarged?"zoom-out":"zoom-in");
+          button.dataset.zoomed=String(enlarged);
+          button.setAttribute("aria-label",enlarged?"还原大小":"放大观察");
+        }
+      }
+      apply(view.zoom||1,view.x,view.y);
+      button.onclick=e=>{
+        e.stopPropagation();
+        apply(view.zoom>1?1:2);
+      };
+      frame.onpointerdown=e=>{
+        frame.setPointerCapture(e.pointerId);
+        fingers.set(e.pointerId,e);
+        if(fingers.size===2)span=distance();
+      };
+      frame.onpointermove=e=>{
+        const previous=fingers.get(e.pointerId);
+        if(!previous)return;
+        fingers.set(e.pointerId,e);
+        const r=frame.getBoundingClientRect();
+        if(fingers.size===2){
+          const length=distance();
+          const factor=clamp(view.zoom*length/(span||1),1,4)/view.zoom;
+          const [a,b]=[...fingers.values()];
+          const x=((a.clientX+b.clientX)/2-r.left)/r.width-.5;
+          const y=((a.clientY+b.clientY)/2-r.top)/r.height-.5;
+          apply(view.zoom*factor,x+(view.x-x)*factor,y+(view.y-y)*factor);
+          span=length;
+        }else if(fingers.size===1&&view.zoom>1){
+          apply(view.zoom,view.x+(e.clientX-previous.clientX)/r.width,view.y+(e.clientY-previous.clientY)/r.height);
+        }
+      };
+      frame.onpointerup=frame.onlostpointercapture=frame.onpointercancel=e=>fingers.delete(e.pointerId);
+    }
     function render(){
       stopMedia();
       clearTimeout(timer);
@@ -387,17 +445,16 @@
       const article=q(".g-detail article");
       if(article)article.inert=!!view.full;
       if(!pages[view.page]){
-        cleanup=G.studio(main,view.page,{go,config,touch,notice,base,view,catalog});
+        cleanup=G.studio(main,view.page,{go,config,touch:()=>{if(expire.hidden)touch()},notice,base,view,catalog});
       }
       const input=q(".g-split input");
       if(input)input.oninput=()=>input.parentElement.style.setProperty("--cut",input.value+"%");
       const frame=q(".g-one .g-frame");
-      if(frame&&view.zoom){
-        frame.classList.add("zoom");
-        frame.onpointermove=e=>{
-          const rect=frame.getBoundingClientRect();
-          frame.querySelector(".g-photo").style.transformOrigin=`${(e.clientX-rect.x)*100/rect.width}% ${(e.clientY-rect.y)*100/rect.height}%`;
-        };
+      if(frame)enableZoom(frame);
+      const picked=q('.g-picks button[aria-pressed="true"]');
+      if(picked){
+        const row=picked.parentElement;
+        row.scrollLeft=picked.offsetLeft-row.offsetLeft-(row.clientWidth-picked.offsetWidth)/2;
       }
       main.scrollTop=view.scroll||0;
       const selected=q('.g-rail button[aria-pressed="true"]');
@@ -431,6 +488,7 @@
         return go(view.page,{dept:view.dept,subset:view.subset,source:view.source,group:((view.group||0)+n+total)%total},true);
       }
       if(action==="tab")return go("hospital",{tab:n},true);
+      if(action==="specialty")return go("projects",{dept:arg});
       if(action==="filter")return go(view.page,{dept:arg},true);
       if(action==="faceMap")return go("projects",{map:true});
       if(action==="spot")return go("projects",{map:true,side:view.side,area:arg},true);
@@ -453,7 +511,7 @@
       if(action==="mode"||action==="media"){
         view.mode=action==="mode"?arg:"one";
         view.index=action==="mode"?0:n;
-        view.zoom=false;render();return;
+        view.zoom=1;view.x=view.y=0;render();return;
       }
       if(action==="expand"){
         view.full=!view.full;
@@ -468,10 +526,6 @@
         q(".g-detail article").inert=view.full;
         nav.inert=header.inert=view.full;
         return;
-      }
-      if(action==="zoom"){
-        view.zoom=!view.zoom;
-        render();return;
       }
       if(action==="add"){
         if(questions.has(c.question))return go("list");
@@ -551,6 +605,10 @@
     listener(window,"pagehide",finish);
     const clock=setInterval(tick,500);
     render();
-    return {destroy,finish};
+    return {destroy,finish,navigate(page){
+      if(disposed)return;
+      dismiss();history.length=0;
+      go(page,{},true);
+    }};
   };
 })();

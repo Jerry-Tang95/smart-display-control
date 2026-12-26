@@ -72,6 +72,8 @@ def guide(lab):
     assert "虚拟人物" in page.locator("article").inner_text()
     guest(page, "hospital", "tab:1")
     assert "1973" in page.locator(".g-story").inner_text()
+    guest(page, "tab:2", "specialty:plastic")
+    assert page.locator(".g-filter [aria-pressed=true]").inner_text() == "整形外科"
     guest(page, "projects", "faceMap", "angle:1")
     assert page.locator(".g-site").count() == 7
     for area in ("eyes", "brow", "cheek", "jaw", "skin", "chin", "nose"):
@@ -198,6 +200,9 @@ def priority(lab):
     tv.locator("#touchEntry").click()
     guest(tv, "projects", "detail:1", "add", "bookmark")
     wait(lambda: tv.locator(".g-ask em").inner_text() == "2")
+    lab.post("control", dict(action="exhibit", target="doctors"))
+    report(lab, "doctors")
+    assert tv.locator(".g-ask em").inner_text() == "2"
     lab.post("control", dict(action="switch", id=4, minutes=5))
     tv.wait_for_selector("#hall", state="hidden")
     assert not tv.locator("#touchEntry").is_visible()

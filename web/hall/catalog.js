@@ -72,10 +72,10 @@
       media:[split("team"+(1+Math.floor(i/2)),i%2)]
     })),
     hospital:[
-      ["city","广州 · 荔湾","西湾路 138 号","广大医院坐落在广州市荔湾区西湾路。沿着四个科室的线索，认识这里的人和项目。"],
-      ["care","从西湾路说起","医院沿革","医院前身为广州水泥股份有限公司职工医院，历史可追溯至 1973 年。2011 年 4 月，广州广大医院在西湾路现址运营。"],
-      ["cover","四个科室","选择你想了解的方向","从颌面轮廓、眼鼻形态到表情与皮肤细节，选择一个主题，看看不同视角下的示意案例，再找到相关项目与医生。"]
-    ].map(([art,title,subtitle,body])=>({title,subtitle,body,media:[{kind:"image",art}]}))
+      ["city","广州 · 荔湾","广州广大医院","医院坐落在广州市荔湾区西湾路 138 号。从医院沿革开始，了解四个科室各自的面诊方向。","intro"],
+      ["care","医院沿革","从职工医院到西湾路","医院的故事，从广州水泥股份有限公司职工医院开始。","timeline"],
+      ["cover","四个科室","按科室探索","点选一个科室，看看你关心的项目。","departments"]
+    ].map(([art,title,subtitle,body,story])=>({title,subtitle,body,story,media:[{kind:"image",art}]}))
   };
   const build = config => {
     const result = {};

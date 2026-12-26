@@ -116,6 +116,12 @@
 #hall .g-story article{width:35em;max-height:51vh;overflow:auto}
 #hall .g-story h1{font-size:3em;margin:.35em 0}
 #hall .g-story article>small{display:block;margin-top:1.6em}
+#hall .g-story article{max-height:57vh}
+#hall .g-timeline{display:grid;gap:1.2em;margin-top:1.55em}
+#hall .g-timeline>div{display:grid;grid-template-columns:6.8em 1fr;align-items:center;gap:.6em;line-height:1.7}
+#hall .g-timeline strong{font:500 1.45em "Segoe UI",sans-serif;letter-spacing:.03em;color:var(--gold)}
+#hall .g-specialties{display:grid;grid-template-columns:1fr 1fr;gap:.7em;max-width:23em;margin-top:1.3em}
+#hall .g-specialties button{justify-content:space-between;gap:.8em;padding-inline:1.12em}
 #hall .g-rail{position:absolute;left:7vw;right:7vw;bottom:calc(var(--dock) + 3.5vh);gap:2em}
 #hall .g-rail button{padding:.68em 0;border-bottom:2px solid transparent;flex:none;gap:.9em;color:var(--dim)}
 #hall .g-rail button[aria-pressed=true]{color:var(--gold);border-color:var(--gold)}
@@ -146,7 +152,10 @@
 #hall .g-photo.side1 img{object-position:75% 36%}
 #hall .sample .g-one .g-frame:has(.half),#hall .sample .g-split{width:auto;max-width:100%;aspect-ratio:3/4}
 #hall .g-caption{bottom:1em;left:50%;transform:translateX(-50%);white-space:nowrap;max-width:95%;overflow:hidden;text-overflow:ellipsis;font-size:.84em}
-#hall .g-tools{justify-content:safe center;gap:.4em}
+#hall .g-tools{justify-content:safe center;gap:.4em;overflow:visible}
+#hall .g-picks{display:flex;gap:.4em;min-width:0;overflow-x:auto;touch-action:pan-x;scrollbar-width:none;align-items:center}
+#hall .g-picks:empty{display:none}
+#hall .g-picks button{max-width:max(12em,60vw);overflow:hidden;text-overflow:ellipsis}
 #hall :is(.g-hero,.g-tiles,.g-detail article,.g-viewport){touch-action:pan-y}
 #hall.is-expanded .g-detail{animation:none}
 #hall.is-expanded .g-main{overflow:hidden}
@@ -155,8 +164,8 @@
 #hall .g-tools .g-round{border-color:var(--rule)}
 #hall .g-media.is-full{position:fixed;inset:0;z-index:5;background:#061918;grid-template-rows:minmax(0,1fr) auto;padding:8vh 3vw 3vh;height:100%}
 #hall .g-full-caption{position:absolute;top:1.5vh;left:5vw;right:5vw;display:flex;align-items:center;justify-content:center;gap:1em}
-#hall .g-frame.zoom{touch-action:none;cursor:move}
-#hall .g-frame.zoom .g-photo{transform:scale(2)}
+#hall .g-one .g-frame{touch-action:none}
+#hall .g-frame.zoom{cursor:move}
 #hall .g-split{--cut:50%;isolation:isolate;height:100%;width:100%;position:relative;overflow:hidden}
 #hall .g-split .g-frame{position:absolute;inset:0}
 #hall .g-split .g-frame:nth-child(2){clip-path:inset(0 calc(100% - var(--cut)) 0 0)}
