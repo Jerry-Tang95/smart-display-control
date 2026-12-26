@@ -277,7 +277,7 @@
 #hall .g-stage canvas,#hall .g-stage video,#hall .g-stage .g-poses{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 #hall .g-model canvas{cursor:grab}
 #hall .g-model canvas:active{cursor:grabbing}
-#hall .g-stage video{object-fit:contain;background:#061a19;transform:scaleX(-1)}
+#hall .g-stage .g-feed{object-fit:contain;background:#061a19;transform:scaleX(-1)}
 #hall .g-orbit{position:absolute;inset:12%;margin:auto;aspect-ratio:1;max-width:78%;border:1px solid var(--rule);border-radius:100%;box-shadow:0 0 0 3em #9efff704}
 #hall .g-orbit:before,#hall .g-orbit:after{content:"";position:absolute;width:100%;height:1px;background:var(--rule);top:50%}
 #hall .g-orbit:after{transform:rotate(90deg)}

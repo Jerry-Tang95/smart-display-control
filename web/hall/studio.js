@@ -15,8 +15,28 @@
   // A camera belongs to one visible activity. Async grants must not outlive that activity.
   function camera(area,kind,context,receive,feed){
     const {config,base,touch}=context;
-    const {pill,icon}=G.ui;
-    const video=feed||document.createElement("video");
+    const {pill}=G.ui;
+    const video=document.createElement("video");
+    // Keep the live element offscreen. Only the frame just checked by the local
+    // detector may appear in the mirror, never unexamined video from the camera.
+    const screen=feed?.getContext("2d");
+    let sample;
+    function mirrorFrame(show=false){
+      if(!feed)return;
+      if(show&&sample){
+        if(feed.width!==sample.width||feed.height!==sample.height){
+          feed.width=sample.width;
+          feed.height=sample.height;
+        }
+        screen.drawImage(sample,0,0);
+        feed.hidden=false;
+      }else{
+        feed.hidden=true;
+        screen.clearRect(0,0,feed.width,feed.height);
+      }
+      sample?.close();
+      sample=null;
+    }
     video.muted=true;
     video.playsInline=true;
     let epoch=0,stream,worker,timer,loop,busy,started,seen,absent=false;
@@ -34,7 +54,7 @@
       for(const track of stream?.getTracks()||[])track.stop();
       stream=null;
       video.pause();video.srcObject=null;
-      video.hidden=true;
+      mirrorFrame();
       area.classList.remove("on");
       row.innerHTML=pill("consent",label,"camera");
       msg.textContent=reason;
@@ -77,29 +97,33 @@
             loop=setInterval(async()=>{
               const at=performance.now();
               if(at-started>90000||at-seen>12000)return stop("本次摄像头体验已结束。");
+              if(feed&&at-seen>900&&!feed.hidden){mirrorFrame();receive(null)}
               if(busy||video.readyState<2||run!==epoch||document.hidden)return;
               busy=true;sent=at;
               try{
                 const frame=await createImageBitmap(video);
-                if(run!==epoch){frame.close();return}
+                const copy=feed?await createImageBitmap(frame):null;
+                if(run!==epoch){frame.close();copy?.close();return}
+                sample=copy;
                 worker.postMessage({frame,at},[frame]);
               }catch{fail()}
             },85);
             return;
           }
           busy=false;
-          if(result.count!==1){
-            video.hidden=true;
+          if(result.count!==1||performance.now()-sent>900){
+            mirrorFrame();
             if(!absent)receive(null);
             absent=true;
             msg.textContent=kind==="hand"?"在屏幕前举起一只手。":result.count>1?"画面中有多人，已暂停显示。":"请在镜头前稍作停留。";
           }else{
             absent=false;seen=performance.now();
-            if(feed)video.hidden=false;
+            mirrorFrame(true);
             msg.textContent=kind==="hand"?"移动指尖点亮花瓣，左右挥手换一组。":feed?"镜像中 · 微笑试试看":"跟随中 · 轻轻转动头部";
             receive({...result,at:sent});
           }
         };
+        worker.postMessage({kind});
       }catch(e){
         if(run!==epoch)return;
         stop(e.name==="NotAllowedError"?"没有获得摄像头权限，可继续触控。":"摄像头不可用或被占用，可继续触控。");
@@ -291,8 +315,8 @@
     main.innerHTML=`<div class="g-workshop g-mirror">
       <div class="g-stage">
         <div class="g-poses">${photo({art:"expression",side:0})}</div>
-        <video muted autoplay playsinline hidden></video>
-        <canvas aria-hidden="true"></canvas>
+        <canvas class="g-feed" aria-label="本机镜像" hidden></canvas>
+        <canvas class="g-bloom" aria-hidden="true"></canvas>
         <span class="g-caption">AI 动作示意</span>
       </div>
       <article>
@@ -304,8 +328,8 @@
         ${pill("showExpression","看无创科案例","images","gold")}
         <small>互动仅展示表情，不分析肤质或评判外貌。</small>
       </article></div>`;
-    const video=main.querySelector("video"),caption=main.querySelector(".g-caption");
-    const effect=petals(main.querySelector("canvas"),true);
+    const feed=main.querySelector(".g-feed"),caption=main.querySelector(".g-caption");
+    const effect=petals(main.querySelector(".g-bloom"),true);
     const poses=main.querySelector(".g-poses");
     let last=0;
     const flash=()=>{
@@ -319,7 +343,7 @@
       poses.hidden=!!result;
       caption.textContent=result?"本机镜像 · 不录像":"AI 动作示意";
       if(result?.smile>.42)flash();
-    },video);
+    },feed);
     main.querySelector(".g-mirror").onclick=e=>{
       const a=e.target.closest("button")?.dataset.g;
       if(a==="showExpression")return ctx.go("cases",{dept:"aesthetic"});
