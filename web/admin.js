@@ -122,7 +122,9 @@ async function api(path, body, method) {
   });
   const result = await response.json();
   if (!response.ok) {
-    if (response.status === 401 && path !== "login") login();
+    // boot() owns the initial login. Only an existing session can expire here.
+    // login() clears status synchronously, so concurrent 401s cannot replace the form.
+    if (response.status === 401 && status && path !== "login") await login();
     throw Error(result.error || "请求失败");
   }
   return result;

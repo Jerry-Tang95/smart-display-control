@@ -23,9 +23,18 @@ def login(lab, mobile=False):
         has_touch=mobile,
     )
     page.on("pageerror", lambda error: print("ADMIN ERROR", error))
+    setup = []
+
+    def check_setup(request):
+        if request.url == lab.url + "/api/setup":
+            setup.append(request.method)
+
+    page.on("request", check_setup)
     page.goto(lab.url + "/admin")
     page.fill("[name=name]", lab.credentials["name"])
     page.fill("[name=password]", lab.credentials["password"])
+    assert setup == ["GET"], "Duplicate setup requests can erase a partially completed login form"
+    page.remove_listener("request", check_setup)
     page.click("form button")
     page.wait_for_selector(".cards")
     return page

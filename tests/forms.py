@@ -106,15 +106,22 @@ def forms(lab):
     print("Standby confirmation PASS")
     for width in (320, 390, 768, 1024, 1366):
         page.set_viewport_size(dict(width=width, height=800))
-        for p in range(7):
+        for p in range(9):
             if width <= 980:
                 page.click("#menu")
             click("nav", p)
             page.wait_for_timeout(150)
             actual = page.evaluate("document.documentElement.scrollWidth")
-            if actual > width:
-                print("OVERFLOW", width, p, actual)
+            assert actual <= width, (width, p, actual)
     print("Layout sweep complete")
+    # Expired sessions still require exactly one new form, even if several
+    # in-flight requests discover the expiry together.
+    page.evaluate("clearInterval(refreshTimer); performance.clearResourceTimings()")
+    page.context.clear_cookies()
+    page.evaluate("Promise.allSettled([api('status'),api('catalog'),api('status')])")
+    page.locator("#login form").wait_for()
+    assert page.evaluate("performance.getEntriesByName(location.origin + '/api/setup').length") == 1
+    print("Single initial login and concurrent session expiry PASS")
     assert not errors, errors
 
 
