@@ -11,6 +11,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 from acceptance import wait
+from music import audio_file
 from support import EDGE, ROOT
 
 PORT = 8781
@@ -70,6 +71,17 @@ def test_player(player):
             screen = status()["screen"]
             assert screen["report"]["id"] == 1
             print("Embedded runtime, browser login and real Edge kiosk pairing PASS")
+            tone = player.parent / "test.wav"
+            audio_file(tone, 440)
+            page.click('nav button[data-id="7"]')
+            page.click('[data-action="uploadMusic"]')
+            page.set_input_files("#files", tone)
+            page.get_by_text("上传完成", exact=False).first.wait_for()
+            page.click('dialog [data-action="close"]')
+            page.click('[data-action="playMusic"]')
+            wait(lambda: status()["screen"]["report"].get("music", {}).get("playing"), 15)
+            print("Music upload and actual Edge kiosk audio playback PASS")
+            page.click('nav button[data-id="0"]')
             pid = (data / "server.pid").read_text()
             player_pid = (data / "player.pid").read_text()
             run_cmd(player, "Start.cmd")
