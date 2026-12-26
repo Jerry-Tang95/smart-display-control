@@ -73,7 +73,7 @@ $env:DISPLAY_QUOTA_MB = '20480'
 
 ## 验收与接口
 
-参照 [验收报告](ACCEPTANCE.md)、[接口与扩展](ARCHITECTURE.md) 和 [截图目录](screenshots)。测试脚本使用独立的 `.test-*` 数据目录和 8767 至 8774 端口，避免影响演示服务。测试环境准备 Python 3.14、Playwright 1.58.0 和 Edge。生产 Python 3.12 依赖与测试工具分开。
+参照 [验收报告](ACCEPTANCE.md)、[接口与扩展](ARCHITECTURE.md) 和 [截图目录](screenshots)。测试脚本使用独立的 `.test-*` 数据目录和 8767 至 8775 端口，避免影响演示服务。测试环境准备 Python 3.14、Playwright 1.58.0 和 Edge。生产 Python 3.12 依赖与测试工具分开。
 
 ```powershell
 py -3.14 -m pip install playwright==1.58.0 pillow==12.0.0

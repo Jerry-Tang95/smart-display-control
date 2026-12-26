@@ -453,12 +453,12 @@ function folderInput(value = "") {
 function media(folder = "") {
   const groups = folders();
   const choices = [...groups].map(([name, items]) => [
-    name || "__uncategorized__", (name || "未分类") + " · " + items.length + " 份"
+    "folder:" + name, (name || "未分类") + " · " + items.length + " 份"
   ]);
   main.innerHTML =
     bar(btn(icon("folder-up") + "上传文件夹", "uploadFolder") + btn(icon("upload") + "上传素材", "upload", "", "primary")) +
     '<div class="bar"><select id="category" aria-label="素材文件夹">' +
-    options([["", "全部文件夹"], ...choices], folder) +
+    options([["", "全部文件夹"], ...choices], folder ? "folder:" + folder : "") +
     '</select><input id="search" placeholder="搜索名称、标签、文件夹"><select id="kind" aria-label="素材类型">' +
     options([["", "全部类型"], ["image", "图片"], ["video", "视频"]], "") +
     '</select><span class="gap"></span><label class="check"><input type="checkbox" id="selectAll">全选当前结果</label>' +
@@ -485,7 +485,7 @@ function media(folder = "") {
         .filter(
           (m) =>
             (!$("#kind").value || m.kind === $("#kind").value) &&
-            (!$("#category").value || (m.category || "__uncategorized__") === $("#category").value) &&
+            (!$("#category").value || "folder:" + m.category === $("#category").value) &&
             [m.name, m.tags, m.category]
               .join(" ")
               .toLowerCase()
@@ -532,12 +532,12 @@ function moveMedia() {
   modal.querySelector("[name=category]").required = true;
 }
 function upload(directory = false) {
-  const current = $("#category").value;
+  const current = $("#category").value.slice(7);
   dialog(
     directory ? "上传文件夹" : "上传素材",
     "<p>仅上传经审核的公开内容，禁止上传患者信息。单个文件上限 " +
       size(catalog.limit) + "。</p>" +
-      folderInput(current === "__uncategorized__" ? "" : current) +
+      folderInput(directory ? "" : current) +
       (directory ? '<p class="muted">选择电脑上的文件夹，默认使用其名称，包括子文件夹内的图片和视频。</p>' : "") +
       '<input id="files" type="file" multiple ' + (directory ? "webkitdirectory" : "") +
       ' accept=".jpg,.jpeg,.webp,.png,.mp4"><div id="uploads"></div>',
@@ -600,7 +600,6 @@ function upload(directory = false) {
       if (page === 1) media(category);
     }
     toast("上传成功 " + uploaded + " 份，失败 " + (files.length - uploaded) + " 份");
-
   };
 }
 function metadata(id) {

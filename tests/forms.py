@@ -33,9 +33,11 @@ def forms(lab):
     page.locator("dialog #items input").first.fill("12")
     save()
     scene = lab.get("catalog")["scenes"][-1]
-    assert scene["name"] == "测试复制" and scene["items"][0]["id"] == 5 and scene["items"][0]["seconds"] == 12
+    assert scene["name"] == "测试复制"
+    assert [item["id"] for item in scene["items"]] == [5, 2, 4]
+    assert scene["items"][1]["seconds"] == 12
     click("previewScene", scene["id"])
-    page.wait_for_selector("dialog img")
+    page.wait_for_selector("dialog video")
     page.click("dialog [data-action=following]")
     click("close")
     click("editScene", scene["id"])
