@@ -139,9 +139,13 @@
     }
     return {coords:new Float32Array(coords),norms:new Float32Array(norms),indices:new Uint16Array(indices)};
   }
-  function renderer(canvas,model){
-    const gl=canvas.getContext("webgl",{alpha:true,antialias:true,premultipliedAlpha:true});
-    if(!gl)throw Error("WebGL unavailable");
+  function renderer(canvas,model,software){
+    const meshes=Object.fromEntries(Object.entries(model).map(([key,parts])=>
+      [key,parts.map(part=>part.geometry??=geometry(part))]));
+    meshes.portrait=[G.sculpture.geometry??=geometry(G.sculpture)];
+    meshes.eyes=[eyes()];
+    const gl=!software&&canvas.getContext("webgl",{alpha:true,antialias:true,premultipliedAlpha:true});
+    if(!gl)return G.software(canvas,meshes);
     const program=gl.createProgram();
     for(const [type,source] of [[gl.VERTEX_SHADER,vert],[gl.FRAGMENT_SHADER,frag]]){
       const shader=gl.createShader(type);
@@ -161,9 +165,8 @@
       gl.bindBuffer(target,b);gl.bufferData(target,data,gl.STATIC_DRAW);return b;
     }
     const groups={};
-    for(const [key,parts] of Object.entries({...model,portrait:[G.sculpture],eyes:[{geometry:eyes()}]})){
-      groups[key]=parts.map(part=>{
-        const {coords,norms,indices}=part.geometry??=geometry(part);
+    for(const [key,parts] of Object.entries(meshes)){
+      groups[key]=parts.map(({coords,norms,indices})=>{
         return [buffer(coords),buffer(norms),buffer(indices,gl.ELEMENT_ARRAY_BUFFER),indices.length];
       });
     }
@@ -212,10 +215,11 @@
       }
     };
   }
-  G.model=function(canvas,data){
-    const scene=renderer(canvas,G.meshes);
+  G.model=function(canvas,data,software=false){
+    const scene=renderer(canvas,G.meshes,software);
+    canvas.dataset.renderer=scene.software?"cpu":"webgl";
     const size=new ResizeObserver(()=>{
-      const ratio=Math.min(devicePixelRatio||1,2,1700/Math.max(canvas.clientWidth,canvas.clientHeight,1));
+      const ratio=Math.min(devicePixelRatio||1,2,(scene.software?780:1800)/Math.max(canvas.clientWidth,canvas.clientHeight,1));
       canvas.width=Math.max(1,Math.round(canvas.clientWidth*ratio));
       canvas.height=Math.max(1,Math.round(canvas.clientHeight*ratio));
       scene.paint(data);

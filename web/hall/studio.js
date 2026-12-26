@@ -3,7 +3,7 @@
   const G=window.Guangda;
   let atlas;
   function sculpture(){
-    return atlas??=Promise.all(["model.js","atlas.js","sculpture.js"].map(name=>new Promise((resolve,reject)=>{
+    return atlas??=Promise.all(["model.js","software.js","atlas.js","sculpture.js"].map(name=>new Promise((resolve,reject)=>{
       const script=document.createElement("script");
       script.src=G.base+name;
       script.onload=resolve;
@@ -184,7 +184,7 @@
         <small>外观雕塑与解剖模型独立展示，均为科普示意。<br>BodyParts3D © The Database Center for Life Science · CC BY 4.0</small>
       </article>
     </div>`;
-    const canvas=main.querySelector("canvas");
+    let canvas=main.querySelector("canvas");
     const data={yaw:-.55,tilt:0,zoom:1,part:"surface",context:.6,contours:true};
     let scene,disposed=false,stop;
     const strength=main.querySelector(".g-opacity input");
@@ -223,8 +223,16 @@
     };
     function fallback(){
       if(disposed)return;
-      stop?.();stop=null;
+      canvas.onwebglcontextlost=null;
       scene?.dispose();scene=null;
+      try{
+        const replacement=canvas.cloneNode(false);
+        canvas.replaceWith(replacement);
+        canvas=replacement;
+        scene=G.model(canvas,data,true);
+        return;
+      }catch{}
+      stop?.();stop=null;
       stage.querySelector(".g-stage").innerHTML=G.ui.photo({art:"outline",side:1})+'<span class="g-caption">AI 侧面示意 · 三维图形暂不可用</span>';
       stage.querySelector(".g-parts").hidden=true;
       stage.querySelector(".g-finish").hidden=true;
@@ -234,9 +242,11 @@
     }
     sculpture().then(()=>{
       if(disposed)return;
-      scene=G.model(canvas,data);
-      canvas.onwebglcontextlost=fallback;
-      stop=camera(main.querySelector(".g-camera"),"face",ctx,result=>{
+      try{
+        scene=G.model(canvas,data);
+        canvas.onwebglcontextlost=fallback;
+      }catch{fallback()}
+      if(scene)stop=camera(main.querySelector(".g-camera"),"face",ctx,result=>{
         if(!result)return;
         data.yaw=.65*data.yaw+.35*clamp(result.yaw*1.7,-1.55,1.55);
         data.tilt=.65*data.tilt+.35*clamp(result.tilt,-.7,.7);
