@@ -1,8 +1,8 @@
 # 广大医院互动展厅与播控系统
 
-**Smart Display Control · v2.0.0**　[下载 Windows x64 免安装包](https://github.com/Jerry-Tang95/smart-display-control/releases/download/v2.0.0/SmartDisplay-Player-Windows-x64.zip)　·　[版本说明](https://github.com/Jerry-Tang95/smart-display-control/releases/tag/v2.0.0)　·　[更新日志](CHANGELOG.md)
+**Smart Display Control · v2.1.0**　[下载 Windows x64 免安装包](https://github.com/Jerry-Tang95/smart-display-control/releases/download/v2.1.0/SmartDisplay-Player-Windows-x64.zip)　·　[版本说明](https://github.com/Jerry-Tang95/smart-display-control/releases/tag/v2.1.0)　·　[更新日志](CHANGELOG.md)
 
-> **当前源码预览**　上方链接指向历史发布版。本轮新增大屏查找、手机定位跳播、全天排期、批量编辑、上传重试、播放自检和备份补回。详见[评审与实测](REVIEW.md)及[当前播放包使用说明](portable/Player.md)。使用新功能请从当前源码运行或构建。
+> **v2.1.0 新功能**　大屏可跨四栏查找资料，手机可先预览再跳播。新增全天排期预览、场景批量编辑、上传重试、播放自检和备份补回。[评审与性能实测](REVIEW.md) · [播放端使用说明](portable/Player.md)
 
 候诊时，大屏按计划轮播。顾客轻触屏幕，在人像上拖动光圈，就能从感兴趣的部位找到**案例、项目和医生**，也可以翻阅医院介绍。工作人员在手机上选中一条资料，大屏立即打开详情。结束体验后，系统清空本轮收藏和面诊问题，回到轮播。
 
@@ -10,7 +10,7 @@
 
 **一台 Windows 电脑即可运行。** 播放端与本地服务装在同一个包里，配合 Microsoft Edge 使用。支持横竖屏、触摸和鼠标，无需摄像头也能浏览全部四个栏目。手机或办公电脑通过局域网浏览器协助导览，部署后可以离线使用。
 
-> **首次体验**　[下载 ZIP](https://github.com/Jerry-Tang95/smart-display-control/releases/download/v2.0.0/SmartDisplay-Player-Windows-x64.zip)，完整解压后双击 `Start.cmd` 打开全屏展厅，双击 `Open-Admin.cmd` 进入后台。已有数据请先看[升级步骤](#从旧版升级)，再启动新包。
+> **首次体验**　[下载 ZIP](https://github.com/Jerry-Tang95/smart-display-control/releases/download/v2.1.0/SmartDisplay-Player-Windows-x64.zip)，完整解压后双击 `Start.cmd` 打开全屏展厅，双击 `Open-Admin.cmd` 进入后台。已有数据请先看[升级步骤](#从旧版升级)，再启动新包。
 
 [互动展厅](#互动展厅) · [手机导览](#手机控制) · [安装与升级](#windows-免安装包) · [源码部署](#首次安装) · [素材与场景](#素材与场景) · [播放计划](#播放计划) · [部署与维护](#部署与维护) · [故障排查](#故障排查) · [验收与开发](#验收与开发)
 
@@ -28,7 +28,7 @@
 
 ### 触屏与隔空互动
 
-**源码预览 · 互动转盘**　打开示例页，选择底部“互动体验”，或在地址末尾加 `#studio` 直达[转盘](screenshots/guangda-studio-dial.jpg)。此改动尚未包含在 v2.0.0 下载包中。
+**互动转盘**　进入展厅后，选择底部“互动体验”。在示例页地址末尾加 `#studio` 也可直达[互动转盘](screenshots/guangda-studio-dial.jpg)。
 
 横滑或沿圆环拨动切换预览，松手后转盘按手速停靠，按住可随时回拨。在圆心区域上下拖动，能转动头模、切换表情、开合花瓣或展开图册。轻触圆心或下方四个入口之一可进入体验。预览不调用摄像头。用键盘左右键也能切换，系统开启“减少动态效果”时跳过惯性和进场动画。
 
@@ -90,7 +90,7 @@
 
 ## Windows 免安装包
 
-下载 [SmartDisplay-Player-Windows-x64.zip](https://github.com/Jerry-Tang95/smart-display-control/releases/download/v2.0.0/SmartDisplay-Player-Windows-x64.zip)，在连接触屏的电脑上完整解压到可写目录。包内含 Python 3.12.10 和依赖，电脑需有 Microsoft Edge。双击 `Start.cmd` 启动本机服务和全屏播放。GitHub 自动生成的 `Source code` 压缩包用于[源码部署](#首次安装)。
+下载 [SmartDisplay-Player-Windows-x64.zip](https://github.com/Jerry-Tang95/smart-display-control/releases/download/v2.1.0/SmartDisplay-Player-Windows-x64.zip)，在连接触屏的电脑上完整解压到可写目录。包内含 Python 3.12.10 和依赖，电脑需有 Microsoft Edge。双击 `Start.cmd` 启动本机服务和全屏播放。GitHub 自动生成的 `Source code` 压缩包用于[源码部署](#首次安装)。
 
 1. **首次设置**　播放电脑启动后双击 `Open-Admin.cmd`，用本机 `data/setup.txt` 中的一次性初始化码创建管理员。实际素材和数据库都保存在播放电脑。
 2. **允许内网控制**　经企业 IT 批准后，先双击 `Stop.cmd`，再运行 `Start-LAN.cmd` 并填写播放电脑的内网 IPv4。
@@ -99,16 +99,18 @@
 
 局域网服务运行时，重复打开普通启动程序会沿用现有服务并保留 `data/LAN.txt`。切换网络模式前先停止本机服务。
 
-在一台已有播放实例的电脑上测试当前源码构建的 ZIP 时，请**解压到全新的独立目录**。在该目录运行 `.\Start.cmd --port 8899`，端口需空闲。双击该目录的 `Open-Admin.cmd` 会读取本包运行中的实际端口。建议在单独的浏览器配置文件中试用，避免同主机不同端口的登录 Cookie 相互影响。结束时只运行该目录的 `Stop.cmd`。
+在一台已有播放实例的电脑上试用新版时，请**解压到全新的独立目录**。在该目录运行 `.\Start.cmd --port 8899`，端口需空闲。双击该目录的 `Open-Admin.cmd` 会读取本包运行中的实际端口。建议在单独的浏览器配置文件中试用，避免同主机不同端口的登录 Cookie 相互影响。结束时只运行该目录的 `Stop.cmd`。
 
 ### 从旧版升级
 
+**首次启动 v2.1.0 会把旧数据库升级到版本 3。** 请保留旧版程序和升级前的数据副本。需要回退时，两者一起恢复，避免用旧程序打开升级后的数据库。
+
 1. 旧版先在“系统设置”中备份，记下原来的启动方式，双击旧版 `Stop.cmd`。确认服务和专用 Edge 窗口都已关闭，保留旧目录用于回退。
-2. 把新版解压到**新目录**。首次启动前，将旧版完整的 `data` 复制到新版 `SmartDisplay-Player` 中，与 `Start.cmd` 同级。授权院内电脑还需单独保留 `web/hall/wordmark.png`。
+2. 把新版解压到**新目录**。首次启动前，将旧版完整的 `data` 复制到新版 `SmartDisplay-Player` 中，与 `Start.cmd` 同级。院内电脑如有获准使用的 `web/hall/wordmark.png`，请另行复制到新版相同位置。公开包不附带该文件。
 3. 按原方式运行 `Start.cmd` 或 `Start-LAN.cmd`。局域网模式需要重新输入获准的内网地址。刷新手机与办公电脑的后台页面，用原账号核对素材、场景、计划和实际播放。
 4. 从 v1.1.0 升级会保留原轮播。管理员核对资料后，在[互动展厅管理](screenshots/page-8.png)勾选“在自动轮播时显示触屏入口”并发布。摄像头另行开启。
 
-[播放端说明](portable/Player.md) · [构建脚本](portable/build.py) · [下载校验与更新日志](CHANGELOG.md) · [免安装包验收记录](ACCEPTANCE.md#windows-免安装包)
+[播放端说明](portable/Player.md) · [构建脚本](portable/build.py) · [下载校验与更新日志](CHANGELOG.md) · [免安装包验收记录](ACCEPTANCE.md#v210-公开版)
 
 ## 首次安装
 
@@ -162,7 +164,7 @@ Set-Location .\smart-display-control
 
 ### 直接在播放电脑切换场景
 
-**源码预览**　这项功能适用于已配对的本机播放页 `/display`。GitHub 的 v2.0.0 安装包早于本次改动。
+此功能适用于已配对的本机播放页 `/display`。选择场景前，画面会继续按原计划播放。
 
 - **轮播画面**　点击或轻触画面空白处，左下角会显示“切换场景”按钮。只有点这个按钮才会展开半透明场景列表。再次点空白处可收起列表，视频按原尺寸继续播放。
 - **互动展厅**　点击顶栏的“切换场景”或叠层图标，直接在顶栏选择。关闭选择栏时保留当前浏览位置和清单。点带播放标记的当前场景会结束互动，接着播放原轮播。
@@ -425,7 +427,7 @@ $env:DISPLAY_QUOTA_MB = '20480'
 
 展厅在 8 种视口下验证，包含横屏、竖屏、模拟触控和关闭 WebGL 的情况。连续模拟 40 轮接待，覆盖手机点选、虚拟摄像头、三维观察和退出清理。另测 100 张资料卡、每张 12 份素材的目录。
 
-v2.0.0 发布前完成 26 个脚本的回归，13 个问题逐项验证。最终播放代码连续运行 30 分钟，记录 385 次画面呈现、0 次故障。公开 ZIP 另在 Edge 全屏验证首次启动、导览、重复启动和重启，并用 v1.1.0 的隔离示例库验证升级。详见[验收报告](ACCEPTANCE.md)。
+v2.1.0 完成 40 个脚本的回归。两轮连续播放各 30 分钟，分别记录 382 次和 385 次画面呈现，均为 0 次错误。公开 ZIP 另在 Edge 全屏验证首次启动、配对、医生和三维导览、配乐、视频、重复启动与停止后再次启动。详见[验收报告](ACCEPTANCE.md#v210-公开版)。
 
 **现场仍需验证**　实体触屏的多点手势、摄像头光线和安装角度、真实手机 Wi-Fi、企业网络规则、物理电视和 HDMI 音频、开机自启、断电恢复、大型素材库与跨天运行。当前版本仅支持单台终端。
 

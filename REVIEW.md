@@ -1,6 +1,6 @@
 # 互动展厅和播控系统评审
 
-2026 年 12 月 27 日　·　起点 `a3257c3`　·　Windows x64 本机验证　·　未发布
+2026 年 12 月 27 日　·　起点 `a3257c3`　·　Windows x64 本机验证　·　[v2.1.0](https://github.com/Jerry-Tang95/smart-display-control/releases/tag/v2.1.0)
 
 ## 结论
 
