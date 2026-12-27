@@ -1,0 +1,104 @@
+/* Remote controls must remain usable while the player changes items. */
+#workspace [hidden], #modal [hidden] { display: none !important; }
+#networkNotice {
+  position: sticky;
+  z-index: 8;
+  top: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+  background: #fff2df;
+  color: #80410e;
+  padding: 6px 14px;
+}
+#retryService { min-height: 44px; }
+#monitorImage { height: 100%; }
+#monitorImage img { object-fit: contain; }
+#nowTitle, #nowItem {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+#times { flex-shrink: 0; }
+.next-line {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  padding: 12px 20px;
+  background: #f5f8f4;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+#playPosition { flex: none; color: var(--blue); font-weight: 600; }
+#following { margin-left: auto; }
+#quickNote { margin: 0; }
+#quickNote.is-manual {
+  background: #fff4dd;
+  padding: 8px 12px;
+  border-radius: 8px;
+  color: #744514;
+  font-variant-numeric: tabular-nums;
+}
+#sceneSearch:not([hidden]) + .cards {
+  max-height: max(320px, 48vh);
+  overflow-y: auto;
+  align-content: start;
+  padding: 2px 5px 2px 2px;
+  grid-auto-rows: max-content;
+}
+#shuffle-note {
+  display: block;
+  margin-top: 5px;
+}
+.queue-find, .queue-footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+}
+.queue-find > input { flex: 1; }
+.queue-footer { justify-content: space-between; flex-wrap: wrap; }
+.queue-find + .items { grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); }
+.queue-find:not([hidden]) + .items {
+  max-height: min(490px, 56vh);
+  padding: 3px;
+  overflow: auto;
+  grid-auto-rows: max-content;
+}
+.queue .item small { font-variant-numeric: tabular-nums; }
+.queue .item.small { font-size: 13px; }
+.queue .playing small span { color: var(--blue); font-weight: 600; }
+.queue .playing { box-shadow: 0 0 0 1px #7bb1a1; }
+.quick .line select, .queue-find button, .queue-footer button, .controls button,
+#queueSearch, #sceneSearch { min-height: 44px; }
+.controls button { width: 44px; min-width: 44px; }
+.controls input[type="range"] { min-width: 32px; flex-shrink: 1; }
+#volumeLevel { min-width: 32px; font-variant-numeric: tabular-nums; }
+#playActions { max-width: 100%; }
+@media (max-width: 470px) {
+  #playActions { width: 100%; }
+  .next-line { padding: 11px 14px; gap: 10px; }
+  .queue-footer .primary { width: 100%; }
+}
+@media (max-width: 360px) {
+  .controls { padding-inline: 6px; gap: 2px; }
+  .controls input[type="range"] { margin: 0; }
+  .queue .item { gap: 8px; padding: 9px; }
+  .queue .item img { width: 66px; height: 42px; }
+  .queue .item small { font-size: 12px; }
+  .queue-find button { padding-inline: 10px; }
+}
+@media (pointer: coarse) {
+  #menu, #profile, .controls, .he-guide button, .info button,
+  .listrow button, dialog button, .he-tools button, .he-tools a, .actions button { min-height: 44px; }
+  #menu, dialog .flat, .listrow .flat { min-width: 44px; }
+  #main input[type="range"] { height: 40px; }
+  input:not([type="checkbox"]), select, textarea { font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #workspace *, #modal *, aside * { transition: none !important; animation: none !important; }
+}

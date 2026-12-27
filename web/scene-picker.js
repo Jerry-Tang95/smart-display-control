@@ -131,7 +131,7 @@ window.Guangda.scenePicker = function ({ current, submit, receive, refresh, exit
     idle();
     try {
       const response = await fetch("/api/scene-picker", {
-        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(4000)]),
+        signal: window.Guangda.deadline(4000, controller.signal),
       });
       const data = await response.json();
       if (request !== controller) return;

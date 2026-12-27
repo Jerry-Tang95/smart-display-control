@@ -703,6 +703,18 @@ dialog details .row {
   overflow: auto;
   overflow-wrap: anywhere;
 }
+.upload-meter {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  margin: 14px 0;
+  background: var(--pale);
+  border-radius: 12px;
+}
+.upload-meter progress, #uploads progress { accent-color: var(--blue); width: 100%; }
+.upload-meter .actions:has(> [hidden] + [hidden]) { display: none; }
+#uploads .listrow { padding: 11px 0; gap: 6px; font-size: 14px; }
+#uploads .upload-error { color: #98402c; font-weight: 500; }
 .tile img {
   height: auto;
   aspect-ratio: 16/9;

@@ -14,6 +14,8 @@ let applied = 0,
 // The scene and report index always use the original published positions.
 // Only the traversal order changes, including while the server is offline.
 let order = null, nextOrder = null, loadingIndex = 0;
+let loadingMedia, retiring, fadeTimer;
+let lastFrame;
 const pool = { IMG: [], VIDEO: [] };
 const background = new Audio();
 const picker = window.Guangda.scenePicker({
@@ -47,7 +49,7 @@ async function send(path, data) {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Display": "1" },
     body: JSON.stringify(data),
-    signal: AbortSignal.timeout(4000),
+    signal: window.Guangda.deadline(4000),
   });
 }
 // Only one in-flight acknowledgement. Rapid taps may change the section several
@@ -138,6 +140,7 @@ function preload(item) {
   const tag = item.kind === "video" ? "VIDEO" : "IMG";
   const el = pool[tag].pop() || document.createElement(tag);
   el.item = item;
+  el.cursor = state.cursor;
   exhibit.decorate(el);
   el.preload = "auto";
   el.playsInline = true;
@@ -214,6 +217,23 @@ function advance() {
     return;
   }
   show(followingIndex(index, true));
+}
+// Some decoders resolve play(), then stop advancing without firing error or
+// ended. Count foreground playback time only, never intentional holds or sleep.
+function checkVideo() {
+  if (document.hidden || busy || state?.paused || ended || active?.tagName !== "VIDEO" ||
+      applied !== state.version) {
+    lastFrame = null;
+    return;
+  }
+  if (active.ended) return advance();
+  const at = now(), mediaTime = active.currentTime;
+  if (!lastFrame || lastFrame.mediaTime !== mediaTime || at - lastFrame.sample > 5) {
+    lastFrame = { mediaTime, sample: at, since: at };
+    return;
+  }
+  lastFrame.sample = at;
+  if (at - lastFrame.since >= 15) skipFailed(index, active.failures);
 }
 function videoSettings(el) {
   el.volume = (state.volume * state.master) / 10000;
@@ -303,6 +323,11 @@ async function show(target, failed = new Set()) {
     startingVideo.pause();
     startingVideo = null;
   }
+  loadingMedia?.cancel?.();
+  loadingMedia = null;
+  lastFrame = null;
+  // Hold the old frame, but never let its sound overlap the next decoder.
+  if (active?.tagName === "VIDEO") active.pause();
   clearTimeout(timer);
   busy = true;
   loadingIndex = target;
@@ -323,15 +348,20 @@ async function show(target, failed = new Set()) {
     return;
   }
   const item = list[target];
-  let el = next?.item === item ? next : preload(item);
+  // Volume, guide and music commands rehydrate the scene JSON, but do not
+  // invalidate an already buffered successor on the same playback cursor.
+  let el = next?.cursor === state.cursor && next.item.id === item.id ? next : preload(item);
+  el.item = item;
   if (next !== el) release(next);
   next = null;
+  loadingMedia = el;
   let loaded = await el.ready;
   if (!loaded && run === generation) {
     release(el);
-    el = preload(item);
+    loadingMedia = el = preload(item);
     loaded = await el.ready;
   }
+  if (loadingMedia === el) loadingMedia = null;
   const startNow = loaded && el.tagName === "VIDEO" && !state.paused;
   if (startNow && run === generation) {
     // Commit the new frame only after play succeeds. Keep the last usable
@@ -347,15 +377,25 @@ async function show(target, failed = new Set()) {
     return skipFailed(target, failed);
   }
   const old = active;
+  clearTimeout(fadeTimer);
+  release(retiring);
+  retiring = null;
   el.style.objectFit = state.scene.fit;
   document.body.append(el);
   el.getBoundingClientRect();
-  el.style.transition = state.scene.fade ? "opacity .35s" : "";
+  const fade = state.scene.fade && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  el.style.transition = fade ? "opacity .35s" : "";
   el.style.opacity = 1;
   if (old) {
     old.pause?.();
     old.onended = old.onerror = null;
-    if (state.scene.fade) setTimeout(() => release(old), 390);
+    if (fade) {
+      retiring = old;
+      fadeTimer = setTimeout(() => {
+        release(retiring);
+        retiring = null;
+      }, 390);
+    }
     else release(old);
   }
   active = el;
@@ -387,7 +427,13 @@ function receive(value) {
       order = [anchor, ...order.filter((i) => i !== anchor)];
     }
   }
+  if (value.paused !== state?.paused) lastFrame = null;
   state = value;
+  if ((busy || change) && (change || state.paused || !state.music?.enabled)) {
+    musicAttempt++;
+    background.pause();
+    musicPlaying = false;
+  }
   // Finish closing the exhibit before deciding whether to reveal the player controls.
   exhibit.sync(value);
   picker.sync(value, change);
@@ -398,34 +444,68 @@ function receive(value) {
     activate();
   }
 }
+let polling = false, lastPoll = 0, events;
 async function poll() {
+  if (polling) return;
+  polling = true;
+  lastPoll = now();
   try {
     const response = await fetch("/api/screen", {
-      signal: AbortSignal.timeout(4000),
+      signal: window.Guangda.deadline(4000),
     });
     if (response.ok) receive(await response.json());
-  } catch {}
+  } catch {
+    // Keep the current timeline alive while the local service restarts.
+  } finally {
+    polling = false;
+  }
 }
-async function start() {
-  const code = location.hash.slice(1);
+function connect() {
+  if (typeof EventSource !== "function") return;
+  try {
+    events = new EventSource("/api/events");
+    events.onmessage = (event) => receive(JSON.parse(event.data));
+    events.onerror = () => {
+      if (events.readyState !== EventSource.CLOSED) return; // Native reconnect.
+      events = null;
+      setTimeout(connect, 10000);
+    };
+  } catch {
+    events = null;
+  }
+}
+async function start(code) {
   if (code) {
     history.replaceState(null, "", "/display");
-    await send("pair", { code });
+    try {
+      const result = await send("pair", { code });
+      if (result.status >= 500) throw Error();
+    } catch {
+      // The fragment is gone; retain it only in this retry until pairing completes.
+      return setTimeout(() => start(code), 3000);
+    }
   }
-  const events = new EventSource("/api/events");
-  events.onmessage = (event) => receive(JSON.parse(event.data));
+  connect();
   poll();
-  setInterval(poll, 10000);
+  setInterval(() => {
+    if (now() - lastPoll >= (events?.readyState === 1 ? 9.9 : 0.9)) poll();
+  }, 1000);
+  window.addEventListener("online", poll);
+  document.addEventListener("visibilitychange", () => {
+    lastFrame = null;
+    if (!document.hidden) poll();
+  });
+  setInterval(checkVideo, 2000);
   setInterval(report, 2000);
 }
 document.addEventListener("click", (event) => {
   if (event.target.closest("#hall, #touchActions, #sceneEntry, #scenePicker")) return;
   if (!document.fullscreenElement)
-    document.documentElement.requestFullscreen().catch(() => {});
+    document.documentElement.requestFullscreen?.().catch(() => {});
   if (active) {
     fault = "";
     activate();
     picker.playbackClick();
   }
 });
-start().catch(() => setTimeout(start, 3000));
+start(location.hash.slice(1));

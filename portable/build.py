@@ -12,6 +12,9 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
+sys.path.insert(0, str(ROOT))
+from sqlite_runtime import distribution
+
 PYTHON_ZIP = "python-3.12.10-embed-amd64.zip"
 PYTHON_HASH = "4acbed6dd1c744b0376e3b1cf57ce906f9dc9e95e68824584c8099a63025a3c3"
 
@@ -27,8 +30,11 @@ def dependencies(cache):
         urllib.request.urlretrieve("https://www.python.org/ftp/python/3.12.10/" + PYTHON_ZIP, archive)
     if sha256(archive) != PYTHON_HASH:
         raise RuntimeError("Embedded Python archive checksum mismatch")
+    sqlite = distribution(cache)
     wheels = cache / "wheels"
-    if not wheels.is_dir():
+    pins = (ROOT / "requirements.txt").read_text(encoding="utf-8").splitlines()
+    required = [line.replace("-", "_").replace("==", "-") for line in pins if "==" in line]
+    if any(not next(wheels.glob(pin + "-*.whl"), None) for pin in required):
         subprocess.run(
             [
                 sys.executable,
@@ -45,11 +51,12 @@ def dependencies(cache):
             ],
             check=True,
         )
-    return archive, wheels
+    return archive, wheels, sqlite
 
 
-def player(folder, archive, wheels, with_local_brand=False):
-    for name in ("run.py", "server.py", "scheduler.py", "seed.py", "requirements.txt"):
+def player(folder, archive, wheels, sqlite, with_local_brand=False):
+    for name in ("run.py", "server.py", "scheduler.py", "storage.py", "diagnostics.py",
+                 "archives.py", "sqlite_runtime.py", "seed.py", "requirements.txt"):
         shutil.copyfile(ROOT / name, folder / name)
     for name in ("web", "demo", "migrations"):
         shutil.copytree(
@@ -71,6 +78,8 @@ def player(folder, archive, wheels, with_local_brand=False):
     runtime = folder / "runtime"
     with zipfile.ZipFile(archive) as embedded:
         embedded.extractall(runtime)
+    # Python 3.12.10 bundles SQLite 3.49.1, predating the WAL-reset fix.
+    (runtime / "sqlite3.dll").write_bytes(sqlite)
     (runtime / "python312._pth").write_text("python312.zip\n.\npackages\n..\n", encoding="ascii")
     packages = runtime / "packages"
     subprocess.run(
@@ -103,8 +112,10 @@ def player(folder, archive, wheels, with_local_brand=False):
             str(runtime / "python.exe"),
             "-B",
             "-c",
-            "import sys, server, run, av, sqlite3; from scheduler import CST; "
-            "assert sys.flags.isolated; print(sys.version, sqlite3.sqlite_version, av.__version__, CST)",
+            "import sys, server, run, av, sqlite3, qrcodegen; from scheduler import CST; "
+            "from sqlite_runtime import VERSION; "
+            "assert sys.flags.isolated and sqlite3.sqlite_version == VERSION; "
+            "print(sys.version, sqlite3.sqlite_version, av.__version__, CST)",
         ],
         cwd=folder,
         check=True,
@@ -129,11 +140,11 @@ def main():
     args = parser.parse_args()
     output = args.out.resolve()
     output.mkdir(exist_ok=True, parents=True)
-    archive, wheels = dependencies(output)
+    archive, wheels, sqlite = dependencies(output)
     with tempfile.TemporaryDirectory(dir=output) as tmp:
         player_dir = Path(tmp) / "SmartDisplay-Player"
         player_dir.mkdir()
-        player(player_dir, archive, wheels, args.with_local_brand)
+        player(player_dir, archive, wheels, sqlite, args.with_local_brand)
         pack(player_dir, output / (player_dir.name + "-Windows-x64.zip"))
 
 

@@ -189,6 +189,42 @@ def delayed_video(lab):
     print("Pending video obeys mute and cannot outlive a newer scene PASS")
 
 
+def stalled_video(lab):
+    """Freeze a real decoder after it has produced frames, without a media error."""
+    page = lab.tv
+    assert set_scene(lab, [5, 1])["id"] == 5
+    wait(lambda: page.evaluate("active.currentTime > .1"))
+    command(lab, "pause")
+    assert page.evaluate("""() => {
+        lastFrame = { mediaTime: active.currentTime, sample: now(), since: now() - 30 };
+        checkVideo();
+        return !lastFrame && !busy && active.paused && index === 0;
+    }""")
+    command(lab, "resume")
+    page.evaluate("""() => {
+        active.pause();
+        lastFrame = { mediaTime: active.currentTime, sample: now() - 25, since: now() - 30 };
+        checkVideo();
+    }""")
+    assert page.evaluate("!busy && lastFrame.since > now()-3")
+    wait(lambda: report(lab)["id"] == 1, 22)
+    assert report(lab)["error"] and not report(lab)["fallback"]
+    assert page.evaluate("index === 1 && !document.querySelector('body > video')")
+    print("Post-start stall skipped, operator pause and missed samples are not counted PASS")
+
+
+def buffered_successor(lab):
+    page = lab.tv
+    set_scene(lab, [1, 2, 3])
+    page.evaluate("() => { window.expected = next; return next.ready; }")
+    command(lab, "volume", volume=55)
+    page.evaluate("advance()")
+    wait(lambda: report(lab)["id"] == 2)
+    assert page.evaluate("active === expected && active.item === state.scene.items[1]")
+    page.evaluate("delete window.expected")
+    print("Buffered media reused after volume command with a new scene object PASS")
+
+
 if __name__ == "__main__":
     test = Lab(8811)
     try:
@@ -200,6 +236,8 @@ if __name__ == "__main__":
         camera_fallback(test)
         video_failure(test)
         delayed_video(test)
+        stalled_video(test)
+        buffered_successor(test)
         assert not errors, errors
     finally:
         test.close()

@@ -334,6 +334,24 @@
 .he-list {
   margin-top: 18px;
 }
+.he-filter {
+  display: grid;
+  align-items: center;
+  gap: 10px;
+  grid-template-columns: minmax(160px, 1fr) auto auto auto;
+  padding: 13px;
+  background: var(--pale);
+  border-radius: 10px;
+}
+.he-filter > :is(input, select, button) { min-width: 0; width: 100%; min-height: 44px; }
+.he-filter small { grid-column: 1 / -1; }
+@media(max-width: 950px) {
+  .he-filter { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .he-filter input, .he-filter button { grid-column: 1 / -1; }
+}
+@media(max-width: 380px) {
+  .he-filter { grid-template-columns: minmax(0, 1fr); }
+}
 .he-entry {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;

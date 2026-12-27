@@ -119,7 +119,7 @@ window.Guangda.host = function (onChange, chooseScene) {
     entry.lastChild.textContent = " 正在打开";
     try {
       const response = await fetch("/api/exhibit", {
-        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]),
+        signal: window.Guangda.deadline(5000, controller.signal),
       });
       if (!response.ok) throw Error();
       const config = await response.json();

@@ -8,29 +8,37 @@ import random
 import re
 import secrets
 import shutil
-import sqlite3
 import threading
 import time
-from contextlib import asynccontextmanager, closing, contextmanager
-from datetime import datetime
+from contextlib import ExitStack, asynccontextmanager, closing, nullcontext
+from datetime import date, datetime
+from io import BytesIO
 from pathlib import Path
 
 import av
 from fastapi import FastAPI, Form, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image, ImageOps
 from starlette.exceptions import HTTPException
 
-from scheduler import CST, eligible, overlap
+from archives import ArchiveError, Archives
+from diagnostics import file_issues, preflight, references
+from scheduler import CST, annotate_conflicts, day_schedule, eligible
+from sqlite_runtime import sqlite3
+from storage import Storage
 
 ROOT = Path(__file__).resolve().parent
 DATA = Path(os.environ.get("DISPLAY_DATA", ROOT / "data")).resolve()
 MEDIA = DATA / "media"
 DB = DATA / "display.sqlite"
+storage = Storage(DB)
+archives = Archives(DATA)
+transaction = storage.transaction
 LIMIT = int(os.getenv("DISPLAY_MB", "512")) * 1024**2
 QUOTA = int(os.getenv("DISPLAY_QUOTA_MB", "20480")) * 1024**2
+RECEIPT_TTL = 24 * 60 * 60
 DEVICE = "hall"
 logger = logging.getLogger("display")
 Image.MAX_IMAGE_PIXELS = 34000000
@@ -38,22 +46,6 @@ Image.MAX_IMAGE_PIXELS = 34000000
 
 def fail(message, status=400):
     raise HTTPException(status, message)
-
-
-@contextmanager
-def transaction():
-    db = sqlite3.connect(DB, timeout=10, isolation_level=None)
-    db.row_factory = sqlite3.Row
-    try:
-        db.execute("PRAGMA foreign_keys=ON")
-        db.execute("BEGIN IMMEDIATE")
-        yield db
-        db.commit()
-    except BaseException:
-        db.rollback()
-        raise
-    finally:
-        db.close()
 
 
 def rows(db, sql, *values):
@@ -85,18 +77,24 @@ def digest(token):
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+def write_key(target, value):
+    pending = target.with_suffix(".new")
+    try:
+        pending.write_text(value, encoding="ascii")
+        pending.replace(target)
+    finally:
+        pending.unlink(missing_ok=True)
+
+
 def generate_key(db, key):
     value = secrets.token_urlsafe(24)
     put(db, key, digest(value))
-    target = DATA / (key + ".txt")
-    pending = target.with_suffix(".new")
-    pending.write_text(value, encoding="ascii")
-    pending.replace(target)
+    write_key(DATA / (key + ".txt"), value)
 
 
 def initialize():
     MEDIA.mkdir(parents=True, exist_ok=True)
-    with sqlite3.connect(DB) as db:
+    with closing(sqlite3.connect(DB)) as db:
         db.execute("PRAGMA journal_mode=WAL")
         version = db.execute("PRAGMA user_version").fetchone()[0]
         for migration in sorted((ROOT / "migrations").glob("*.sql")):
@@ -115,21 +113,56 @@ def initialize():
             generate_key(db, "pair")
         db.execute("UPDATE devices SET seen=0")
         db.execute("DELETE FROM sessions WHERE expires<?", (time.time(),))
+        db.execute("DELETE FROM upload_receipts WHERE created<?", (time.time() - RECEIPT_TTL,))
         db.execute("DELETE FROM operation_logs WHERE id < (SELECT max(id)-10000 FROM operation_logs)")
         resolve(db)
 
 
-def scenes(db):
-    result = rows(db, "SELECT * FROM scenes ORDER BY id")
+def scenes(db, *, summary=False, operator=False):
+    """Read full editors in two queries, or only the fields used by the remote."""
+    where = " WHERE enabled=1 AND id<>?" if operator else ""
+    args = (int(setting(db, "standby")),) if operator else ()
+    if summary:
+        return rows(db, """SELECT id,name,revision,enabled,
+            (SELECT i.media FROM scene_items i JOIN media m ON m.id=i.media
+              WHERE i.scene=scenes.id AND m.enabled=1 ORDER BY i.position LIMIT 1) AS cover_id
+            FROM scenes""" + where + " ORDER BY id", *args)
+    result = rows(db, "SELECT * FROM scenes" + where + " ORDER BY id", *args)
+    by_id = {s["id"]: s for s in result}
     for scene in result:
-        scene["items"] = rows(
-            db,
-            """SELECT m.id,m.name,m.kind,m.duration,i.seconds,i.music_id
-            FROM scene_items i JOIN media m ON i.media=m.id
-            WHERE i.scene=? AND m.enabled=1 ORDER BY i.position""",
-            scene["id"],
-        )
+        scene["items"] = []
+    for row in db.execute("""SELECT i.scene,m.id,m.name,m.kind,m.duration,i.seconds,i.music_id
+        FROM scene_items i JOIN media m ON i.media=m.id
+        WHERE m.enabled=1 ORDER BY i.scene,i.position"""):
+        if row["scene"] in by_id:
+            item = dict(row)
+            by_id[item.pop("scene")]["items"].append(item)
     return result
+
+
+def scene_entries(db, scene_id):
+    return rows(db, """SELECT m.id,m.name,m.kind,m.duration,i.seconds,i.music_id
+        FROM scene_items i JOIN media m ON i.media=m.id
+        WHERE i.scene=? AND m.enabled=1 ORDER BY i.position""", scene_id)
+
+
+def scene_directory(db):
+    return rows(db, """SELECT s.id,s.name,s.revision,s.enabled,s.loop,s.volume,s.muted,s.music_enabled,
+        COUNT(m.id) AS item_count,
+        COALESCE(SUM(CASE WHEN m.kind='video' THEN m.duration WHEN m.id IS NOT NULL THEN i.seconds END),0) AS seconds,
+        (SELECT f.media FROM scene_items f JOIN media p ON p.id=f.media
+            WHERE f.scene=s.id AND p.enabled=1 ORDER BY f.position LIMIT 1) AS cover_id
+        FROM scenes s LEFT JOIN scene_items i ON i.scene=s.id LEFT JOIN media m ON m.id=i.media AND m.enabled=1
+        GROUP BY s.id ORDER BY s.id""")
+
+
+def active_scene(db, scene_id, retained):
+    row = one(db, "SELECT * FROM scenes WHERE id=? AND enabled=1", scene_id)
+    if not row:
+        return None
+    if retained is not None:
+        return retained
+    return dict(row, items=scene_entries(db, scene_id))
 
 
 def current(db):
@@ -148,6 +181,10 @@ def music_id(db, value):
     if not one(db, "SELECT 1 FROM music WHERE id=?", mid):
         fail("背景音乐不存在，请重新选择")
     return mid
+
+
+def bump_catalog(db):
+    put(db, "scene_epoch", int(setting(db, "scene_epoch", 0)) + 1)
 
 
 def music_state(db, scene, previous, command):
@@ -173,6 +210,16 @@ def music_state(db, scene, previous, command):
 
 def allowed_music(state):
     return scene_music_ids(state["scene"]) | {state.get("music", {}).get("override")}
+
+
+def operator_music(db):
+    ids = allowed_music(current(db)[0])
+    standby = int(setting(db, "standby"))
+    ids.update(row[0] for row in db.execute("""
+        SELECT music_id FROM scenes WHERE enabled=1 AND id<>? AND music_id IS NOT NULL
+        UNION SELECT i.music_id FROM scene_items i JOIN scenes s ON s.id=i.scene
+        WHERE s.enabled=1 AND s.id<>? AND i.music_id IS NOT NULL""", (standby, standby)))
+    return ids
 
 
 HALL_KINDS = ("cases", "projects", "doctors", "hospital")
@@ -257,7 +304,7 @@ def guide_detail(live, target, command):
     return result
 
 
-def hall_document(db, body):
+def hall_document(db, body, *, publishing=False):
     """Build an allowlisted snapshot. Media links never depend on a folder or client URL."""
     if not isinstance(body, dict):
         fail("展厅配置无效")
@@ -268,9 +315,19 @@ def hall_document(db, body):
         logo=number(body.get("logo", 0), 0, 2**53),
         original=number(body.get("original", 0), 0, 1),
     )
-    if config["logo"] and not one(
-        db, "SELECT id FROM media WHERE id=? AND kind='image' AND enabled=1", config["logo"]
-    ):
+    assets = {}
+
+    def asset(mid):
+        if mid not in assets:
+            row = one(db, "SELECT name,filename,bytes,kind FROM media WHERE id=? AND enabled=1", mid)
+            if row and publishing and config["enabled"]:
+                problems = file_issues(MEDIA, row)
+                if problems:
+                    fail(f"无法发布，{row['name']} {'、'.join(problems)}。请在设备管理中运行播放自检。", 409)
+            assets[mid] = row
+        return assets[mid]
+
+    if config["logo"] and (not asset(config["logo"]) or asset(config["logo"])["kind"] != "image"):
         fail("请重新选择可用的院标图片")
     cards, samples = body.get("cards"), body.get("samples")
     if not isinstance(samples, list) or any(key not in HALL_KINDS for key in samples):
@@ -321,7 +378,7 @@ def hall_document(db, body):
             if not isinstance(item, dict):
                 fail("展厅素材无效")
             mid = number(item.get("id"), 1, 2**53)
-            row = one(db, "SELECT kind FROM media WHERE id=? AND enabled=1", mid)
+            row = asset(mid)
             if not row or mid in used:
                 fail("请检查展厅素材是否可用或重复")
             used.add(mid)
@@ -356,7 +413,7 @@ def random_order(items, anchor, *, start=False, previous=None):
     return order
 
 
-def playback_order(db, state, old, command, changed):
+def playback_order(db, state, old, command, changed, version):
     """Keep the active order separate from the immutable published scene."""
     action = command.get("action") if command else None
     items = state["scene"]["items"]
@@ -365,11 +422,34 @@ def playback_order(db, state, old, command, changed):
         for key in ("previous_order", "next_order"):
             if key in old:
                 state[key] = old[key]
-    if action not in ("next", "prev", "replay", "shuffle"):
+    if action not in ("next", "prev", "replay", "shuffle", "jump"):
         return
-    report = json.loads(one(db, "SELECT report FROM devices WHERE id=?", DEVICE)[0])
+    screen = one(db, "SELECT report,seen FROM devices WHERE id=?", DEVICE)
+    report = json.loads(screen["report"])
     if report.get("cursor") != state["cursor"]:
         report = {}
+    if action == "jump":
+        # A queue position, not an arbitrary asset ID. Duplicate items may
+        # have different timing and soundtracks. Never target another round.
+        if (changed or number(command.get("version"), 0, 2**53) != version
+                or number(command.get("cursor"), 0, 2**53) != state["cursor"]
+                or report.get("version") != version or time.time() - screen["seen"] >= 7):
+            fail("播放队列已更新或大屏未同步，请重新预览后再播放", 409)
+        if (state["hall"].get("standby") or report.get("fallback") or report.get("hall")
+                or state["scene"]["id"] <= 0 or len(items) < 2):
+            fail("当前不能跳播，请先确认大屏已恢复正常轮播", 409)
+        target = number(command.get("index"), 0, len(items) - 1)
+        slot = number(command.get("slot"), 0, len(items) - 1)
+        order = report.get("order") or state.get("shuffle")
+        if ((order[slot] if order else slot) != target
+                or number(command.get("id"), 1, 2**53) != items[target]["id"]):
+            fail("队列顺序或素材已变化，请重新预览后再播放", 409)
+        if order:
+            if order != state["shuffle"]:
+                state.pop("next_order", None)
+            state.update(shuffle=order, previous_order=report.get("previous_order"))
+        state.update(index=target, cursor=state["cursor"] + 1, paused=False)
+        return
     index = report.get("index", state["index"])
     if not items:
         fail("当前没有可播放素材")
@@ -413,7 +493,8 @@ def playback_order(db, state, old, command, changed):
 def resolve(db, command=None, actor="调度"):
     now = time.time()
     old, version = current(db)
-    plans = eligible(rows(db, "SELECT * FROM schedules"), datetime.fromtimestamp(now, CST))
+    plans = eligible(rows(db, "SELECT * FROM schedules WHERE enabled=1"), datetime.fromtimestamp(now, CST))
+    plan_id = plans[0]["id"] if plans else None
     manual = old.get("manual")
     if manual and manual["until"] and now >= manual["until"]:
         manual = None
@@ -450,22 +531,15 @@ def resolve(db, command=None, actor="调度"):
             items=[dict(item, seconds=10)] if item else [],
         )
     else:
-        scene = next((s for s in scenes(db) if s["id"] == scene_id and s["enabled"]), None)
-    if (
-        (not command or action not in ("auto", "switch", "insert"))
-        and old.get("scene", {}).get("id") == scene_id
-        and old.get("mode") == mode
-        and scene
-    ):
         # A saved edit is a draft until the next explicit switch or scheduled activation.
-        if manual or old.get("plan") == (plans[0]["id"] if plans else None):
-            scene = old["scene"]
+        keep = (action not in ("auto", "switch", "insert") and old.get("mode") == mode
+                and old.get("scene", {}).get("id") == scene_id and (manual or old.get("plan") == plan_id))
+        scene = active_scene(db, scene_id, old["scene"] if keep else None)
     if not scene or not scene["items"]:
         if action in ("switch", "insert"):
             fail("场景不可用或没有可播放素材")
         scene = dict(id=-1, name="安全保底", items=[], loop=1, muted=1, volume=0, fit="contain", fade=0)
         mode, manual = "安全保底", None
-    plan_id = plans[0]["id"] if plans else None
     changed = (scene != old.get("scene") or action in ("switch", "insert", "auto")
                or mode != old.get("mode") or (not manual and plan_id != old.get("plan")))
     state = dict(
@@ -486,13 +560,13 @@ def resolve(db, command=None, actor="调度"):
         state["hall"]["welcome"] = True
     if scene["id"] == int(setting(db, "standby")):
         state["hall"]["standby"] = True
-    playback_order(db, state, old, command, changed)
+    playback_order(db, state, old, command, changed, version)
     if action in ("pause", "resume"):
         state["paused"] = action == "pause"
     elif action == "mute":
         state["muted"] = not state["muted"]
     elif action == "volume":
-        state["volume"] = number(command["volume"], 0, 100)
+        state["volume"] = number(command.get("volume"), 0, 100)
     elif action == "exhibit":
         if not hall_available(db, state):
             fail("请先启用展厅并恢复常规自动播放", 409)
@@ -503,7 +577,7 @@ def resolve(db, command=None, actor="调度"):
         state["cue"] = dict(target=target, serial=version + 1, until=now + 15)
         if "detail" in command or "jaw_group" in command:
             state["cue"].update(guide_detail(hall_live(db), target, command))
-    elif action and action not in ("switch", "insert", "auto", "music", "shuffle", "next", "prev", "replay"):
+    elif action and action not in ("switch", "insert", "auto", "music", "shuffle", "next", "prev", "replay", "jump"):
         fail("未知指令")
     if (not command and not changed and old.get("cue") and old.get("hall") == state["hall"]
             and old["cue"]["until"] > now):
@@ -512,33 +586,65 @@ def resolve(db, command=None, actor="调度"):
         version += 1
         db.execute(
             "UPDATE playback_state SET version=?,state=?,takeover_until=? WHERE device=?",
-            (version, json.dumps(state), manual and manual["until"], DEVICE),
+            (version, json.dumps(state, ensure_ascii=False), manual and manual["until"], DEVICE),
         )
+        db.playback_changed = True
         log(db, actor, f"#{version} {action or mode} · {scene['name']}")
     return dict(state, version=version)
 
 
 async def tick():
-    while True:
-        try:
-            await asyncio.to_thread(scheduled)
-        except sqlite3.Error:
-            logger.exception("Playback scheduler failed")
-            await asyncio.sleep(1)
-        await asyncio.sleep(0.5)
+    # Plans have minute precision. Only takeovers and guide cues can expire
+    # earlier. Recheck the wall clock after sleep, including backward changes.
+    with storage.subscribe() as changed:
+        due = previous = 0
+        while True:
+            now = time.time()
+            try:
+                if now >= due or now < previous or changed.is_set():
+                    changed.clear()
+                    if now >= due or now < previous:
+                        state = await asyncio.to_thread(scheduled)
+                    else:
+                        state = await asyncio.to_thread(read_schedule)
+                    due = next_check(now, state)
+                previous = now
+                await asyncio.sleep(max(0, min(0.5, due - time.time())))
+            except sqlite3.Error:
+                logger.exception("Playback scheduler failed")
+                due = 0
+                await asyncio.sleep(1)
+
+
+def next_check(now, state):
+    deadlines = [(now // 60 + 1) * 60]
+    for key in ("manual", "cue"):
+        until = (state.get(key) or {}).get("until")
+        if until:
+            deadlines.append(until)
+    return min(deadlines)
+
+
+def read_schedule():
+    with storage.read() as db:
+        return current(db)[0]
 
 
 def scheduled():
     with transaction() as db:
-        resolve(db)
+        return resolve(db)
 
 
 @asynccontextmanager
 async def lifespan(app):
     initialize()
-    task = asyncio.create_task(tick())
-    yield
-    task.cancel()
+    with storage.online():
+        task = asyncio.create_task(tick())
+        try:
+            yield
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
@@ -548,6 +654,11 @@ app.mount("/assets", StaticFiles(directory=ROOT / "web"), name="assets")
 @app.exception_handler(HTTPException)
 async def error(request, exc):
     return JSONResponse({"error": exc.detail}, exc.status_code)
+
+
+@app.exception_handler(ArchiveError)
+async def archive_error(request, exc):
+    return JSONResponse({"error": str(exc)}, 409)
 
 
 @app.exception_handler(RequestValidationError)
@@ -591,12 +702,15 @@ async def security(request, call_next):
         + wasm_policy
     )
     response.headers["Permissions-Policy"] = "camera=(self), microphone=()"
-    response.headers["Cache-Control"] = "no-store"
+    # Only redistributable application assets may be revalidated with ETags.
+    # Keep local branding, all API responses and protected media out of caches.
+    public_asset = request.url.path.startswith("/assets/") and not request.url.path.lower().endswith("wordmark.png")
+    response.headers["Cache-Control"] = "private, no-cache" if public_asset else "no-store"
     return response
 
 
 def check_upload(request):
-    with transaction() as db:
+    with storage.read() as db:
         user(db, request, True)
 
 
@@ -684,7 +798,7 @@ def verify_staff(db, name, secret):
 
 @app.get("/api/setup")
 def setup():
-    with transaction() as db:
+    with storage.read() as db:
         return {"needed": not one(db, "SELECT 1 FROM users")}
 
 
@@ -735,7 +849,7 @@ def logout(request: Request):
 @app.post("/api/pair")
 def pair(request: Request, body: dict):
     local(request)
-    with transaction() as db:
+    with storage.read() as db:
         token = str(body.get("code"))
         if digest(token) != setting(db, "pair"):
             fail("配对码错误", 403)
@@ -745,15 +859,16 @@ def pair(request: Request, body: dict):
 
 
 @app.get("/api/status")
-def status(request: Request):
-    with transaction() as db:
+def status(request: Request, since: int | None = None):
+    with storage.read() as db:
         account = user(db, request)
-        return snapshot(db, account)
+        data = snapshot(db, account, since)
+    return JSONResponse(data)
 
 
 @app.get("/api/hall")
 def hall_admin(request: Request):
-    with transaction() as db:
+    with storage.read() as db:
         user(db, request, True)
         return dict(edit=int(setting(db, "hall_edit", 0)), live=hall_live(db),
                     draft=json.loads(setting(db, "hall_draft", "null")))
@@ -776,7 +891,7 @@ def save_hall(request: Request, body: dict):
         elif action == "publish":
             if body.get("approved") is not True:
                 fail("请确认公开展示内容已审核")
-            config = hall_document(db, body.get("config"))
+            config = hall_document(db, body.get("config"), publishing=True)
             if config["enabled"]:
                 for kind in HALL_KINDS:
                     if kind not in config["samples"] and not any(c["kind"] == kind for c in config["cards"]):
@@ -798,7 +913,7 @@ def save_hall(request: Request, body: dict):
 
 @app.get("/api/exhibit")
 def hall_player(request: Request):
-    with transaction() as db:
+    with storage.read() as db:
         device(db, request)
         if not hall_available(db, current(db)[0]):
             fail("当前未开放互动展厅", 403)
@@ -808,7 +923,7 @@ def hall_player(request: Request):
 @app.get("/api/guide")
 def guide_index(request: Request):
     """An operator can find public cards without access to drafts or the media library."""
-    with transaction() as db:
+    with storage.read() as db:
         user(db, request)
         if not hall_available(db, current(db)[0]):
             fail("请先启用展厅并恢复常规自动播放", 409)
@@ -821,13 +936,60 @@ def guide_index(request: Request):
         )
 
 
-def snapshot(db, account):
-    state, version = current(db)
+def snapshot(db, account, since=None):
+    # The report can advance many times without a change to the published scene.
+    version = one(db, "SELECT version FROM playback_state WHERE device=?", DEVICE)[0]
+    state = None if since == version else dict(current(db)[0], version=version)
     screen = dict(one(db, "SELECT * FROM devices WHERE id=?", DEVICE))
     screen["report"] = json.loads(screen["report"])
     screen["online"] = time.time() - screen["seen"] < 7
-    return dict(account=account, state=dict(state, version=version), screen=screen, now=time.time(),
+    return dict(account=account, state=state, version=version, screen=screen, now=time.time(),
                 scene_epoch=int(setting(db, "scene_epoch", 0)))
+
+
+def usage_map(db, state, only=None):
+    draft = json.loads(setting(db, "hall_draft", "null"))
+    return references(db, state, hall_live(db), draft, only)
+
+
+@app.get("/api/diagnostics")
+def diagnostics(request: Request):
+    with storage.read() as db:
+        account = user(db, request, True)
+        data = snapshot(db, account)
+        inventory = rows(db, """SELECT 'media' AS area,id,name,filename,bytes,enabled FROM media
+            UNION ALL SELECT 'music',id,name,filename,bytes,1 FROM music""")
+        uses = usage_map(db, data["state"])
+    return JSONResponse(preflight(MEDIA, data, inventory, uses, shutil.disk_usage(DATA).free, QUOTA))
+
+
+@app.get("/api/admin-code")
+def admin_code(request: Request):
+    with storage.read() as db:
+        user(db, request, True)
+    address = getattr(request.app.state, "admin_address", None)
+    if not address:
+        fail("当前仅本机可访问", 409)
+    from qrcodegen import QrCode
+
+    qr = QrCode.encode_text(address, QrCode.Ecc.MEDIUM)
+    side = qr.get_size() + 8
+    pixels = bytes(0 if qr.get_module(x - 4, y - 4) else 255
+                   for y in range(side) for x in range(side))
+    code = Image.frombytes("L", (side, side), pixels)
+    buffer = BytesIO()
+    code.resize((side * 10, side * 10), Image.Resampling.NEAREST).save(buffer, format="PNG")
+    return Response(buffer.getvalue(), media_type="image/png")
+
+
+@app.get("/api/usage/{kind}/{item}")
+def usage(kind: str, item: int, request: Request):
+    with storage.read() as db:
+        user(db, request, True)
+        if kind not in ("media", "music") or not one(db, f"SELECT 1 FROM {kind} WHERE id=?", item):
+            fail("素材不存在", 404)
+        key = (kind, item)
+        return {"refs": usage_map(db, current(db)[0], key).get(key, [])}
 
 
 def plan_revision(row):
@@ -843,35 +1005,86 @@ def checked_plan(db, plan_id, revision):
 
 
 @app.get("/api/catalog")
-def catalog(request: Request):
-    with transaction() as db:
+def catalog(request: Request, view: str = "all"):
+    with storage.read() as db:
         account = user(db, request)
-        result = dict(
-            scenes=scenes(db), default=int(setting(db, "default")), standby=int(setting(db, "standby")),
-            scene_epoch=int(setting(db, "scene_epoch", 0)),
-            music=rows(db, "SELECT id,name,bytes,duration,created FROM music ORDER BY id DESC"),
-        )
-        if account["role"] == "operator":
-            result["scenes"] = [s for s in result["scenes"] if s["enabled"] and s["id"] != result["standby"]]
-            tracks = allowed_music(current(db)[0])
-            for scene in result["scenes"]:
-                tracks.update(scene_music_ids(scene))
-            result["music"] = [track for track in result["music"] if track["id"] in tracks]
-            return result
-        plans = rows(db, "SELECT * FROM schedules ORDER BY special DESC,priority DESC,id")
-        for p in plans:
-            p["revision"] = plan_revision(p)
-            p["conflicts"] = [a["id"] for a in plans if p != a and overlap(a, p)]
-        result.update(
-            plans=plans,
-            media=rows(db, "SELECT * FROM media ORDER BY id DESC"),
-            users=rows(db, "SELECT id,name,enabled,role FROM users"),
-            logs=rows(db, "SELECT * FROM operation_logs ORDER BY id DESC LIMIT 200"),
-            limit=LIMIT,
-            quota=QUOTA,
-            free=shutil.disk_usage(DATA).free,
-        )
-        return result
+        if view not in ("all", "dashboard", "media", "scenes", "plans", "devices", "settings", "logs", "music", "hall"):
+            fail("目录视图无效")
+        operator = account["role"] == "operator"
+        if operator and view not in ("all", "dashboard"):
+            fail("仅管理员可操作", 403)
+        result = dict(scene_epoch=int(setting(db, "scene_epoch", 0)))
+        if view in ("all", "dashboard", "scenes", "plans", "settings"):
+            result.update(default=int(setting(db, "default")), standby=int(setting(db, "standby")))
+            if view == "scenes":
+                result["scenes"] = scene_directory(db)
+            elif view in ("plans", "settings"):
+                result["scenes"] = rows(db, "SELECT id,name,enabled,loop FROM scenes ORDER BY id")
+            else:
+                result["scenes"] = scenes(db, summary=view == "dashboard", operator=operator)
+        if view in ("all", "dashboard", "music", "media"):
+            result["music"] = rows(db, "SELECT id,name,bytes,duration,created FROM music ORDER BY id DESC")
+            if operator:
+                tracks = operator_music(db)
+                result["music"] = [track for track in result["music"] if track["id"] in tracks]
+        if not operator:
+            result["limit"] = LIMIT
+            if view == "devices":
+                result["admin_address"] = getattr(request.app.state, "admin_address", None)
+            if view in ("all", "plans"):
+                result["plans"] = rows(db, "SELECT * FROM schedules ORDER BY special DESC,priority DESC,id")
+            if view in ("all", "media", "hall"):
+                result["media"] = rows(db, "SELECT * FROM media ORDER BY id DESC")
+            if view in ("all", "settings"):
+                result.update(users=rows(db, "SELECT id,name,enabled,role FROM users"),
+                              quota=QUOTA, free=shutil.disk_usage(DATA).free,
+                              used=one(db, "SELECT coalesce(sum(bytes),0) FROM "
+                                       "(SELECT bytes FROM media UNION ALL SELECT bytes FROM music)")[0])
+            if view in ("all", "logs"):
+                result["logs"] = rows(db, "SELECT * FROM operation_logs ORDER BY id DESC LIMIT 200")
+    # CPU work and encoding do not need to pin an open SQLite snapshot.
+    if "plans" in result:
+        for plan in result["plans"]:
+            plan["revision"] = plan_revision(plan)
+        annotate_conflicts(result["plans"])
+    return JSONResponse(result)
+
+
+@app.get("/api/scenes/{item}")
+def scene_detail(item: int, request: Request, revision: int = 0, preview: bool = False):
+    with storage.read() as db:
+        user(db, request, True)
+        content = {"scene": None}
+        if item:
+            scene = one(db, "SELECT * FROM scenes WHERE id=?", item)
+            if not scene or scene["revision"] != revision:
+                fail("场景已被修改，请刷新列表后重新选择", 409)
+            content["scene"] = dict(scene, items=scene_entries(db, item))
+        if not preview:
+            content["media"] = rows(db, """SELECT id,name,category,tags,kind,duration,enabled
+                FROM media WHERE enabled=1 ORDER BY id DESC""")
+            content["music"] = rows(db, "SELECT id,name FROM music ORDER BY id DESC")
+    return JSONResponse(content)
+
+
+@app.get("/api/agenda")
+def agenda(request: Request, day: str):
+    with storage.read() as db:
+        user(db, request, True)
+        try:
+            selected = date.fromisoformat(day)
+        except ValueError:
+            fail("请选择有效的日期")
+        if selected.isoformat() != day:
+            fail("请选择有效的日期")
+        plans = rows(db, "SELECT * FROM schedules WHERE enabled=1")
+        scenes_by_id = rows(db, "SELECT id,name FROM scenes WHERE enabled=1")
+        default = int(setting(db, "default"))
+    spans = day_schedule(plans, selected)
+    visible = {pid for span in spans for pid in span["plans"]}
+    return dict(day=day, default=default, spans=spans, scenes=scenes_by_id,
+                plans=[{key: p[key] for key in ("id", "name", "scene", "special", "priority")}
+                       for p in plans if p["id"] in visible])
 
 
 def check_scene_switch(db, body):
@@ -893,7 +1106,7 @@ def picker_staff(db, request):
 @app.get("/api/scene-picker")
 def scene_picker(request: Request):
     local(request)
-    with transaction() as db:
+    with storage.read() as db:
         device(db, request)
         return dict(
             scenes=rows(db, "SELECT id,name,revision FROM scenes WHERE enabled=1 AND id<>? ORDER BY id",
@@ -958,51 +1171,61 @@ def control(request: Request, body: dict):
             check_scene_switch(db, body)
         if body["action"] == "music" and "id" in body and account["role"] != "admin":
             number(body["id"], 0, 2**53)
-            approved = allowed_music(current(db)[0])
-            for scene in scenes(db):
-                if scene["enabled"] and scene["id"] != int(setting(db, "standby")):
-                    approved.update(scene_music_ids(scene))
+            approved = operator_music(db)
             if body["id"] and body["id"] not in approved:
                 fail("播控员只能使用已启用场景的音乐", 403)
         state = resolve(db, body, account["name"])
-        return {"version": state["version"], "online": snapshot(db, account)["screen"]["online"]}
+        seen = one(db, "SELECT seen FROM devices WHERE id=?", DEVICE)[0]
+        return {"version": state["version"], "online": time.time() - seen < 7}
 
 
 @app.get("/api/screen")
 def screen(request: Request):
-    with transaction() as db:
-        device(db, request)
-        return resolve(db)
+    state, version = read_screen(request)
+    return JSONResponse(dict(state, version=version))
 
 
 @app.get("/api/events")
 def events(request: Request):
-    with transaction() as db:
+    with storage.read() as db:
         device(db, request)
 
     async def stream():
         last = -1
-        heartbeat = 0
-        while not await request.is_disconnected():
-            try:
-                state, version = await asyncio.to_thread(read_screen, request)
-            except HTTPException:
-                return
-            if version != last:
-                yield "data: " + json.dumps(dict(state, version=version)) + "\n\n"
-                last = version
-            if time.monotonic() - heartbeat > 10:
-                yield ": alive\n\n"
-                heartbeat = time.monotonic()
-            await asyncio.sleep(0.2)
+        with storage.subscribe() as ready:
+            while not await request.is_disconnected():
+                ready.clear()
+                try:
+                    state, version = await asyncio.to_thread(read_screen, request)
+                except HTTPException:
+                    return
+                if version != last:
+                    yield "data: " + json.dumps(dict(state, version=version), ensure_ascii=False) + "\n\n"
+                    last = version
+                else:
+                    yield ": alive\n\n"
+                try:
+                    await asyncio.wait_for(ready.wait(), timeout=10)
+                except TimeoutError:
+                    pass
 
-    return StreamingResponse(stream(), media_type="text/event-stream")
+    return StreamingResponse(stream(), media_type="text/event-stream", headers={"X-Accel-Buffering": "no"})
 
 
 def read_screen(request):
-    with transaction() as db:
+    with storage.read() as db:
         device(db, request)
-        return current(db)
+        state, version = current(db)
+    # A reconnect can land just before the next scheduler tick.
+    until = (state.get("manual") or {}).get("until")
+    if until and until <= time.time():
+        with transaction() as db:
+            device(db, request)
+            state = resolve(db)
+            version = state.pop("version")
+    if state.get("cue") and state["cue"]["until"] <= time.time():
+        state.pop("cue")
+    return state, version
 
 
 @app.post("/api/report")
@@ -1011,7 +1234,7 @@ def report(request: Request, body: dict):
         device(db, request)
         state, version = current(db)
         previous = json.loads(one(db, "SELECT report FROM devices WHERE id=?", DEVICE)[0])
-        if body.get("version") != version:
+        if type(body.get("version")) is not int or body["version"] != version:
             return {"accepted": False}
         index = number(body.get("index"), 0, 100000)
         for field in ("position", "duration"):
@@ -1019,7 +1242,9 @@ def report(request: Request, body: dict):
             if type(value) not in (int, float) or not 0 <= value <= 1e9 or not math.isfinite(value):
                 fail("进度数据无效")
         items = state["scene"]["items"]
-        if not body.get("error") and (index >= len(items) or items[index]["id"] != body.get("id")):
+        if body.get("fallback") is not True and (
+            index >= len(items) or type(body.get("id")) is not int or items[index]["id"] != body["id"]
+        ):
             fail("素材与播放指令不符")
         music = body.get("music", {})
         if not isinstance(music, dict) or (music.get("id") is not None and
@@ -1031,7 +1256,7 @@ def report(request: Request, body: dict):
         fallback = body.get("fallback") is True
         if fallback and (hall or not body.get("error") or body.get("id") is not None):
             fail("保底状态与当前画面不符")
-        if hall and (not hall_open(state) or hall not in (*HALL_ROUTES[:-1], "list", "mirror", "light", "browse")):
+        if hall and (not hall_open(state) or hall not in (*HALL_ROUTES[:-1], "list", "mirror", "light", "browse", "find")):
             fail("展厅状态与当前指令不符")
         status = dict(
             version=version,
@@ -1080,29 +1305,35 @@ def report(request: Request, body: dict):
 @app.get("/thumb/{item}")
 def content(item: int, request: Request):
     thumb = request.url.path.startswith("/thumb/")
-    with transaction() as db:
-        row = one(db, "SELECT * FROM media WHERE id=?", item)
+    with storage.read() as db:
+        account = session_user(db, digest(request.cookies["session"])) if request.cookies.get("session") else None
+        if not account:
+            device(db, request)
+        row = one(db, "SELECT filename FROM media WHERE id=?", item)
         if not row:
             fail("素材不存在", 404)
-        state = current(db)[0]
-        branding = state.get("hall", {})
-        is_logo = branding.get("enabled") and branding.get("logo") == item
-        try:
-            account = user(db, request)
-            if account["role"] != "admin" and not is_logo and not one(
-                db,
-                """SELECT 1 FROM scene_items i JOIN scenes s ON s.id=i.scene
-                WHERE i.media=? AND s.enabled=1""",
-                item,
-            ):
-                fail("权限不足", 403)
-        except HTTPException as exc:
-            if exc.status_code != 401:
-                raise
-            device(db, request)
-            if (not is_logo and item not in [i["id"] for i in state["scene"]["items"]]
-                    and not (hall_open(state) and item in hall_media(hall_live(db)))):
-                fail("未授权素材", 403)
+        if not account or account["role"] != "admin":
+            state = current(db)[0]
+            branding = state.get("hall", {})
+            is_logo = branding.get("enabled") and branding.get("logo") == item
+            playing = any(i["id"] == item for i in state["scene"]["items"])
+            if account and not is_logo:
+                # A saved edit must not break preview of the still-playing snapshot.
+                if not (playing and not branding.get("standby")) and not one(
+                    db,
+                    """SELECT 1 FROM scene_items i JOIN scenes s ON s.id=i.scene
+                    WHERE i.media=? AND s.enabled=1 AND s.id<>?""",
+                    item, int(setting(db, "standby")),
+                ):
+                    fail("权限不足", 403)
+            elif not account and not (is_logo or playing):
+                # Every published card asset has a shortcut. Older snapshots
+                # without the index still use the published document.
+                index = branding.get("shortcuts")
+                if not hall_available(db, state) or not (
+                    str(item) in index if index else item in hall_media(hall_live(db))
+                ):
+                    fail("未授权素材", 403)
         file = MEDIA / (row["filename"] + (".thumb.jpg" if thumb else ""))
         if not file.is_file():
             fail("文件缺失", 404)
@@ -1119,7 +1350,7 @@ AUDIO_TYPES = {
 
 @app.get("/music/{item}")
 def audio_content(item: int, request: Request):
-    with transaction() as db:
+    with storage.read() as db:
         try:
             account = user(db, request)
             limited = account["role"] != "admin"
@@ -1200,15 +1431,41 @@ def folder_name(value):
     return value.strip()
 
 
+def upload_receipt(db, owner, key, signature=None):
+    if not isinstance(key, str) or not re.fullmatch("[0-9a-f]{32}", key):
+        fail("上传标识无效")
+    row = one(db, """SELECT * FROM upload_receipts
+        WHERE owner=? AND request_id=? AND created>=?""", owner, key, time.time() - RECEIPT_TTL)
+    if not row:
+        return None
+    if signature is not None and signature != row["signature"]:
+        fail("上传内容已改变，请重新选择文件", 409)
+    table = "music" if row["resource"] == "music" else "media"
+    if not one(db, f"SELECT 1 FROM {table} WHERE id=?", row["item"]):
+        fail("文件已上传后被移除，请核对素材库", 409)
+    return {"id": row["item"], "resource": table}
+
+
+@app.post("/api/uploads/receipt")
+def receipt(request: Request, body: dict):
+    with storage.read() as db:
+        actor = user(db, request, True)
+        return {"saved": upload_receipt(db, actor["id"], body.get("key"))}
+
+
 @app.post("/api/music")
 @app.post("/api/media")
 def upload(request: Request, file: UploadFile, category: str = Form("")):
-    with transaction() as db:
+    with storage.read() as db:
         account = user(db, request, True)
+    key = request.headers.get("x-upload-id")
+    if key is not None and not re.fullmatch("[0-9a-f]{32}", key):
+        fail("上传标识无效")
     name = label(file.filename, 180)
     category = folder_name(category)
     suffix = Path(name).suffix.lower()
     is_music = request.url.path == "/api/music"
+    resource = "music" if is_music else "media"
     if is_music and suffix not in AUDIO_TYPES:
         fail("请选择 MP3、WAV、M4A 或 OGG 文件")
     if any(ch in name for ch in "/\\:") or not file.size or file.size > LIMIT:
@@ -1217,8 +1474,12 @@ def upload(request: Request, file: UploadFile, category: str = Form("")):
     temp = MEDIA / (target.name + ".part")
     preview = Path(str(temp) + ".thumb.jpg")
     try:
+        signature = hashlib.sha256(json.dumps([resource, name, category]).encode()) if key else None
         with temp.open("xb") as out:
-            shutil.copyfileobj(file.file, out)
+            for chunk in iter(lambda: file.file.read(1024 * 1024), b""):
+                out.write(chunk)
+                if signature:
+                    signature.update(chunk)
         try:
             if is_music:
                 duration = inspect_audio(temp, suffix, file.content_type)
@@ -1234,7 +1495,13 @@ def upload(request: Request, file: UploadFile, category: str = Form("")):
         ):
             fail("音乐无法解码，请重新导出为 MP3 或 WAV" if is_music else "文件无法解码，请重新导出图片或 MP4 H.264 + AAC")
         with transaction() as db:
-            user(db, request, True)
+            actor = user(db, request, True)
+            if actor["id"] != account["id"]:
+                fail("登录状态已变化，请重新选择文件", 401)
+            if key:
+                existing = upload_receipt(db, actor["id"], key, signature.hexdigest())
+                if existing:
+                    return {"id": existing["id"]}
             if (
                 one(db, "SELECT coalesce(sum(bytes),0) FROM (SELECT bytes FROM media UNION ALL SELECT bytes FROM music)")[0] + file.size > QUOTA
                 or shutil.disk_usage(DATA).free < 512 * 1024**2
@@ -1247,14 +1514,19 @@ def upload(request: Request, file: UploadFile, category: str = Form("")):
                     (target.name, name, file.size, duration, time.time()),
                 ).lastrowid
                 log(db, account["name"], "上传背景音乐 " + name)
-                return {"id": item}
-            preview.replace(str(target) + ".thumb.jpg")
-            item = db.execute(
-                """INSERT INTO media(filename,name,kind,bytes,width,height,duration,created,category)
-                VALUES(?,?,?,?,?,?,?,?,?)""",
-                (target.name, name, kind, file.size, width, height, duration, time.time(), category),
-            ).lastrowid
-            log(db, account["name"], "上传 " + name + (" · " + category if category else ""))
+                bump_catalog(db)
+            else:
+                preview.replace(str(target) + ".thumb.jpg")
+                item = db.execute(
+                    """INSERT INTO media(filename,name,kind,bytes,width,height,duration,created,category)
+                    VALUES(?,?,?,?,?,?,?,?,?)""",
+                    (target.name, name, kind, file.size, width, height, duration, time.time(), category),
+                ).lastrowid
+                log(db, account["name"], "上传 " + name + (" · " + category if category else ""))
+            if key:
+                db.execute("DELETE FROM upload_receipts WHERE created<?", (time.time() - RECEIPT_TTL,))
+                db.execute("INSERT INTO upload_receipts VALUES(?,?,?,?,?,?)",
+                           (actor["id"], key, resource, item, signature.hexdigest(), time.time()))
         return {"id": item}
     except BaseException:
         target.unlink(missing_ok=True)
@@ -1313,14 +1585,22 @@ def save_scene(db, body):
         ).lastrowid
     db.execute("UPDATE scenes SET music_id=?,music_enabled=?,music_volume=?,music_loop=? WHERE id=?",
                (track, enabled, music_volume, music_loop, scene))
-    for index, item in enumerate(items):
-        mid = number(item["id"], 1, 2**53)
-        if not one(db, "SELECT 1 FROM media WHERE id=? AND enabled=1", mid):
-            fail("素材已停用或不存在")
-        db.execute(
-            "INSERT INTO scene_items(scene,position,media,seconds,music_id) VALUES(?,?,?,?,?)",
-            (scene, index, mid, number(item["seconds"], 1, 86400), music_id(db, item.get("music_id")))
-        )
+    entries = [
+        (scene, i, number(item["id"], 1, 2**53), number(item["seconds"], 1, 86400),
+         None if item.get("music_id") is None else number(item["music_id"], 0, 2**53) or None)
+        for i, item in enumerate(items)
+    ]
+    # Bound parameters by the 500-entry limit, even when many positions repeat.
+    mids = {entry[2] for entry in entries}
+    tracks = {entry[4] for entry in entries if entry[4]}
+    marks = ",".join("?" for _ in mids)
+    if one(db, f"SELECT count(*) FROM media WHERE enabled=1 AND id IN ({marks})", *mids)[0] != len(mids):
+        fail("素材已停用或不存在")
+    if tracks:
+        marks = ",".join("?" for _ in tracks)
+        if one(db, f"SELECT count(*) FROM music WHERE id IN ({marks})", *tracks)[0] != len(tracks):
+            fail("背景音乐不存在，请重新选择")
+    db.executemany("INSERT INTO scene_items(scene,position,media,seconds,music_id) VALUES(?,?,?,?,?)", entries)
     return name
 
 
@@ -1453,8 +1733,8 @@ def update(resource: str, request: Request, body: dict):
                 fail("未知操作", 404)
         except (KeyError, TypeError, ValueError, AttributeError, OverflowError, sqlite3.IntegrityError):
             fail("请检查输入、名称或关联数据")
-        if resource in ("scenes", "settings"):
-            put(db, "scene_epoch", int(setting(db, "scene_epoch", 0)) + 1)
+        if resource in ("scenes", "settings", "music-name"):
+            bump_catalog(db)
         log(db, account["name"], message)
         return resolve(db)
 
@@ -1472,6 +1752,11 @@ def check_reference(db, mid):
 
 @app.delete("/api/{resource}/{item}")
 def remove(resource: str, item: int, request: Request):
+    with archives.exclusive() if resource in ("media", "music") else nullcontext():
+        return remove_item(resource, item, request)
+
+
+def remove_item(resource, item, request):
     with transaction() as db:
         account = user(db, request, True)
         if resource == "media":
@@ -1491,6 +1776,7 @@ def remove(resource: str, item: int, request: Request):
             if not row:
                 fail("音乐不存在", 404)
             db.execute("DELETE FROM music WHERE id=?", (item,))
+            bump_catalog(db)
         elif resource == "schedules":
             checked_plan(db, item, request.query_params.get("revision"))
             db.execute("DELETE FROM schedules WHERE id=?", (item,))
@@ -1506,132 +1792,119 @@ def remove(resource: str, item: int, request: Request):
     return {"ok": True}
 
 
-BACKUPS = DATA / "backups"
-
-
-def checksum(path):
-    with path.open("rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest()
-
-
-def backup(db):
-    BACKUPS.mkdir(exist_ok=True)
-    name = datetime.now(CST).strftime("%Y%m%d-%H%M%S-") + secrets.token_hex(4)
-    folder = BACKUPS / (name + ".part")
-    folder.mkdir()
-    try:
-        with closing(sqlite3.connect(DB)) as source, closing(sqlite3.connect(folder / "snapshot.db")) as copy:
-            source.backup(copy)
-            copy.execute("DELETE FROM sessions")
-            copy.execute("DELETE FROM system_settings WHERE key='pair'")
-            copy.commit()
-            copy.execute("PRAGMA journal_mode=DELETE")
-        files = [folder / "snapshot.db"]
-        for row in db.execute("SELECT filename,1 FROM media UNION ALL SELECT filename,0 FROM music"):
-            for suffix in ("", ".thumb.jpg") if row[1] else ("",):
-                filename = row[0] + suffix
-                shutil.copyfile(MEDIA / filename, folder / filename)
-                files.append(folder / filename)
-        manifest = {file.name: checksum(file) for file in files}
-        (folder / "manifest.json").write_text(json.dumps(manifest), encoding="utf8")
-        folder.rename(BACKUPS / name)
-    except BaseException:
-        shutil.rmtree(folder, ignore_errors=True)
-        raise
-    return name
-
-
 @app.get("/api/backups")
 def backups(request: Request):
-    with transaction() as db:
+    with storage.read() as db:
         user(db, request, True)
-        return sorted((p.name for p in BACKUPS.glob("*") if (p / "manifest.json").is_file()), reverse=True)
+    return archives.names()
 
 
 @app.post("/api/backup")
 def create_backup(request: Request, body: dict):
-    with transaction() as db:
+    with storage.read() as db:
         actor = user(db, request, True)
+    with archives.exclusive():
         try:
-            name = backup(db)
-        except OSError:
+            name = archives.create()
+        except (OSError, sqlite3.Error):
             fail("备份失败，请检查磁盘空间和素材文件")
-        log(db, actor["name"], "备份 " + name)
-        return {"name": name}
+        with transaction() as db:
+            log(db, actor["name"], "备份 " + name)
+    return {"name": name}
+
+
+@app.post("/api/backup/verify")
+def verify_backup(request: Request, body: dict):
+    with storage.read() as db:
+        user(db, request, True)
+    with archives.exclusive():
+        info, manifest = archives.verify(body.get("name"))
+        with storage.read() as db:
+            missing, selection = archives.missing(db, info, manifest)
+        return dict(info, missing=[label for _, label in missing.values()], selection=selection)
+
+
+@app.post("/api/backup/refill")
+def refill_files(request: Request, body: dict):
+    with storage.read() as db:
+        user(db, request, True)
+    if body.get("confirm") is not True:
+        fail("请确认需要补回的文件")
+    with archives.exclusive(), ExitStack() as rollback:
+        info, manifest = archives.verify(body.get("name"))
+        with storage.read() as db:
+            missing, selection = archives.missing(db, info, manifest)
+        if not missing or selection != body.get("selection"):
+            fail("缺失文件清单已变化，请重新校验备份", 409)
+        try:
+            archives.refill(info["name"], missing, rollback)
+        except OSError:
+            fail("补回失败，请检查磁盘空间及文件是否已存在", 409)
+        with transaction() as db:
+            actor = user(db, request, True)
+            log(db, actor["name"], f"从备份 {info['name']} 补回 {len(missing)} 个缺失文件")
+        rollback.pop_all()
+    return {"count": len(missing)}
+
+
+def restore_tables(db, saved_version):
+    tables = ("users", "media", "music", "scenes", "scene_items", "schedules",
+              "devices", "playback_state", "system_settings")
+    for table in ("sessions", "upload_receipts", *reversed(tables)):
+        db.execute(f"DELETE FROM main.{table}")
+    for table in tables:
+        if saved_version == 1 and table == "music":
+            continue
+        columns = ",".join(r["name"] for r in rows(db, f"PRAGMA main.table_info({table})")
+                           if saved_version >= 2 or not r["name"].startswith("music_"))
+        db.execute(f"INSERT INTO main.{table} ({columns}) SELECT {columns} FROM saved.{table}")
 
 
 @app.post("/api/restore")
 def restore(request: Request, body: dict):
-    name = body.get("name", "")
-    with transaction() as db:
-        actor = user(db, request, True)
-        if (
-            body.get("confirm") is not True
-            or not isinstance(name, str)
-            or not re.fullmatch(r"\d{8}-\d{6}-[0-9a-f]{8}", name)
-        ):
-            fail("请确认备份名称和恢复操作")
-        folder = BACKUPS / name
+    with storage.read() as db:
+        user(db, request, True)
+    if body.get("confirm") is not True:
+        fail("请确认备份名称和恢复操作")
+    with archives.exclusive():
+        info, _ = archives.verify(body.get("name"))
+        name = info["name"]
+        folder = archives.root / name
         try:
-            manifest = json.loads((folder / "manifest.json").read_text(encoding="utf8"))
-            if not isinstance(manifest, dict) or "snapshot.db" not in manifest:
-                fail("备份清单不完整")
-            for file, sha in manifest.items():
-                if Path(file).name != file or checksum(folder / file) != sha:
-                    fail("备份校验失败")
-            db.execute("ATTACH DATABASE ? AS saved", (str(folder / "snapshot.db"),))
-            saved_version = one(db, "PRAGMA saved.user_version")[0]
-            if one(db, "PRAGMA saved.integrity_check")[0] != "ok" or saved_version not in (1, 2):
-                fail("数据库版本或完整性校验失败")
-            before = backup(db)
-            prior = rows(db, "SELECT filename,1 AS thumb FROM media UNION ALL SELECT filename,0 FROM music")
-            version = current(db)[1]
-            tables = (
-                "users",
-                "media",
-                "music",
-                "scenes",
-                "scene_items",
-                "schedules",
-                "devices",
-                "playback_state",
-                "system_settings",
-            )
-            for table in ("sessions", *reversed(tables)):
-                db.execute(f"DELETE FROM main.{table}")
-            for table in tables:
-                if saved_version == 1 and table == "music":
-                    continue
-                columns = ",".join(r["name"] for r in rows(db, f"PRAGMA main.table_info({table})")
-                                   if saved_version == 2 or not r["name"].startswith("music_"))
-                db.execute(f"INSERT INTO main.{table} ({columns}) SELECT {columns} FROM saved.{table}")
-            for table in ("media", "music"):
-                for row in rows(db, f"SELECT id,filename FROM {table}"):
-                    filename = row["filename"]
-                    valid = re.fullmatch(r"(?:demo[0-3]|tour|[a-f0-9]{40})\.(?:jpe?g|webp|png|mp4)", filename)
-                    if table == "music":
-                        valid = re.fullmatch(r"[a-f0-9]{40}\.(?:mp3|wav|m4a|ogg)", filename)
-                    if not valid:
-                        fail("备份包含无效路径")
-                    replacement = secrets.token_hex(20) + Path(filename).suffix
-                    for suffix in ("", ".thumb.jpg") if table == "media" else ("",):
-                        if filename + suffix not in manifest:
-                            fail("备份缺少媒体文件")
-                        shutil.copyfile(folder / (filename + suffix), MEDIA / (replacement + suffix))
-                    db.execute(f"UPDATE {table} SET filename=? WHERE id=?", (replacement, row["id"]))
-            db.execute("UPDATE devices SET seen=0,report='{}'")
-            db.execute(
-                "UPDATE playback_state SET version=?,state=json_set(state,'$.cursor',?)",
-                (version + 1, version + 1),
-            )
-            generate_key(db, "pair")
-            resolve(db)
-            log(db, actor["name"], f"恢复 {name} · 恢复前备份 {before}")
+            # Restoration is a maintenance operation. Preserve all changes up
+            # to the point of replacement and roll back files if COMMIT fails.
+            with ExitStack() as rollback:
+                with transaction() as db:
+                    actor = user(db, request, True)
+                    before = archives.create()
+                    db.execute("ATTACH DATABASE ? AS saved", (str(folder / "snapshot.db"),))
+                    prior = rows(db, "SELECT filename,1 AS thumb FROM media UNION ALL SELECT filename,0 FROM music")
+                    version = current(db)[1]
+                    restore_tables(db, info["version"])
+                    archives.stage(db, folder, rollback)
+                    db.execute("UPDATE devices SET seen=0,report='{}'")
+                    db.execute(
+                        "UPDATE playback_state SET version=?,state=json_set(state,'$.cursor',?)",
+                        (version + 1, version + 1),
+                    )
+                    db.playback_changed = True
+                    resolve(db)
+                    log(db, actor["name"], f"恢复 {name} · 恢复前备份 {before}")
+                    target = DATA / "pair.txt"
+                    if target.is_file():
+                        rollback.callback(write_key, target, target.read_text(encoding="ascii"))
+                    else:
+                        rollback.callback(target.unlink, missing_ok=True)
+                    generate_key(db, "pair")
+                rollback.pop_all()
         except (OSError, sqlite3.Error, ValueError, TypeError):
             fail("恢复失败，请检查备份和磁盘空间")
-    for row in prior:
-        for suffix in ("", ".thumb.jpg") if row["thumb"] else ("",):
-            (MEDIA / (row["filename"] + suffix)).unlink(missing_ok=True)
+        for row in prior:
+            for suffix in ("", ".thumb.jpg") if row["thumb"] else ("",):
+                try:
+                    (MEDIA / (row["filename"] + suffix)).unlink(missing_ok=True)
+                except OSError:
+                    logger.warning("A retired media file is still in use after restore")
     return {"backup": before}
 
 

@@ -18,7 +18,7 @@
     m.art ? base + "art/" + m.art + ".webp" : (thumb ? "/thumb/" : "/media/") + m.id;
   function photo(m, cls = "", alt = "", thumb = false) {
     const split = m.side !== undefined;
-    return `<span class="g-photo ${cls} ${split ? "half side" + m.side : ""}"><img alt="${h(alt)}" draggable="false" src="${src(m, thumb)}"></span>`;
+    return `<span class="g-photo ${cls} ${split ? "half side" + m.side : ""}"><img alt="${h(alt)}" draggable="false" ${thumb ? 'loading="lazy" decoding="async"' : ""} src="${src(m, thumb)}"></span>`;
   }
   const badge = (c) =>
     c.sample
@@ -43,10 +43,12 @@
     const q = (selector) => root.querySelector(selector);
     const questions = new Set();
     const bookmarks = new Set();
+    const recent = [];
     const savedCount = () => questions.size + bookmarks.size;
     const clearSelection = () => {
       questions.clear();
       bookmarks.clear();
+      recent.length = 0;
     };
     const history = [];
     function destination(page, detail, jawGroup) {
@@ -108,7 +110,7 @@
       touch();
       if (page === "home" && !params.slide) history.length = 0;
       else if (!replace) {
-        history.push({ ...view, scroll: main.scrollTop, listScroll: q(".g-projects,.g-map-results")?.scrollTop });
+        history.push({ ...view, scroll: main.scrollTop, listScroll: q(".g-projects,.g-map-results,.gf-results")?.scrollTop });
         if (history.length > 24) history.shift();
       }
       openView({ page, ...params }, step);
@@ -158,7 +160,7 @@
       }
     }
     function tick() {
-      if (disposed || (!host.exit && view.page === "home" && !savedCount() && !view.slide)) return;
+      if (disposed || (!host.exit && view.page === "home" && !savedCount() && !recent.length && !view.slide)) return;
       const remaining = config.idle - Math.floor((performance.now() - last) / 1000);
       if (remaining <= 0) return finish();
       if (remaining <= 15) {
@@ -181,9 +183,10 @@
         ${host.draft ? '<span class="g-badge">管理预览</span>' : ""}</div>
         <div class="g-row">
         ${host.chooseScene ? b("scenes", icon("layers") + "<span>切换场景</span>", "g-scenes", 'aria-label="切换场景" aria-controls="scenePicker"') : ""}
+        ${G.finder ? b("find", icon("search") + "<span>查找资料</span>", "g-find", 'aria-label="查找资料" aria-pressed="' + (section === "find") + '"') : ""}
         ${b("list", icon("clipboard-list") + "<span>面诊清单</span>" + (savedCount() ? "<em>" + savedCount() + "</em>" : ""), "g-ask", 'aria-label="面诊清单"')}
         ${
-          !host.exit && home && !savedCount()
+          !host.exit && home && !savedCount() && !recent.length
             ? circle("fullscreen", document.fullscreenElement ? "minimize-2" : "maximize-2", "切换全屏")
             : b("finish", icon("x") + "<span>结束体验</span>", "g-pill exit", 'aria-label="结束体验"')
         }
@@ -644,13 +647,24 @@
       root.dataset.page = view.page;
       root.classList.toggle("is-expanded", !!view.full);
       chrome();
-      const pages = { home: homePage, cases: grid, projects, doctors: grid, hospital, list: listPage };
+      const pages = { home: homePage, cases: grid, projects, doctors: grid, hospital, list: listPage, find: () => "" };
+      const viewed = current() || (view.page === "hospital" && catalog.hospital[view.tab || 0]);
+      if (viewed && recent[0] !== viewed) {
+        const prior = recent.indexOf(viewed);
+        if (prior >= 0) recent.splice(prior, 1);
+        recent.unshift(viewed);
+        if (recent.length > 12) recent.pop();
+      }
       main.innerHTML = current() ? detail() : pages[view.page]?.() || "";
       host.setAudio?.(q(".g-media video"));
       nav.inert = header.inert = !!view.full;
       const article = q(".g-detail article");
       if (article) article.inert = !!view.full;
-      if (view.page === "home" || q(".g-tiles,.g-duo,.g-pair,.g-plane,.g-story")) {
+      if (view.page === "find") {
+        G.finder(main, view, catalog, recent, (card) => {
+          go(card.kind, destination(card.kind, card.id, view.groupFilter));
+        });
+      } else if (view.page === "home" || q(".g-tiles,.g-duo,.g-pair,.g-plane,.g-story")) {
         cleanup = G.exhibit.bind(main, {
           view,
           catalog,
@@ -687,7 +701,7 @@
         row.scrollLeft = picked.offsetLeft - row.offsetLeft - (row.clientWidth - picked.offsetWidth) / 2;
       }
       main.scrollTop = view.scroll || 0;
-      const projectList = q(".g-projects,.g-map-results");
+      const projectList = q(".g-projects,.g-map-results,.gf-results");
       if (projectList && view.listScroll) projectList.scrollTop = view.listScroll;
       const selected = q('.g-rail button[aria-pressed="true"]');
       if (selected)
@@ -712,6 +726,7 @@
       if (action === "finish") return finish();
       if (!expire.hidden) return;
       if (action === "scenes") return host.chooseScene?.();
+      if (action === "find") return view.page === "find" ? back() : go("find");
       const c = current();
       if (action === "back" && view.full) return act("expand");
       if (action === "back") return back();
@@ -767,7 +782,7 @@
       if (action === "directory") {
         // From the directory, restore its scroll position. From the home
         // portrait, replace only the map so that Back returns to the portrait.
-        if (history.at(-1)?.page === "projects") return back();
+        if (history[history.length - 1]?.page === "projects") return back();
         return go("projects", scope(), true);
       }
       if (action === "browse")
@@ -931,6 +946,7 @@
     listener(document, "keydown", (e) => {
       if (!expire.hidden) return;
       touch();
+      if (e.isComposing || e.defaultPrevented) return;
       if (e.key === "Escape") {
         if (view.page === "home") finish();
         else act("back");

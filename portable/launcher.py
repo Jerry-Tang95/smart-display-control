@@ -63,15 +63,33 @@ def ready(base):
         return isinstance(json.load(response).get("needed"), bool)
 
 
+def local_port(requested):
+    """Use the port bound by this copy, even when the user double-clicks Admin."""
+    pid = running(SERVER, PYTHON)
+    if pid:
+        try:
+            owner, port = map(int, (DATA / "server.port").read_text(encoding="ascii").split(":"))
+        except (OSError, ValueError) as error:
+            raise RuntimeError("Cannot verify this player's port. Wait for startup or restart it.") from error
+        if owner != pid or not 1024 <= port <= 65535:
+            raise RuntimeError("This player's port record is invalid. Restart this player.")
+        if requested is not None and requested != port:
+            raise RuntimeError(f"This player is using port {port}. Stop it before changing ports.")
+        return port
+    return 8765 if requested is None else requested
+
+
 def start_service(base, port, lan):
     """Return True for a newly started service, False when reusing an existing one."""
     if running(SERVER, PYTHON):
+        local_port(port)
         if not ready(base):
             raise RuntimeError("The local service did not respond.")
         if lan:
             raise RuntimeError("Stop the existing service before changing its LAN address.")
         return False
-    SERVER.unlink(missing_ok=True)
+    if SERVER.exists() and not running(SERVER, PYTHON):
+        SERVER.unlink(missing_ok=True)
     DATA.mkdir(exist_ok=True)
     args = [str(PYTHON), "-B", str(ROOT / "run.py"), "--port", str(port)]
     if lan:
@@ -92,9 +110,9 @@ def start_service(base, port, lan):
             raise RuntimeError("Service start failed. Check data/startup.log and port " + str(port))
         if SERVER.exists() and int(SERVER.read_text()) == child.pid:
             try:
-                if ready(base):
+                if (DATA / "server.port").is_file() and local_port(port) == port and ready(base):
                     return True
-            except (OSError, ValueError):
+            except (OSError, RuntimeError, ValueError):
                 pass
         time.sleep(0.2)
     raise RuntimeError("Service startup timed out. Check data/server.log.")
@@ -172,14 +190,15 @@ def stop():
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("action", choices=["start", "stop", "admin", "lan"])
-    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--port", type=int)
     args = parser.parse_args()
-    if not 1024 <= args.port <= 65535:
+    if args.port is not None and not 1024 <= args.port <= 65535:
         raise ValueError("Invalid port")
-    base = "http://127.0.0.1:" + str(args.port)
     if args.action == "stop":
         stop()
         return
+    args.port = local_port(args.port)
+    base = "http://127.0.0.1:" + str(args.port)
     if args.action == "admin":
         if not running(SERVER, PYTHON) or not ready(base):
             raise RuntimeError("Start this player first.")

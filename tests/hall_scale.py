@@ -131,6 +131,49 @@ def conflict(lab, config):
     print("Concurrent publish refused a stale phone selection and fresh lookup opened the correct doctor PASS")
 
 
+def admin_filter(lab):
+    page = lab.browser.new_page(storage_state=lab.admin.storage_state(), viewport=dict(width=1280, height=900))
+    errors = []
+    page.on("pageerror", lambda exc: errors.append(str(exc)))
+    page.route("**/wordmark.png", lambda route: route.abort())
+    page.goto(lab.url + "/admin")
+    page.click('nav [data-id="8"]')
+    query = page.locator("#he-card-query")
+    query.fill("０９９ 医生")
+    page.select_option("#he-card-kind", "doctors")
+    visible = page.locator(".he-list .he-entry:visible")
+    assert visible.count() == 1 and "099" in visible.inner_text()
+    assert visible.locator('[data-he^="down:"]').is_disabled()
+    assert not page.locator(".he-dirty").inner_text() and page.is_visible(".he-preview")
+    for width in [320, 390, 820, 1440]:
+        page.set_viewport_size(dict(width=width, height=850))
+        fit(page)
+    before = lab.get("hall")["live"]
+    visible.locator('[data-he^="open:"]').click()
+    assert "099" in page.input_value('#he-card [name="title"]')
+    page.fill('#he-card [name="subtitle"]', "检索后修改的虚构副标题")
+    page.click('#he-card [type=submit]')
+    page.wait_for_selector("dialog", state="hidden")
+    assert query.input_value() == "０９９ 医生" and visible.count() == 1
+    after = lab.get("hall")
+    assert after["live"] == before
+    assert [c["ref"] for c in after["draft"]["cards"] if "检索后" in c["subtitle"]] == [99]
+    page.click("#he-clear")
+    assert visible.count() == 100
+    page.select_option("#he-card-dept", "jaw")
+    assert 0 < visible.count() < 100
+    page.select_option("#he-card-kind", "hospital")
+    assert visible.count() == 25 and page.is_disabled("#he-card-dept")
+    page.fill("#he-settings [name=idle]", "136")
+    assert not page.is_visible(".he-preview")
+    page.once("dialog", lambda dialog: dialog.dismiss())
+    page.click('nav [data-id="1"]')
+    assert page.input_value("#he-settings [name=idle]") == "136"
+    assert not errors, errors
+    page.close()
+    print("100-card admin search, stable original ref, draft isolation, hidden moves and unsaved navigation guard PASS")
+
+
 if __name__ == "__main__":
     test = Lab(8787)
     errors = []
@@ -138,6 +181,7 @@ if __name__ == "__main__":
         test.tv.set_default_timeout(7000)
         test.tv.on("pageerror", lambda error: errors.append(str(error)))
         conflict(test, capacity(test))
+        admin_filter(test)
         assert not errors, errors
     finally:
         test.close()

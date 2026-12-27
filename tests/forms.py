@@ -35,7 +35,7 @@ def forms(lab):
     page.evaluate("""() => {
         const original = window.fetch;
         window.fetch = async (...args) => {
-            if (args[0] === "/api/catalog") {
+            if (args[0] === "/api/catalog?view=scenes") {
                 window.fetch = original;
                 await new Promise(resolve => window.resumeRead = resolve);
             }

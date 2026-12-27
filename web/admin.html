@@ -8,9 +8,19 @@
     <link rel="stylesheet" href="/assets/admin.css" />
     <link rel="stylesheet" href="/assets/hall/brand.css" />
     <link rel="stylesheet" href="/assets/hall-admin.css" />
+    <link rel="stylesheet" href="/assets/live.css" />
+    <link rel="stylesheet" href="/assets/agenda.css" />
+    <link rel="stylesheet" href="/assets/scene-editor.css" />
+    <link rel="stylesheet" href="/assets/diagnostics.css" />
     <script defer src="/assets/hall/catalog.js"></script>
+    <script defer src="/assets/runtime.js"></script>
     <script defer src="/assets/hall/brand.js"></script>
     <script defer src="/assets/hall-admin.js"></script>
+    <script defer src="/assets/live.js"></script>
+    <script defer src="/assets/agenda.js"></script>
+    <script defer src="/assets/scene-editor.js"></script>
+    <script defer src="/assets/diagnostics.js"></script>
+    <script defer src="/assets/uploads.js"></script>
     <script defer src="/assets/admin.js"></script>
   </head>
   <body>
@@ -33,9 +43,13 @@
         <span id="clock"></span><span class="divider"></span
         ><button class="flat" id="profile" title="退出登录"></button>
       </header>
+      <div id="networkNotice" role="status" hidden>
+        <span>与播控服务连接中断，当前画面状态待确认。</span>
+        <button type="button" id="retryService">重新连接</button>
+      </div>
       <main id="main"></main>
     </div>
-    <dialog id="modal"></dialog>
+    <dialog id="modal" aria-labelledby="dialogTitle"></dialog>
     <div id="toast" role="status"></div>
   </body>
 </html>

@@ -14,6 +14,9 @@ from acceptance import wait
 from music import audio_file
 from support import EDGE, ROOT
 
+sys.path.insert(0, str(ROOT))
+from sqlite_runtime import verify_dll
+
 PORT = 8781
 BASE = f"http://127.0.0.1:{PORT}"
 
@@ -29,6 +32,17 @@ def unpack(output, dest):
         for name in ("COPYING.GPLv2", "COPYING.GPLv3", "COPYING.LGPLv2.1", "COPYING.LGPLv3"):
             assert archive.read("SmartDisplay-Player/licenses/" + name) == (ROOT / "portable/licenses" / name).read_bytes()
         assert archive.read("SmartDisplay-Player/README.md") == (ROOT / "portable/Player.md").read_bytes()
+        for name in ("server.py", "run.py", "scheduler.py", "storage.py", "seed.py", "diagnostics.py",
+                     "archives.py", "sqlite_runtime.py", "requirements.txt"):
+            assert archive.read("SmartDisplay-Player/" + name) == (ROOT / name).read_bytes(), name
+        for directory in ("web", "demo", "migrations"):
+            for source in (ROOT / directory).rglob("*"):
+                if source.is_file() and source.name != "wordmark.png" and source.suffix != ".pyc":
+                    name = source.relative_to(ROOT).as_posix()
+                    assert archive.read("SmartDisplay-Player/" + name) == source.read_bytes(), name
+        verify_dll(archive.read("SmartDisplay-Player/runtime/sqlite3.dll"))
+        assert b"Copyright" in archive.read("SmartDisplay-Player/runtime/packages/qrcodegen.py")
+        print("Packaged service, SQLite, QR code library, migrations, offline assets and scripts match PASS")
         archive.extractall(dest)
     return dest / "SmartDisplay-Player"
 
@@ -90,6 +104,23 @@ def test_player(player):
             assert screen["report"]["id"] == 1
             assert status()["state"]["hall"]["enabled"] == 1
             assert status()["state"]["hall"]["camera"] == 0
+            version = status()["version"]
+            assert page.request.get(f"{BASE}/api/status?since={version}").json()["state"] is None
+            page.locator(".queue .item").first.click()
+            page.wait_for_selector(".queue-footer")
+            assert status()["version"] == version
+            page.keyboard.press("Escape")
+            page.click('nav [data-id="3"]')
+            page.wait_for_selector(".agenda-spot input[type=time]")
+            assert page.locator(".agenda-spans button").count() == 1
+            page.click('nav [data-id="4"]')
+            page.click("#checkPlayer")
+            page.wait_for_selector(".check-metrics")
+            assert page.request.get(BASE + "/api/diagnostics").json()["broken"] == 0
+            assert page.request.get(BASE + "/api/admin-code").status == 409
+            page.click('nav [data-id="0"]')
+            assert status()["version"] == version
+            print("Packaged queue preview, full-day plan, clean media check and local-only access PASS")
             page.locator('[data-action="guide"]').click()
             page.locator(".he-guide input").fill("整形外科医生")
             page.locator("[data-guide]").click()
@@ -115,6 +146,14 @@ def test_player(player):
             page.click('nav button[data-id="0"]')
             pid = (data / "server.pid").read_text()
             player_pid = (data / "player.pid").read_text()
+            assert (data / "server.port").read_text() == f"{pid}:{PORT}"
+            subprocess.run([str(player / "runtime/python.exe"), "-B", "launcher.py", "start"],
+                           cwd=player, stdin=subprocess.DEVNULL, capture_output=True, timeout=15, check=True)
+            wrong = subprocess.run([str(player / "runtime/python.exe"), "-B", "launcher.py", "admin",
+                                    "--port", str(PORT + 1)], cwd=player, stdin=subprocess.DEVNULL,
+                                   capture_output=True, timeout=15)
+            assert wrong.returncode != 0 and b"using port" in wrong.stderr
+            print("Port-free repeat launch reuses this copy and a conflicting admin port is refused PASS")
             run_cmd(player, "Start.cmd")
             assert (data / "server.pid").read_text() == pid
             assert (data / "player.pid").read_text() == player_pid
@@ -126,6 +165,7 @@ def test_player(player):
             state = status()["state"]
             run_cmd(player, "Stop.cmd")
             assert not (data / "server.pid").exists()
+            assert not (data / "server.port").exists()
             assert not (data / "player.pid").exists()
             with socket.socket() as probe:
                 probe.settimeout(3)
@@ -143,6 +183,10 @@ def test_player(player):
 
 if __name__ == "__main__":
     output = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else ROOT / ".test-portable"
+    with socket.socket() as probe:
+        probe.settimeout(0.3)
+        if probe.connect_ex(("127.0.0.1", PORT)) == 0:
+            raise RuntimeError("The portable test port is occupied")
     folder = Path(tempfile.mkdtemp(prefix=".test-免安装 验证 ", dir=ROOT))
     player = unpack(output, folder)
     print("Testing extracted player in", folder)

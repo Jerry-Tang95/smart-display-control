@@ -20,6 +20,7 @@ const hallAdmin = (() => {
     mirror: "微笑互动镜",
     light: "掌心花园",
     list: "面诊清单",
+    find: "查找资料",
     browse: "隔空翻页",
   };
   const title = (key) => G.sections[key]?.[0] || labels[key] || "";
@@ -122,18 +123,18 @@ const hallAdmin = (() => {
     const groupField = root.querySelector(".he-guide-jaw");
     const search = root.querySelector("input");
     const choices = root.querySelector(".he-choices");
-    const normalise = (s) => s.toLowerCase().replace(/\s/g, "");
+    const index = all.map(G.searchable);
     function show() {
       group.disabled = groupField.hidden = dept.value !== "jaw";
       if (group.disabled) group.value = "";
-      const term = normalise(search.value);
+      const term = search.value;
       const rows = all
         .map((card, i) => {
           if ((kind.value && kind.value !== card.kind) || (dept.value && dept.value !== card.department)
               || (group.value && !card.jaw_groups?.includes(group.value)))
             return "";
           const scope = cardScope(card);
-          if (!normalise(scope + title(card.kind) + card.title + card.subtitle).includes(term)) return "";
+          if (!G.matches(index[i], term)) return "";
           return `<button type="button" data-guide="${i}">
           ${icon(G.sections[card.kind][1])}<span>
           <small>${title(card.kind)} · ${scope}${card.sample ? " · 内置示例" : ""}</small>
@@ -180,7 +181,7 @@ const hallAdmin = (() => {
     main.append(root);
     const data = await api("hall");
     if (!root.isConnected) return;
-    const config = structuredClone(data.draft || data.live);
+    let config = G.copy(data.draft || data.live);
     const assignRefs = () =>
       config.cards.forEach((card, index) => {
         card.ref ??= index + 1;
@@ -188,8 +189,10 @@ const hallAdmin = (() => {
       });
     assignRefs();
     let saving = false;
+    const filters = { term: "", kind: "", dept: "" };
     const list = () => config.cards;
     function render() {
+      delete root.dataset.dirty;
       const marks = [
         [0, "本机默认院标"],
         ...catalog.media
@@ -203,11 +206,11 @@ const hallAdmin = (() => {
         const count = list().filter((card) => card.kind === key).length;
         const noun = { cases: "案例", projects: "项目", doctors: "医生", hospital: "医院介绍" }[key];
         return press("new:" + key, `${icon(G.sections[key][1])}
-          <span>新增${noun}<small>已有 ${count} 条院方资料</small></span>${icon("plus")}`);
+          <span>新增${noun}<small>${count} 条院方资料${config.samples.includes(key) ? " · 含内置示例" : ""}</small></span>${icon("plus")}`);
       }).join("");
       const covers = list()
         .map(
-          (card, i) => `<div class="he-entry">${thumb(card.media[0].id)}<div>
+          (card, i) => `<div class="he-entry" data-card="${i}">${thumb(card.media[0].id)}<div>
         <small>${title(card.kind)} · ${cardScope(card)} · ${card.media.length} 份素材</small>
         <h3>${esc(card.title)}</h3><span>${esc(card.subtitle)}</span></div>
         <div class="actions">${press("open:" + i, "编辑")}${move(i, list().length)}</div></div>`,
@@ -262,6 +265,13 @@ const hallAdmin = (() => {
          <div class="actions he-add">${add}</div>
          <p>请先上传已授权图片或视频。请勿上传患者资料、病历或可识别的患者影像。</p>
          ${list().length ? "<p>当轮播素材对应多张卡片时，大屏优先打开排在最前的一张。</p>" : ""}
+          <div class="he-filter" ${list().length ? "" : "hidden"}>
+            <input type="search" aria-label="查找展示卡片" id="he-card-query" placeholder="搜索标题、科室或内容" maxlength="80">
+            <select id="he-card-kind" aria-label="筛选栏目">${options([["", "全部栏目"], ...columns.map(k => [k, title(k)])], filters.kind)}</select>
+            <select id="he-card-dept" aria-label="筛选科室">${options([["", "全部科室"], ...Object.entries(G.departments)], filters.dept)}</select>
+            <button type="button" id="he-clear">清除筛选</button>
+            <small role="status" id="he-match-count"></small>
+          </div>
          <div class="he-list">${covers || "<small>还没有自定义卡片。可先预览内置内容，再添加院方审核过的资料。</small>"}</div>
        </section>`;
       root.querySelector("form").onsubmit = (e) => e.preventDefault();
@@ -272,7 +282,41 @@ const hallAdmin = (() => {
         G.wordmark(root.querySelector(".he-reverse"), brand);
       }
       previewMark();
-      root.oninput = () => {
+      const query = root.querySelector("#he-card-query");
+      const kind = root.querySelector("#he-card-kind");
+      const dept = root.querySelector("#he-card-dept");
+      const entries = root.querySelectorAll(".he-list .he-entry");
+      const index = list().map(card => G.searchable(card) + G.searchable(card.body || ""));
+      query.value = filters.term;
+      function filterCards() {
+        dept.disabled = kind.value === "hospital";
+        if (dept.disabled) dept.value = "";
+        Object.assign(filters, { term: query.value, kind: kind.value, dept: dept.value });
+        const filtering = !!(query.value.trim() || kind.value || dept.value);
+        let matches = 0;
+        entries.forEach((entry, i) => {
+          const card = list()[i];
+          entry.hidden = !!((kind.value && card.kind !== kind.value) ||
+            (dept.value && card.department !== dept.value) || !G.matches(index[i], query.value));
+          if (!entry.hidden) matches++;
+          entry.querySelector('[data-he^="up:"]').disabled = filtering || i === 0;
+          entry.querySelector('[data-he^="down:"]').disabled = filtering || i === entries.length - 1;
+        });
+        root.querySelector("#he-match-count").textContent =
+          (matches ? "显示 " + matches + " / " + list().length + " 条" : "没有匹配的卡片") +
+          (filtering ? " · 清除筛选后可调整全局顺序" : "");
+        root.querySelector("#he-clear").disabled = !filtering;
+      }
+      query.oninput = kind.onchange = dept.onchange = filterCards;
+      root.querySelector("#he-clear").onclick = () => {
+        query.value = kind.value = dept.value = "";
+        filterCards();
+        query.focus();
+      };
+      filterCards();
+      root.oninput = (event) => {
+        if (event.target.closest(".he-filter")) return;
+        root.dataset.dirty = "true";
         previewMark();
         root.querySelector(".he-dirty").textContent = "设置已变更，请先保存草稿再预览。";
         root.querySelector(".he-preview").hidden = true;
@@ -308,7 +352,7 @@ const hallAdmin = (() => {
           data.draft = null;
           if (action === "publish") data.live = { ...config, revision: result.edit };
           else {
-            Object.assign(config, structuredClone(data.live));
+            config = G.copy(data.live);
             assignRefs();
           }
         }
@@ -343,7 +387,7 @@ const hallAdmin = (() => {
         if (confirm(message)) await store("publish");
         return;
       }
-      const cards = structuredClone(list());
+      const cards = G.copy(list());
       const unlink = (ref) => cards.forEach((c) => (c.related = c.related.filter((id) => id !== ref)));
       if (op === "new" || op === "open") {
         if (op === "new" && cards.length >= 100) return toast("最多 100 张展示卡片");
@@ -380,8 +424,11 @@ const hallAdmin = (() => {
   function cardForm(initial, cards, save) {
     const { kind } = initial;
     const doctor = kind === "doctors";
-    const media = structuredClone(initial.media);
-    const available = catalog.media.filter((m) => m.enabled);
+    const media = G.copy(initial.media);
+    const byName = new Intl.Collator("zh-CN", { numeric: true });
+    const available = catalog.media.filter((m) => m.enabled)
+      .sort((a, b) => byName.compare(a.name, b.name) || a.id - b.id);
+    const searchIndex = new Map(available.map(m => [m.id, G.searchable([m.name, m.tags, m.category].join(" "))]));
     const groups = [...new Set(available.map((m) => m.category))];
     dialog(
       title(kind) + " · " + (media.length ? "编辑" : "新增"),
@@ -479,9 +526,8 @@ const hallAdmin = (() => {
         .filter(
           (m) =>
             (!folder.value || m.category === groups[Number(folder.value) - 1]) &&
-            m.name.toLowerCase().includes(query.value.trim().toLowerCase()),
-        )
-        .sort((a, b) => a.name.localeCompare(b.name, "zh-CN", { numeric: true }) || a.id - b.id);
+            G.matches(searchIndex.get(m.id), query.value),
+        );
     const chosen = (m) => media.some((item) => m.id === item.id);
     const showChoices = () => {
       const choices = selection();

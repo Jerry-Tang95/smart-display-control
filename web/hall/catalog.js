@@ -300,5 +300,19 @@
     return result;
   };
   const defaults = { camera: 1, idle: 90, samples: Object.keys(catalog), cards: [] };
-  window.Guangda = { base, build, departments, jawGroups, sections, defaults, regions };
+  // A phone receives only these public directory fields. Free text stays on
+  // the device. Full-width keyboard input and terms in either order work too.
+  const normalize = (text) => text.normalize("NFKC").toLowerCase().trim();
+  function searchable(card) {
+    if (typeof card === "string") return normalize(card);
+    return normalize([
+      departments[card.department] || "广大医院",
+      ...(card.jaw_groups || []).map((key) => jawGroups[key]),
+      sections[card.kind][0], card.title, card.subtitle,
+    ].join("")).replace(/\s/g, "");
+  }
+  function matches(text, term) {
+    return normalize(term).split(/\s+/).every((part) => text.includes(part));
+  }
+  window.Guangda = { base, build, departments, jawGroups, sections, defaults, regions, searchable, matches };
 })();

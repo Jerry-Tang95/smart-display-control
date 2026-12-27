@@ -1,4 +1,5 @@
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
+from itertools import combinations
 from zoneinfo import ZoneInfo
 
 CST = ZoneInfo("Asia/Shanghai")
@@ -26,6 +27,49 @@ def eligible(plans, now):
         (p for p in plans if p["enabled"] and matches(p, now)),
         key=lambda p: (-p["special"], -p["priority"], p["id"]),
     )
+
+
+def day_schedule(plans, day):
+    """The automatic schedule, split only when the ordered matches change.
+
+    Scheduling has minute resolution. A match can change only at midnight or
+    a start/end boundary, including the tail of yesterday's overnight window.
+    None represents the default scene. Manual overrides are displayed separately.
+    """
+    start = datetime.combine(day, time.min, tzinfo=CST)
+    boundaries = {0, 1440}
+    relevant = []
+    today = day.isoformat()
+    yesterday = (day - timedelta(days=1)).isoformat() if day.toordinal() > 1 else today
+    for plan in plans:
+        if not plan["enabled"] or plan["first"] > today or plan["last"] < yesterday:
+            continue
+        relevant.append(plan)
+        for value in (plan["start"], plan["end"]):
+            boundaries.add(int(value[:2]) * 60 + int(value[3:]))
+    cuts = sorted(boundaries)
+    spans = []
+    for left, right in zip(cuts, cuts[1:]):
+        matches_now = eligible(relevant, start + timedelta(minutes=left))
+        ids = [p["id"] for p in matches_now]
+        if spans and spans[-1]["plans"] == ids:
+            spans[-1]["end"] = right
+        else:
+            spans.append(dict(start=left, end=right, plans=ids))
+    return spans
+
+
+def annotate_conflicts(plans):
+    groups = {}
+    for plan in plans:
+        plan["conflicts"] = []
+        if plan["enabled"]:
+            groups.setdefault((plan["special"], plan["priority"]), []).append(plan)
+    for group in groups.values():
+        for first, second in combinations(group, 2):
+            if overlap(first, second):
+                first["conflicts"].append(second["id"])
+                second["conflicts"].append(first["id"])
 
 
 def overlap(a, b):

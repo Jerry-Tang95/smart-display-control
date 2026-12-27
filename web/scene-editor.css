@@ -1,0 +1,72 @@
+#mediaCount {
+  font-size: 14px;
+  color: var(--muted);
+  margin: 0 0 16px;
+}
+.scene-layout, .scene-options, .scene-list { display: grid; align-content: start; min-width: 0; gap: 16px; }
+#choiceFilter { width: 100%; margin-top: 10px; }
+#reorderList .row, #reorderList label { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+#reorderList input { width: 76px; }
+dialog:has(.scene-layout) form > button.primary {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  min-height: 44px;
+  box-shadow: 0 8px 0 6px #fff;
+}
+@media(min-width: 1000px) {
+  dialog:has(.scene-layout) { width: min(1120px, 95vw); }
+  .scene-layout { grid-template-columns: minmax(330px, 0.82fr) minmax(0, 1.15fr); gap: 28px; }
+  .scene-options { border-right: 1px solid var(--line); padding-right: 24px; }
+  .scene-options .fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .scene-options label { min-width: 0; }
+  dialog:has(.scene-layout) form > button.primary { width: min(220px, 40%); justify-self: end; }
+}
+.scene-batch { display: grid; gap: 10px; }
+#listLocator {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto 44px 44px;
+  align-items: center; gap: 6px;
+}
+#listLocator input { width: 100%; min-width: 0; }
+#listLocator small { font-variant-numeric: tabular-nums; }
+#listLocator button { width: 44px; height: 44px; padding: 0; }
+#items .located { background: var(--pale); box-shadow: inset 3px 0 var(--blue); }
+#items .located .position { color: var(--blue); font-weight: 700; }
+.scene-batch .line { gap: 4px; flex-wrap: wrap; }
+#sceneTotal { font-size: 15px; font-variant-numeric: tabular-nums; }
+#batchTools, #batchTools label, .input-seconds, .scene-arrows {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+#batchTools { justify-content: space-between; padding: 10px; background: var(--pale); border-radius: 10px; }
+#bulkSeconds, #items .input-seconds input { width: 86px; }
+#items .listrow { gap: 8px; padding: 10px 0; }
+#items .position {
+  min-width: 28px;
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  cursor: grab;
+}
+#items .gap { min-width: 105px; font-size: 14px; }
+#items .item-music { margin-left: auto; }
+.scene-arrows { gap: 2px; flex-wrap: nowrap; }
+.scene-arrows button { width: 44px; min-height: 44px; padding: 0; }
+#items [data-action=remove] { color: #98402c; }
+@media (max-width: 640px) {
+  #listLocator { grid-template-columns: minmax(0, 1fr) 44px 44px; }
+  #listLocator small { grid-column: 1 / -1; grid-row: 2; }
+  #listLocator small:empty { display: none; }
+  #items .listrow { display: grid; grid-template-columns: 1fr auto; position: relative; }
+  #items .gap { min-width: 0; max-width: 100%; grid-column: 1 / -1; padding-left: 36px; }
+  #items .position { position: absolute; left: 3px; top: 11px; }
+  #items .item-music { width: 100%; grid-column: 1 / -1; }
+  #items .input-seconds { gap: 4px; }
+  #items .input-seconds input { width: 78px; padding-inline: 6px; }
+  #items { max-height: 42vh; }
+  #batchTools button { flex-grow: 1; }
+  .scene-batch .line { align-items: center; }
+}

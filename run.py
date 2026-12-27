@@ -30,6 +30,7 @@ def listen(address, port):
 async def run(args):
     DATA.mkdir(parents=True, exist_ok=True)
     pid = DATA / "server.pid"
+    endpoint = DATA / "server.port"
     stop = DATA / "server.stop"
     addresses = ["127.0.0.1"]
     if args.lan:
@@ -41,12 +42,21 @@ async def run(args):
         addresses.append(str(ip))
     with ExitStack() as stack:
         sockets = [stack.enter_context(listen(address, args.port)) for address in addresses]
-        if pid.exists():
-            raise RuntimeError("Existing server.pid. Verify your instance before removing a stale file.")
-        stop.unlink(missing_ok=True)
-        pid.write_text(str(os.getpid()), encoding="ascii")
+        # Share only a successfully bound private address. Never derive a
+        # phone login URL from the Host header, an adapter scan or LAN.txt.
+        app.state.admin_address = f"http://{addresses[1]}:{args.port}/admin" if args.lan else None
+        try:
+            with pid.open("x", encoding="ascii") as marker:
+                marker.write(str(os.getpid()))
+        except FileExistsError as exc:
+            raise RuntimeError("Existing server.pid. Verify your instance before removing a stale file.") from exc
         stack.callback(pid.unlink, missing_ok=True)
+        stop.unlink(missing_ok=True)
         stack.callback(stop.unlink, missing_ok=True)
+        pending = endpoint.with_suffix(".port.tmp")
+        pending.write_text(f"{os.getpid()}:{sockets[0].getsockname()[1]}", encoding="ascii")
+        pending.replace(endpoint)
+        stack.callback(endpoint.unlink, missing_ok=True)
         handler = RotatingFileHandler(DATA / "server.log", maxBytes=2097152, backupCount=3, encoding="utf8")
         handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
         logging.basicConfig(handlers=[handler], level=logging.INFO)

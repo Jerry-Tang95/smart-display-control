@@ -18,7 +18,10 @@ let page = 0,
   pending,
   toastTimer,
   refreshTimer,
-  signature = "";
+  navigation = 0,
+  sessionEpoch = 0;
+const views = ["dashboard", "media", "scenes", "plans", "devices", "settings", "logs", "music", "hall"];
+const loadCatalog = (id) => api("catalog?view=" + views[id]);
 const icon = (name) => '<i class="icon-' + name + '"></i>';
 const esc = (text) =>
   String(text ?? "").replace(
@@ -28,11 +31,10 @@ const esc = (text) =>
         c
       ],
   );
-const date = (seconds) =>
-  new Date(seconds * 1000).toLocaleString("zh-CN", {
-    timeZone: "Asia/Shanghai",
-    hour12: false,
-  });
+const localClock = new Intl.DateTimeFormat("zh-CN", {
+  timeZone: "Asia/Shanghai", hour12: false, dateStyle: "short", timeStyle: "medium",
+});
+const date = (seconds) => localClock.format(seconds * 1000);
 const time = (n) =>
   [Math.floor(n / 60), Math.floor(n % 60)]
     .map((v) => String(v).padStart(2, "0"))
@@ -49,9 +51,10 @@ const btn = (label, action, id = "", cls = "") =>
   '">' +
   label +
   "</button>";
-const controlLabels = {prev:"上一条",next:"下一条",resume:"继续",pause:"暂停",replay:"重新播放",mute:"视频原声静音或取消静音",close:"关闭"};
+const controlLabels = {prev:"上一条",next:"下一条",resume:"继续",pause:"暂停",replay:"重新播放",mute:"视频原声静音或取消静音",close:"关闭",
+  up:"上移一条",down:"下移一条",remove:"从列表移除"};
 const tag = (text) => '<span class="tag">' + esc(text) + "</span>";
-const thumb = (id) => (id ? '<img src="/thumb/' + id + '" alt="">' : "");
+const thumb = (id) => (id ? '<img loading="lazy" decoding="async" src="/thumb/' + id + '" alt="">' : "");
 const field = (name, title, value = "", type = "text", extra = "") =>
   "<label>" +
   title +
@@ -114,18 +117,26 @@ function toast(text, delay = 3500) {
     toastTimer = setTimeout(() => ($("#toast").textContent = ""), delay);
 }
 async function api(path, body, method) {
-  const response = await fetch("/api/" + path, {
-    method: method || (body ? "POST" : "GET"),
-    headers: { "X-Display": "1", "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(10000),
-  });
-  const result = await response.json();
+  const epoch = sessionEpoch;
+  let response, result;
+  try {
+    response = await fetch("/api/" + path, {
+      method: method || (body ? "POST" : "GET"),
+      headers: { "X-Display": "1", "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal: window.Guangda.deadline(["backup", "backup/verify", "backup/refill", "restore"].includes(path) ? 600000 :
+        path === "diagnostics" ? 90000 : 10000),
+    });
+    result = await response.json();
+  } catch {
+    throw Error(body || method === "DELETE" ? "尚未确认操作结果，请恢复连接后核对，避免重复提交" : "无法连接播控服务，请检查网络后重试");
+  }
+  if (epoch !== sessionEpoch) throw Error("登录状态已变化，请重新操作");
   if (!response.ok) {
     // boot() owns the initial login. Only an existing session can expire here.
     // login() clears status synchronously, so concurrent 401s cannot replace the form.
     if (response.status === 401 && status && path !== "login") await login();
-    throw Error(result.error || "请求失败");
+    throw Object.assign(Error(result.error || "请求失败"), { status: response.status });
   }
   return result;
 }
@@ -138,13 +149,36 @@ function handle(fn) {
     }
   };
 }
-async function login() {
-  clearInterval(refreshTimer);
+function unavailable() {
   status = null;
-  modal.close();
+  clearInterval(refreshTimer);
   $("#sidebar").hidden = true;
   $("#workspace").className = "login";
-  const setup = (await api("setup")).needed;
+  main.innerHTML = '<div id="login" role="alert"><h1>暂时无法连接播控服务</h1>' +
+    '<p>请确认播放电脑正在运行，手机已接入同一局域网。</p>' +
+    '<button type="button" class="primary">重新连接</button></div>';
+  $("#login button").onclick = handle(async (event) => {
+    event.target.disabled = true;
+    await boot();
+  });
+}
+async function login() {
+  sessionEpoch++;
+  navigation++;
+  clearInterval(refreshTimer);
+  status = catalog = pending = null;
+  modal.close();
+  modal.replaceChildren();
+  main.replaceChildren();
+  $("#networkNotice").hidden = true;
+  $("#sidebar").hidden = true;
+  $("#workspace").className = "login";
+  let setup;
+  try {
+    setup = (await api("setup")).needed;
+  } catch {
+    return unavailable();
+  }
   main.innerHTML =
     `<div class="welcome-art">
       <div class="welcome-copy">
@@ -185,12 +219,14 @@ function staffBrand() {
     window.Guangda.wordmark(mark, brand, true);
 }
 async function boot() {
+  const attempt = sessionEpoch;
   try {
     status = await api("status");
-  } catch {
-    return login();
+    catalog = await loadCatalog(0);
+  } catch (error) {
+    if (error.status === 401) return attempt === sessionEpoch ? login() : undefined;
+    return unavailable();
   }
-  catalog = await api("catalog");
   staffBrand();
   $("#clock").textContent = date(status.now) + "  北京时间";
   $("#sidebar").hidden = false;
@@ -208,7 +244,9 @@ async function boot() {
     .join("");
   render(0);
   clearInterval(refreshTimer);
-  refreshTimer = setInterval(refresh, 650);
+  refreshTimer = setInterval(() => {
+    if (!document.hidden) refresh();
+  }, 1000);
 }
 let refreshingScenes = false;
 async function refreshScenes() {
@@ -216,7 +254,7 @@ async function refreshScenes() {
   const previous = catalog;
   refreshingScenes = true;
   try {
-    const next = await api("catalog");
+    const next = await loadCatalog(0);
     if (page === 0 && status && catalog === previous && next.scene_epoch >= status.scene_epoch) {
       catalog = next;
       dashboard();
@@ -227,21 +265,47 @@ async function refreshScenes() {
     refreshingScenes = false;
   }
 }
-async function refresh() {
+let refreshing, lastRead = 0;
+function refresh(force = false) {
   if (!status) return;
+  if (refreshing) return force ? refreshing.then(() => refresh(true)) : refreshing;
+  if (!force && page !== 0 && page !== 4 && !pending && performance.now() - lastRead < 3800) return;
+  lastRead = performance.now();
+  refreshing = readStatus().finally(() => { refreshing = null; });
+  return refreshing;
+}
+async function readStatus() {
+  const epoch = sessionEpoch;
+  const prior = status.state;
+  let value;
   try {
-    const value = await api("status");
-    if (!status || value.now < status.now) return;
+    value = await api("status?since=" + prior.version);
+  } catch {
+    if (status && sessionEpoch === epoch) {
+      $("#networkNotice").hidden = false;
+      status.screen.online = false;
+      if (page === 0) dashboard();
+      if (page === 4) devices();
+    }
+    return;
+  }
+  try {
+    if (!status || epoch !== sessionEpoch || value.version < status.state.version) return;
+    if (!value.state) {
+      if (value.version !== prior.version) return;
+      value.state = prior;
+    }
     status = value;
+    $("#networkNotice").hidden = true;
     staffBrand();
     $("#clock").textContent = date(status.now) + "  北京时间";
     const r = status.screen.report;
     if (pending && status.screen.online) {
-      if (r.version === pending) {
-        toast(r.error || r.music?.error || "电视已确认执行");
-        pending = null;
-      } else if (status.state.version > pending) {
+      if (status.state.version > pending) {
         toast("指令已被更新的操作替代");
+        pending = null;
+      } else if (r.version === pending) {
+        toast(r.error || r.music?.error || "电视已确认执行");
         pending = null;
       }
     }
@@ -252,15 +316,18 @@ async function refresh() {
     if (page === 4) devices();
     if (page === 3 && $("#effective"))
       $("#effective").textContent = effective();
-  } catch {
-    if (status) {
-      status.screen.online = false;
-      if (page === 0) dashboard();
-    }
+  } catch (error) {
+    console.error(error);
+    toast("状态界面更新失败，请刷新页面");
   }
 }
+$("#retryService").onclick = () => refresh(true);
+window.addEventListener("online", () => refresh(true));
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) refresh(true);
+});
 async function control(action, id, volume, extra = {}) {
-  const minutes = Number($("#minutes")?.value ?? 0);
+  const minutes = Number($("#minutes")?.value ?? 15);
   const result = await api("control", {
     action,
     id,
@@ -268,6 +335,7 @@ async function control(action, id, volume, extra = {}) {
     volume,
     ...extra,
   });
+  if (result.version < (pending || 0) || result.version < status.state.version) return;
   pending = result.version;
   toast(
     result.online
@@ -275,11 +343,13 @@ async function control(action, id, volume, extra = {}) {
       : "电视离线，已保存指令，连接后同步",
     0,
   );
-  await refresh();
+  await refresh(true);
+  if (pending === result.version && result.online) {
+    setTimeout(() => { if (pending === result.version) refresh(true); }, 180);
+  }
 }
-function render(id) {
+function render(id, filters) {
   page = id;
-  signature = "";
   $("#sidebar").classList.remove("open");
   $("#crumb").innerHTML =
     "管理后台 " + icon("chevron-right") + " <b>" + pages[page][0] + "</b>";
@@ -287,7 +357,7 @@ function render(id) {
     .querySelectorAll("nav button")
     .forEach((b) => b.classList.toggle("selected", +b.dataset.id === id));
   main.innerHTML = "";
-  [dashboard, media, scenes, plans, devices, settings, logs, musicLibrary, handle(hallAdmin.edit)][id]();
+  [dashboard, () => media("", filters), () => scenes(filters), plans, devices, settings, logs, musicLibrary, handle(hallAdmin.edit)][id]();
 }
 const durationOptions = [
   [5, "接管 5 分钟"],
@@ -336,169 +406,19 @@ async function setShuffle(enabled) {
   }
 }
 function dashboard() {
-  const { screen, state } = status,
-    r = screen.report;
-  const actual = screen.online && r.version === state.version;
-  const fallback = screen.online && r.fallback && r.cursor === state.cursor;
-  const scene = actual ? state.scene : null;
-  const item = scene?.items[r.index];
-  const key = JSON.stringify([
-    state.version,
-    r.version,
-    r.index,
-    r.order,
-    fallback,
-    r.ended,
-    r.muted,
-    screen.online,
-    r.error,
-    r.music,
-    r.hall,
-    state.hall,
-    catalog.scene_epoch,
-    catalog.scenes,
-  ]);
-  if (key !== signature) {
-    signature = key;
-    // The report indexes the published scene, even when the player reshuffles each round.
-    const order = r.order?.length ? r.order : state.shuffle?.length ? state.shuffle : scene?.items.keys();
-    const minutes = $("#minutes")?.value ?? 15;
-    const section = screen.online && !fallback && hallAdmin.title(r.hall);
-    const title = fallback ? "正在显示保底画面" : section || (screen.online ? r.scene || "等待电视回报" : "电视离线");
-    const mode = fallback ? "故障保底" : screen.online ? r.mode || "同步中" : "待连接";
-    const buttons = catalog.scenes
-      .filter((s) => s.enabled && s.id !== catalog.standby)
-      .map((s) => {
-        const active = !fallback && scene?.id === s.id;
-        return switchButton(
-          thumb(s.items[0]?.id) +
-            '<div class="caption"><span class="ell">' +
-            esc(s.name) +
-            "</span>" +
-            icon(active ? "audio-lines" : "play") +
-            "</div>",
-          s,
-          active ? "active" : "",
-        );
-      })
-      .join("");
-    main.innerHTML =
-      bar(playbackActions(state)) +
-      hallAdmin.controls(state, screen) +
-      '<div class="grid"><section class="monitor panel"><div class="line"><h2>' +
-      icon("monitor") +
-      esc(screen.name) +
-      '</h2><div class="row">' +
-      online() +
-      tag(mode) +
-      "</div></div>" +
-      '<div class="preview">' +
-      (section ? '<img src="/assets/hall/art/cover.webp" alt="展厅封面">' :
-        screen.online && !fallback ? thumb(r.id) : '<div class="monitor-off">' + icon("monitor-off") + '</div>') +
-      '<div class="overlay"><div class="line"><div><h2>' +
-      esc(title) +
-      '</h2><span class="muted">' +
-      esc(
-        screen.online
-          ? r.error || (fallback ? "等待恢复播放" : section ? "AI 示意封面 · 不回传现场画面" : item?.name) || "正在同步画面"
-          : "等待终端连接",
-      ) +
-      '</span></div><span id="times"></span></div><div class="progress"><div id="progress"></div></div></div></div>' +
-      '<div class="controls">' +
-      btn(icon("skip-back"), "prev") +
-      btn(
-        icon(r.paused || r.ended ? "play" : "pause"),
-        r.ended ? "replay" : r.paused ? "resume" : "pause",
-        "",
-        "primary",
-      ) +
-      btn(icon("skip-forward"), "next") +
-      btn(icon("rotate-ccw"), "replay") +
-      '<span class="gap"></span>' +
-      btn(icon((actual ? r.muted : state.muted) ? "volume-x" : "volume-2"), "mute") +
-      '<input aria-label="音量" id="volume" type="range" min="0" max="100" value="' +
-      state.volume +
-      '"><span class="muted">' +
-      state.volume +
-      "%</span></div></section>" +
-      '<section class="panel quick"><div class="line"><h2>' +
-      (state.hall?.enabled ? "人工接管" : "快捷切换") +
-      '</h2><select aria-label="接管时长" id="minutes">' +
-      options(durationOptions, minutes) +
-      '</select></div>' +
-      (state.hall?.enabled ? '<small class="he-warning">切换场景会结束顾客互动。陪同浏览请用上方互动导览。</small>' : "") +
-      '<div class="cards">' +
-      buttons +
-      "</div></section></div>" +
-      musicControls(state, r, actual) +
-      '<section class="panel queue"><div class="line"><h2>播放队列</h2><span class="muted">' +
-      (scene
-        ? scene.items.length +
-          " 条素材 · " +
-          (scene.loop ? "循环播放" : "单次播放")
-        : "等待同步") +
-      "</span></div>" +
-      (scene && state.shuffle?.length
-        ? '<small class="shuffle-info">随机播放已开启 · ' +
-          (scene.loop ? "每轮重新打乱顺序" : "仅播放一轮") +
-          "。切换场景、切换计划或恢复自动后按原顺序播放。</small>"
-        : "") +
-      '<div class="items">' +
-      (scene
-        ? Array.from(order, (i) => {
-            const entry = scene.items[i];
-            const playing = !fallback && r.index === i;
-            const progress = r.ended ? "已结束" : r.paused ? "已暂停" : "播放中";
-            return `<button type="button" data-action="preview" data-id="${entry.id}" class="item ${playing ? "playing" : ""}">
-              ${thumb(entry.id)}
-              <span class="item-title"><strong class="ell">${esc(entry.name)}</strong>
-              <small>${itemTime(entry)}${playing ? " · " + progress : ""}</small></span>
-              ${icon("expand")}
-            </button>`;
-          }).join("")
-        : "") +
-      "</div></section>";
-    if (actual && state.manual) {
-      const end = state.manual.until;
-      const label = end ? "接管至 " + date(end) : "直到手动恢复";
-      const info = document.createElement("small");
-      info.textContent = label;
-      $(".quick").append(info);
-    }
-    $("#volume").onchange = handle((e) =>
-      control("volume", 0, +e.target.value),
-    );
-    $("#musicSelect").onchange = handle(e => {
-      const id = +e.target.value;
-      const configured = state.scene.music_id || state.scene.items.some(entry => entry.music_id);
-      return control("music", id, undefined, {enabled: +(id > 0 || !!configured)});
-    });
-    $("#musicEnabled").onchange = handle(e => control("music", undefined, undefined, {enabled: +e.target.checked}));
-    $("#musicLoop").onchange = handle(e => control("music", undefined, undefined, {loop: +e.target.checked}));
-    $("#musicVolume").oninput = e => $("#musicLevel").textContent = e.target.value + "%";
-    $("#musicVolume").onchange = handle(e => control("music", undefined, +e.target.value));
-  }
-  const pos = screen.online && !fallback && !r.hall ? r.position || 0 : 0;
-  $("#times").textContent =
-    fallback ? "" : screen.online && r.hall ? "互动中" : time(pos) + " / " + time(screen.online ? r.duration || 0 : 0);
-  $("#progress").style.width =
-    (r.duration ? Math.min(100, (pos / r.duration) * 100) : 0) + "%";
+  liveConsole.update();
 }
-function trackOptions(first) {
-  return [[0, first], ...catalog.music.map(m => [m.id, m.name])];
+function trackOptions(first, tracks = catalog.music) {
+  return [[0, first], ...tracks.map(m => [m.id, m.name])];
 }
-function musicControls(state, report, actual) {
+function musicControls(state) {
   const music = state.music;
   const scene = state.scene;
   const configured = scene.music_id || scene.items.some(entry => entry.music_id);
-  const track = find(catalog.music, report.music?.id);
-  const hint = !actual ? "等待电视回报" : report.music?.error ||
-    (report.music?.playing ? "正在播放 · " + (track?.name || "背景音乐") :
-      music.enabled ? (state.paused ? "已暂停" : "当前无音乐播放") : "已关闭");
   return '<section class="panel soundtrack"><div class="row"><h2>' + icon("music-2") +
     '背景音乐</h2><label class="check"><input id="musicEnabled" type="checkbox" ' +
     (music.enabled ? "checked " : "") + (music.override || configured ? "" : "disabled") +
-    '>开启音乐</label><span class="gap"></span><small class="ell">' + esc(hint) + '</small></div>' +
+    '>开启音乐</label><span class="gap"></span><small class="ell"></small></div>' +
     '<div class="row"><select id="musicSelect" class="gap" aria-label="选择背景音乐">' +
     options(trackOptions(configured ? "跟随场景配乐" : "选择音乐"), music.override || 0) +
     '</select><label class="check"><input id="musicLoop" type="checkbox" ' +
@@ -509,37 +429,11 @@ function musicControls(state, report, actual) {
     '</div></section>';
 }
 function devices() {
-  const { screen } = status,
-    r = screen.report;
-  main.innerHTML =
-    bar("") +
-    '<div class="panel"><div class="line"><h2>' +
-    esc(screen.name) +
-    "</h2>" +
-    online() +
-    "</div>" +
-    "<p>设备 ID · " +
-    screen.id +
-    "　分组 · " +
-    screen.group_id +
-    '</p><div class="listrow">' +
-    (screen.online ? thumb(r.id).replace("<img", '<img class="mini"') : "") +
-    "<div><h3>" +
-    esc(r.scene || "等待连接") +
-    "</h3><small>最近心跳 " +
-    (screen.seen ? date(screen.seen) : "暂无") +
-    "</small></div></div>" +
-    "<p>期望版本 " +
-    status.state.version +
-    " · 执行版本 " +
-    (r.version || "—") +
-    "</p><p>" +
-    esc(r.error || r.music?.error || "暂无异常") +
-    "</p></div>";
+  devicePanel.update();
 }
 function dialog(title, body, submit) {
   modal.innerHTML =
-    '<div class="line"><h2>' +
+    '<div class="line"><h2 id="dialogTitle">' +
     title +
     "</h2>" +
     btn(icon("x"), "close", "", "flat") +
@@ -560,6 +454,7 @@ function dialog(title, body, submit) {
       // lets a stale render erase a selection or preview the previous scene.
       const close = modal.querySelector('[data-action="close"]');
       const save = form.querySelector(":scope > button.primary");
+      const label = save.textContent;
       const preventCancel = (event) => event.preventDefault();
       modal.addEventListener("cancel", preventCancel);
       form.inert = close.disabled = true;
@@ -576,19 +471,27 @@ function dialog(title, body, submit) {
       } finally {
         modal.removeEventListener("cancel", preventCancel);
         form.inert = close.disabled = false;
-        save.textContent = "保存";
+        save.textContent = label;
         if (saved && form.isConnected) modal.close();
       }
     });
 }
 async function reload() {
-  catalog = await api("catalog");
-  await refresh();
-  render(page);
+  const id = page, serial = ++navigation;
+  let filters;
+  if (id === 1 && $("#search"))
+    filters = { category: $("#category").value, query: $("#search").value, kind: $("#kind").value };
+  if (id === 2 && $("#sceneFilter"))
+    filters = { query: $("#sceneFilter").value, enabled: $("#sceneStatus").value };
+  const next = await loadCatalog(id);
+  await refresh(true);
+  if (!status || serial !== navigation) return;
+  catalog = next;
+  render(id, filters);
 }
-function folders() {
+function folders(media = catalog.media) {
   const groups = new Map();
-  for (const item of catalog.media) {
+  for (const item of media) {
     if (!groups.has(item.category)) groups.set(item.category, []);
     groups.get(item.category).push(item);
   }
@@ -599,7 +502,7 @@ function folderInput(value = "") {
   return '<label>素材文件夹<input name="category" maxlength="60" list="folderNames" placeholder="选择已有文件夹或输入新名称" value="' +
     esc(value) + '"></label><datalist id="folderNames">' + options(names.map(name => [name, name])) + '</datalist>';
 }
-function media(folder = "") {
+function media(folder = "", filters) {
   const groups = folders();
   const choices = [...groups].map(([name, items]) => [
     "folder:" + name, (name || "未分类") + " · " + items.length + " 份"
@@ -607,38 +510,48 @@ function media(folder = "") {
   main.innerHTML =
     bar(btn(icon("folder-up") + "上传文件夹", "uploadFolder") + btn(icon("upload") + "上传素材", "upload", "", "primary")) +
     '<div class="bar"><select id="category" aria-label="素材文件夹">' +
-    options([["", "全部文件夹"], ...choices], folder ? "folder:" + folder : "") +
-    '</select><input id="search" placeholder="搜索名称、标签、文件夹"><select id="kind" aria-label="素材类型">' +
-    options([["", "全部类型"], ["image", "图片"], ["video", "视频"]], "") +
+    options([["", "全部文件夹"], ...choices], filters?.category || (folder ? "folder:" + folder : "")) +
+    '</select><input id="search" aria-label="搜索素材" type="search" placeholder="搜索名称、标签、文件夹"><select id="kind" aria-label="素材类型">' +
+    options([["", "全部类型"], ["image", "图片"], ["video", "视频"]], filters?.kind || "") +
     '</select><span class="gap"></span><label class="check"><input type="checkbox" id="selectAll">全选当前结果</label>' +
-    btn("移动到文件夹", "moveMedia") + '</div><div class="tiles"></div>';
+    btn("移动到文件夹", "moveMedia") + btn("用所选建场景", "buildScene", "", "primary") +
+    '</div><p id="mediaCount" role="status"></p><div class="tiles"></div>';
+  $("#search").value = filters?.query || "";
   const all = $("#selectAll");
   const move = $('[data-action="moveMedia"]');
+  const build = $('[data-action="buildScene"]');
+  const enabled = new Set(catalog.media.filter(m => m.enabled).map(m => m.id));
+  const names = catalog.media.map(m => window.Guangda.searchable([m.name, m.tags, m.category].join(" ")));
+  let selected = [];
   const syncSelection = () => {
-    const count = $(".tiles").querySelectorAll("input:checked").length;
+    const checked = [...$(".tiles").querySelectorAll("input:checked")];
+    const count = checked.length;
     const total = $(".tiles").querySelectorAll("input").length;
+    selected = checked.map(el => +el.value).filter(id => enabled.has(id));
+    all.disabled = total === 0;
     all.checked = count > 0 && count === total;
     all.indeterminate = count > 0 && count < total;
     move.disabled = count === 0;
     move.textContent = count ? "移动到文件夹 (" + count + ")" : "移动到文件夹";
+    build.disabled = !selected.length || selected.length > 500;
+    $("#mediaCount").textContent = "共 " + total + " 份" + (count ?
+      " · 已选 " + count + " 份，建场景将按文件名顺序加入 " + selected.length + " 份启用素材" : "") +
+      (selected.length > 500 ? "。单个场景最多 500 份，请减少选择。" : "");
   };
+  build.onclick = () => editScene(0, false, selected);
   all.onchange = () => {
     $(".tiles").querySelectorAll("input").forEach(el => el.checked = all.checked);
     syncSelection();
   };
   $(".tiles").onchange = syncSelection;
   const filter = () => {
-    const query = $("#search").value.toLowerCase();
+    const query = $("#search").value, kind = $("#kind").value, category = $("#category").value;
     $(".tiles").innerHTML =
       catalog.media
         .filter(
-          (m) =>
-            (!$("#kind").value || m.kind === $("#kind").value) &&
-            (!$("#category").value || "folder:" + m.category === $("#category").value) &&
-            [m.name, m.tags, m.category]
-              .join(" ")
-              .toLowerCase()
-              .includes(query),
+          (m, i) => (!kind || m.kind === kind) &&
+            (!category || "folder:" + m.category === category) &&
+            window.Guangda.matches(names[i], query),
         )
         .map(
           (m) =>
@@ -702,83 +615,9 @@ function renameMusic(id) {
   const track = find(catalog.music, id);
   dialog("重命名音乐", field("name", "音乐名称", track.name),
     data => api("music-name", {id, name: data.name}));
+  devicePanel.usage("music", id);
 }
-function upload(directory = false, audio = false) {
-  const current = $("#category")?.value.slice(7) || "";
-  const extensions = audio ? ".mp3,.wav,.m4a,.ogg" : ".jpg,.jpeg,.webp,.png,.mp4";
-  dialog(
-    audio ? "上传音乐" : directory ? "上传文件夹" : "上传素材",
-    "<p>仅上传经审核的公开内容，禁止上传患者信息。单个文件上限 " +
-      size(catalog.limit) + "。</p>" +
-      (audio ? '<p class="muted">请选择 MP3、WAV、M4A 或 OGG 音频，可批量上传。</p>' : folderInput(directory ? "" : current)) +
-      (directory ? '<p class="muted">选择电脑上的文件夹，默认使用其名称，包括子文件夹内的图片和视频。</p>' : "") +
-      '<input id="files" type="file" multiple ' + (directory ? "webkitdirectory" : "") +
-      ' accept="' + extensions + '"><div id="uploads"></div>',
-  );
-  const destination = modal.querySelector("[name=category]");
-  $("#files").onchange = async (e) => {
-    const selected = Array.from(e.target.files);
-    const files = selected.filter(file => extensions.split(",").some(ext => file.name.toLowerCase().endsWith(ext)));
-    const skipped = selected.length - files.length;
-    const output = $("#uploads");
-    if (!files.length) {
-      output.textContent = audio ? "没有可上传的音乐文件" : "没有可上传的图片或 MP4 视频";
-      return;
-    }
-    if (directory && !destination.value.trim()) {
-      destination.value = files[0].webkitRelativePath.split("/")[0];
-    }
-    const category = destination?.value.trim() || "";
-    if (category.length > 60) {
-      output.textContent = "文件夹名称最多 60 个字符，请修改后重新选择";
-      return;
-    }
-    output.textContent = skipped ? "已跳过 " + skipped + " 个不支持的文件" : "";
-    e.target.disabled = true;
-    if (destination) destination.disabled = true;
-    let uploaded = 0;
-    for (const file of files) {
-      const row = document.createElement("div");
-      row.className = "listrow";
-      row.textContent = file.name;
-      const progress = document.createElement("progress");
-      row.append(progress);
-      output.append(row);
-      try {
-        await new Promise((resolve, reject) => {
-          const xhr = new XMLHttpRequest();
-          xhr.open("POST", audio ? "/api/music" : "/api/media");
-          xhr.setRequestHeader("X-Display", "1");
-          xhr.upload.onprogress = (event) =>
-            (progress.value = event.loaded / event.total);
-          xhr.onload = () =>
-            xhr.status === 200
-              ? resolve()
-              : reject(Error(xhr.response?.error || "上传失败"));
-          xhr.onerror = () => reject(Error("连接中断"));
-          xhr.responseType = "json";
-          const form = new FormData();
-          form.append("file", file, file.name);
-          form.append("category", category);
-          xhr.send(form);
-        });
-        uploaded++;
-        row.textContent = file.name + " · 上传完成";
-      } catch (error) {
-        row.textContent = file.name + " · " + error.message;
-      }
-    }
-    e.target.disabled = false;
-    if (destination) destination.disabled = false;
-    if (uploaded) {
-      catalog = await api("catalog");
-      if (page === 1) media(category);
-      if (audio && page === 7) musicLibrary();
-      if (audio && page === 0) render(0);
-    }
-    toast("上传成功 " + uploaded + " 份，失败 " + (files.length - uploaded) + " 份");
-  };
-}
+
 function metadata(id) {
   const m = find(catalog.media, id);
   dialog(
@@ -789,6 +628,7 @@ function metadata(id) {
       check("enabled", "启用素材", m.enabled),
     (data) => api("metadata", { ...data, id }),
   );
+  devicePanel.usage("media", id);
   modal
     .querySelectorAll("[data-optional]")
     .forEach((el) => (el.required = false));
@@ -801,9 +641,9 @@ function insertMedia(id) {
     data => control("insert", id, undefined, {music_id: +data.music_id, minutes: +data.minutes}));
   modal.querySelector('form > button.primary').textContent = "立即播放";
 }
-function preview(id) {
+function preview(id, entry) {
   // Operators receive the active playlist without the administrator's media catalog.
-  const m = find(catalog.media || [], id) || find(status.state.scene.items, id);
+  const m = entry || find(catalog.media || [], id) || find(status.state.scene.items, id);
   if (!m) return toast("素材已更新，请刷新后重试");
   dialog(
     esc(m.name),
@@ -826,24 +666,27 @@ function preview(id) {
   }, { once: true });
 }
 
-function scenes() {
+function scenes(filters) {
   main.innerHTML =
     bar(btn(icon("plus") + "新建场景", "editScene", 0, "primary")) +
-    '<div class="tiles">' +
+    '<div class="bar"><input type="search" id="sceneFilter" placeholder="按名称查找场景" aria-label="查找场景">' +
+    '<select aria-label="筛选场景状态" id="sceneStatus">' +
+    options([["","全部状态"],["1","已启用"],["0","已停用"]], "") +
+    '</select><small id="sceneCount" role="status"></small></div><div class="tiles">' +
     catalog.scenes
       .map(
         (s) =>
           '<article class="tile"><div data-action="previewScene" data-id="' +
           s.id +
           '">' +
-          thumb(s.items[0]?.id) +
+          thumb(s.cover_id) +
           '</div><div class="info"><div class="line"><h3 class="ell">' +
           esc(s.name) +
           "</h3>" +
           tag(s.enabled ? "已启用" : "已停用") +
           "</div><small>" +
-          s.items.length +
-          " 条素材 · " +
+          s.item_count +
+          " 条素材 · " + time(s.seconds) + " · " +
           (s.loop ? "循环" : "单次") +
           " · " +
           (s.muted ? "原声静音" : "原声 " + s.volume + "%") +
@@ -857,169 +700,35 @@ function scenes() {
       )
       .join("") +
     "</div>";
+  const tiles = main.querySelectorAll(".tiles .tile");
+  const names = catalog.scenes.map(s => window.Guangda.searchable(s.name));
+  function filter() {
+    const value = $("#sceneStatus").value;
+    const term = $("#sceneFilter").value;
+    let count = 0;
+    tiles.forEach((tile, i) => {
+      tile.hidden = !!((value && +value !== catalog.scenes[i].enabled) || !window.Guangda.matches(names[i], term));
+      if (!tile.hidden) count++;
+    });
+    $("#sceneCount").textContent = count ? "共 " + count + " 个场景" : "没有匹配的场景";
+  }
+  $("#sceneFilter").oninput = $("#sceneStatus").onchange = filter;
+  if (filters) {
+    $("#sceneFilter").value = filters.query;
+    $("#sceneStatus").value = filters.enabled;
+  }
+  filter();
 }
-function editScene(id, copy = false) {
-  const s = find(catalog.scenes, id) || {
-    enabled: 1,
-    loop: 1,
-    muted: 1,
-    fade: 1,
-    volume: 80,
-    fit: "contain",
-    items: [],
-  };
-  const items = structuredClone(s.items);
-  const order = new Intl.Collator("zh-CN", { numeric: true });
-  const groups = [...folders()].map(([name, members]) => ({
-    name: name || "未分类",
-    items: members.filter(m => m.enabled).sort((a,b) => order.compare(a.name,b.name) || a.id-b.id),
-  })).filter(group => group.items.length);
-  const choices = catalog.media.filter(m => m.enabled).map(m => [m.id, m.name]);
-  dialog(
-    id && !copy ? "编辑场景" : "新建场景",
-    field("name", "场景名称", copy ? s.name + " 副本" : s.name) +
-      '<div class="fields">' +
-      select(
-        "fit",
-        "展示比例",
-        [
-          ["contain", "保持比例"],
-          ["cover", "裁切填充"],
-        ],
-        s.fit,
-      ) +
-      field("volume", "音量 (%)", s.volume, "number", 'min="0" max="100"') +
-      check("loop", "循环播放", s.loop) +
-      check("fade", "淡入淡出", s.fade) +
-      check("muted", "视频原声静音", s.muted) +
-      check("enabled", "启用场景", s.enabled) +
-      "</div>" +
-      '<div class="folder-picker"><div class="fields">' +
-      select("music_id", "背景音乐", trackOptions("无默认配乐"), s.music_id || 0) +
-      field("music_volume", "音乐音量 (%)", s.music_volume ?? 30, "number", 'min="0" max="100"') +
-      check("music_enabled", "开启背景音乐", s.music_enabled) +
-      check("music_loop", "音乐循环", s.music_loop ?? 1) +
-      '</div><small>可为单条素材选曲。连续使用同一首音乐时，切换画面会接着播。</small></div>' +
-      '<div class="folder-picker"><div class="row"><select id="folderChoice" aria-label="素材文件夹" class="gap">' +
-      options([["", "选择素材文件夹"], ...groups.map((group,i) => [String(i), group.name + " · " + group.items.length + " 份"])], "") +
-      "</select>" + btn("添加整个文件夹", "appendFolder", "", "primary") +
-      '</div><small id="folderHint">按文件名顺序添加已启用素材，保存后固定清单。</small></div>' +
-      '<details><summary>单独添加素材</summary><div class="row"><select id="choice" class="gap" aria-label="单个素材">' +
-      options(choices) + "</select>" + btn("添加素材", "append") +
-      '</div></details><div id="items"></div>',
-    (data) =>
-      api("scenes", {
-        ...data,
-        volume: +data.volume,
-        music_id: +data.music_id,
-        music_volume: +data.music_volume,
-        id: copy ? 0 : id,
-        revision: s.revision,
-        items,
-      }),
-  );
-  let source;
-  const draw = () => {
-    const selected = new Set(items.map(item => item.id));
-    const group = groups[$("#folderChoice").value];
-    const count = group?.items.filter(m => !selected.has(m.id)).length || 0;
-    const button = $('[data-action="appendFolder"]');
-    button.disabled = !count || items.length + count > 500;
-    $("#folderHint").textContent = group
-      ? items.length + count > 500 ? "场景最多 500 份素材，请分组添加" :
-        count ? "可添加 " + count + " 份，已在列表中的素材会跳过" : "该文件夹的素材已全部添加"
-      : "按文件名顺序添加已启用素材，保存后固定清单。";
-    $("#items").innerHTML = items
-      .map((item, i) => {
-        const m = find(catalog.media, item.id);
-        return (
-          '<div class="listrow" draggable="true" data-index="' +
-          i +
-          '">' +
-          icon("grip-vertical") +
-          '<div class="gap ell">' +
-          esc(m.name) +
-          "</div>" +
-          (m.kind === "image"
-            ? '<input aria-label="展示秒数" type="number" min="1" max="86400" required style="width:78px" value="' +
-              item.seconds +
-              '"> 秒'
-            : time(m.duration)) +
-          btn(icon("arrow-up"), "up", i, "flat") +
-          btn(icon("arrow-down"), "down", i, "flat") +
-          btn(icon("trash-2"), "remove", i, "flat") +
-          (catalog.music.length
-            ? '<select class="item-music" aria-label="单条素材配乐">' +
-              options(trackOptions("跟随场景配乐"), item.music_id || 0) + '</select>'
-            : "") +
-          "</div>"
-        );
-      })
-      .join("");
-    $("#items")
-      .querySelectorAll(".listrow")
-      .forEach((row, i) => {
-        row.ondragstart = (e) => {
-          source = i;
-          e.dataTransfer.setData("text/plain", String(i));
-        };
-        row.ondragover = (e) => e.preventDefault();
-        row.ondrop = (e) => {
-          e.preventDefault();
-          move(source, i);
-        };
-        const input = row.querySelector("input");
-        if (input) input.oninput = () => (items[i].seconds = +input.value);
-        const music = row.querySelector(".item-music");
-        if (music) music.onchange = () => {
-          items[i].music_id = +music.value;
-          if (items[i].music_id) modal.querySelector("[name=music_enabled]").checked = true;
-        };
-      });
-  };
-  const move = (from, to) => {
-    if (from >= 0 && to >= 0 && to < items.length)
-      items.splice(to, 0, items.splice(from, 1)[0]);
-    draw();
-  };
-  modal.querySelector("form").onclick = (e) => {
-    const button = e.target.closest("button[data-action]");
-    if (!button) return;
-    const index = +button.dataset.id;
-    switch (button.dataset.action) {
-      case "appendFolder": {
-        const group = groups[$("#folderChoice").value];
-        const existing = new Set(items.map(item => item.id));
-        const added = group.items.filter(m => !existing.has(m.id));
-        items.push(...added.map(m => ({ id: m.id, seconds: 10 })));
-        const input = modal.querySelector("[name=name]");
-        if (!input.value.trim()) input.value = group.name;
-        break;
-      }
-      case "append":
-        if ($("#choice").value)
-          items.push({ id: +$("#choice").value, seconds: 10 });
-        break;
-      case "up":
-        move(index, index - 1);
-        break;
-      case "down":
-        move(index, index + 1);
-        break;
-      case "remove":
-        items.splice(index, 1);
-        break;
-    }
-    draw();
-  };
-  $("#folderChoice").onchange = draw;
-  modal.querySelector("[name=music_id]").onchange = e => {
-    if (+e.target.value) modal.querySelector("[name=music_enabled]").checked = true;
-  };
-  draw();
+let sceneRequest = 0;
+async function openScene(id, operation) {
+  const requested = ++sceneRequest, serial = navigation;
+  const revision = find(catalog.scenes, id)?.revision || 0;
+  const source = await api("scenes/" + id + "?revision=" + revision + "&preview=" + (operation === "preview"));
+  if (requested !== sceneRequest || serial !== navigation || modal.open || page !== 2) return;
+  if (operation === "preview") previewScene(source.scene);
+  else editScene(id, operation === "copy", [], source);
 }
-function previewScene(id) {
-  const s = find(catalog.scenes, id);
+function previewScene(s) {
   let index = 0,
     timer;
   const music = s.music_enabled ? new Audio() : null;
@@ -1049,16 +758,31 @@ function previewScene(id) {
     if (music.paused && !music.ended) music.play().catch(() => toast("请再次点击试听配乐"));
   };
   if (music) $("#previewMusic").onchange = previewMusic;
-  const draw = () => {
+  const view = modal.querySelector(".preview");
+  function clearMedia() {
     clearTimeout(timer);
+    const previous = view.querySelector("video,img");
+    if (!previous) return;
+    previous.onended = previous.onerror = null;
+    previous.pause?.();
+    previous.removeAttribute("src");
+    previous.load?.();
+  }
+  const draw = () => {
+    clearMedia();
+    if (!view.isConnected || !modal.open) return;
     const item = s.items[index];
     if (!item) return;
-    const view = modal.querySelector(".preview");
     view.innerHTML =
       item.kind === "video"
-        ? '<video muted controls autoplay src="/media/' + item.id + '"></video>'
+        ? '<video muted playsinline controls autoplay src="/media/' + item.id + '"></video>'
         : '<img src="/media/' + item.id + '">';
     view.firstChild.style.objectFit = s.fit;
+    view.firstChild.onerror = () => {
+      clearMedia();
+      music?.pause();
+      view.textContent = "此条素材暂不可用，请查看下一条或进行播放自检。";
+    };
     previewMusic();
     $("#count").textContent = index + 1 + " / " + s.items.length;
     const next = () => {
@@ -1070,11 +794,15 @@ function previewScene(id) {
     if (item.kind === "video") view.firstChild.onended = next;
     else timer = setTimeout(next, item.seconds * 1000);
   };
-  modal.onclose = () => {
-    clearTimeout(timer);
+  modal.addEventListener("close", () => {
+    clearMedia();
     music?.pause();
-    modal.querySelector("video")?.pause();
-  };
+    if (music) {
+      music.onerror = null;
+      music.removeAttribute("src");
+      music.load();
+    }
+  }, { once: true });
   modal.querySelector(".actions").onclick = (e) => {
     const action = e.target.closest("button")?.dataset.action;
     if (action) {
@@ -1098,6 +826,7 @@ function effective() {
 function plans() {
   main.innerHTML =
     bar(btn(icon("plus") + "新建计划", "editPlan", 0, "primary")) +
+    '<section class="panel agenda" aria-label="自动计划预览"></section>' +
     '<section class="panel"><div class="line"><h2 id="effective">' +
     esc(effective()) +
     "</h2>" +
@@ -1160,6 +889,7 @@ function plans() {
       })
       .join("") || '<div class="listrow">暂无计划，全天播放默认场景</div>') +
     "</section>";
+  agenda.mount($(".agenda"));
 }
 function editPlan(id) {
   const today = new Date(status.now * 1000 + 28800000)
@@ -1238,7 +968,7 @@ function settings() {
       'min="0" max="100"',
     ) +
     "<p>素材占用 " +
-    size([...catalog.media, ...catalog.music].reduce((sum, m) => sum + m.bytes, 0)) +
+    size(catalog.used) +
     " / " +
     size(catalog.quota) +
     "<br>磁盘剩余 " +
@@ -1246,7 +976,8 @@ function settings() {
     "</p>" +
     '<button class="primary">保存设置</button></form><div class="actions">' +
     btn("创建备份", "backup") +
-    btn("恢复备份", "restore") +
+    btn("校验备份", "verifyArchive") +
+    btn("恢复备份", "restore", "", "danger") +
     "</div></section>" +
     '<section class="panel"><div class="line"><h2>账号权限</h2>' +
     btn("添加账号", "account", 0) +
@@ -1333,7 +1064,12 @@ const actions = {
   exhibit: (id) => control("exhibit", undefined, undefined, {target: hallAdmin.routes[id]}),
   guide: hallAdmin.guide,
   nav: async (id) => {
-    catalog = await api("catalog");
+    if (main.querySelector(".he-board[data-dirty]") &&
+        !confirm("互动设置尚未保存。确认放弃本次设置并离开？")) return;
+    const serial = ++navigation;
+    const next = await loadCatalog(id);
+    if (!status || serial !== navigation) return;
+    catalog = next;
     render(id);
   },
   close: () => modal.close(),
@@ -1348,11 +1084,11 @@ const actions = {
   moveMedia,
   preview,
   metadata,
-  editScene,
-  previewScene,
+  editScene: id => openScene(id, "edit"),
+  previewScene: id => openScene(id, "preview"),
   editPlan,
   account,
-  copy: (id) => editScene(id, true),
+  copy: id => openScene(id, "copy"),
   deleteMedia: (id) => remove("media", id),
   deletePlan: (id) => remove("schedules", id, find(catalog.plans, id).revision),
   togglePlan: async (id) => {
@@ -1361,11 +1097,32 @@ const actions = {
     await reload();
   },
   backup: async () => {
-    const result = await api("backup", {});
-    toast("备份完成 · " + result.name);
+    const button = $('[data-action="backup"]');
+    button.disabled = true;
+    button.textContent = "正在备份…";
+    try {
+      const result = await api("backup", {});
+      toast("备份完成 · " + result.name);
+    } finally {
+      button.disabled = false;
+      button.textContent = "创建备份";
+    }
+  },
+  verifyArchive: async () => {
+    const serial = navigation;
+    const list = await api("backups");
+    if (serial !== navigation || modal.open) return;
+    if (!list.length) return toast("暂无可用备份");
+    dialog("校验备份", select("name", "备份文件", list.map(name => [name, name])) +
+      "<p>逐项核对数据库、文件清单、大小和 SHA-256。只读检查，不恢复数据。</p>" +
+      '<button type="button" class="primary" id="verifyArchive">开始校验</button>' +
+      '<p role="status" id="archiveResult"></p><div id="archiveMissing"></div>');
+    devicePanel.verify();
   },
   restore: async () => {
+    const serial = navigation;
     const list = await api("backups");
+    if (serial !== navigation || modal.open) return;
     if (!list.length) return toast("暂无可用备份");
     dialog(
       "恢复备份",
@@ -1373,13 +1130,14 @@ const actions = {
         "name",
         "备份文件",
         list.map((s) => [s, s]),
-      ) + "<p>恢复前自动备份当前数据。恢复后需重新登录并配对。</p>",
+      ) + "<p>恢复会替换当前数据，期间可能暂停响应播控指令。请在非接待时段操作。恢复前自动备份，完成后需重新登录并配对。</p>",
       async (data) => {
-        if (!confirm("确认恢复所选备份？")) throw Error("已取消");
+        if (!confirm("确认将当前数据替换为备份 " + data.name + " 并重新配对？")) throw Error("已取消");
         await api("restore", { ...data, confirm: true });
         location.reload();
       },
     );
+    modal.querySelector("form > button.primary").textContent = "恢复所选备份";
   },
 };
 document.addEventListener(
@@ -1388,6 +1146,7 @@ document.addEventListener(
     const el = e.target.closest("[data-action]");
     if (!el) return;
     const { action, id } = el.dataset;
+    if (action === "preview" && el.closest(".queue")) return liveConsole.previewQueue(el);
     // A catalog response can arrive while the old list is still visible.
     const row = el.closest("[data-plan-revision]");
     if (row) {

@@ -1,4 +1,6 @@
 """Cross-date conflicts, single-run plan handoff and portable launch mode."""
+import os
+import subprocess
 import sys
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -89,6 +91,24 @@ def handoff(lab):
     print("Plan changes preserve takeover, expiry and pause until return to auto PASS")
 
 
+def verify_source(lab):
+    env = dict(os.environ, DISPLAY_DATA=str(lab.data))
+    pid = (lab.data / "server.pid").read_text()
+    endpoint = lab.data / "server.port"
+    assert endpoint.read_text() == f"{pid}:{lab.port}"
+    for options, success in (([], True), (["-Port", str(lab.port)], True), (["-Port", str(lab.port + 1)], False)):
+        result = subprocess.run(["powershell", "-NoProfile", "-File", "display.ps1", "-CheckOnly", *options],
+                                cwd=ROOT, env=env, capture_output=True, timeout=25)
+        assert (result.returncode == 0) == success
+        if success:
+            assert f"http://127.0.0.1:{lab.port}/display".encode() in result.stdout and b"#" not in result.stdout
+    duplicate = subprocess.run([str(ROOT / ".venv/Scripts/python.exe"), "run.py", "--port", "0"], cwd=ROOT,
+                               env=env, capture_output=True, timeout=20)
+    assert duplicate.returncode and b"Existing server.pid" in duplicate.stderr
+    assert endpoint.read_text() == f"{pid}:{lab.port}" and lab.admin.get("/api/status").ok
+    print("Source display address, listening process, mismatched port and duplicate data owner guards PASS")
+
+
 def launch_modes():
     # Simulate process ownership and readiness. No LAN socket or kiosk is opened.
     with TemporaryDirectory(dir=ROOT, prefix=".test-launch-") as folder:
@@ -99,6 +119,7 @@ def launch_modes():
 
         def start(args, **kwargs):
             server.write_text("123", encoding="ascii")
+            (data / "server.port").write_text(f"123:{PORT}", encoding="ascii")
             return SimpleNamespace(pid=123, poll=lambda: None)
 
         def invoke(action):
@@ -108,7 +129,7 @@ def launch_modes():
         with (
             patch.multiple(launcher, DATA=data, SERVER=server),
             patch.object(launcher, "edge_path", return_value=Path("fixture-edge")),
-            patch.object(launcher, "running", side_effect=lambda path, exe: path.exists()),
+            patch.object(launcher, "running", side_effect=lambda path, exe: int(path.read_text()) if path.exists() else None),
             patch.object(launcher, "ready", return_value=True),
             patch.object(launcher.subprocess, "Popen", side_effect=start) as spawn,
             patch.object(launcher, "start_player") as player,
@@ -128,19 +149,32 @@ def launch_modes():
             else:
                 raise AssertionError("Must stop before rebinding")
             assert marker.exists() and spawn.call_count == 1
+            with patch.object(launcher.os, "startfile") as open_admin:
+                with patch.object(sys, "argv", ["launcher.py", "admin"]):
+                    launcher.main()
+                open_admin.assert_called_once_with(f"http://127.0.0.1:{PORT}/admin")
+                for record, arg in ((f"123:{PORT}", PORT + 1), (f"456:{PORT}", PORT), ("bad", PORT)):
+                    (data / "server.port").write_text(record, encoding="ascii")
+                    try:
+                        launcher.local_port(arg)
+                    except RuntimeError:
+                        continue
+                    raise AssertionError("An invalid service record was accepted")
             server.unlink()
             invoke("start")
             assert not marker.exists() and "--lan" not in spawn.call_args.args[0]
             invoke("start")
             assert not marker.exists() and spawn.call_count == 2
-    print("New and repeated LAN/local launches preserve the actual network mode PASS")
+    print("LAN/local reuse, double-click admin on custom port, stale PID and port mismatch guards PASS")
 
 
 if __name__ == "__main__":
     launch_modes()
     lab = Lab(PORT)
     try:
+        verify_source(lab)
         dates(lab)
         handoff(lab)
     finally:
         lab.close()
+        assert not (lab.data / "server.port").exists()
