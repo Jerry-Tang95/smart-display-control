@@ -514,11 +514,13 @@ function media(folder = "", filters) {
     '</select><input id="search" aria-label="搜索素材" type="search" placeholder="搜索名称、标签、文件夹"><select id="kind" aria-label="素材类型">' +
     options([["", "全部类型"], ["image", "图片"], ["video", "视频"]], filters?.kind || "") +
     '</select><span class="gap"></span><label class="check"><input type="checkbox" id="selectAll">全选当前结果</label>' +
-    btn("移动到文件夹", "moveMedia") + btn("用所选建场景", "buildScene", "", "primary") +
+    btn("移动到文件夹", "moveMedia") + btn("批量删除", "batchDeleteMedia", "", "danger") +
+    btn("用所选建场景", "buildScene", "", "primary") +
     '</div><p id="mediaCount" role="status"></p><div class="tiles"></div>';
   $("#search").value = filters?.query || "";
   const all = $("#selectAll");
   const move = $('[data-action="moveMedia"]');
+  const remove = $('[data-action="batchDeleteMedia"]');
   const build = $('[data-action="buildScene"]');
   const enabled = new Set(catalog.media.filter(m => m.enabled).map(m => m.id));
   const names = catalog.media.map(m => window.Guangda.searchable([m.name, m.tags, m.category].join(" ")));
@@ -533,6 +535,8 @@ function media(folder = "", filters) {
     all.indeterminate = count > 0 && count < total;
     move.disabled = count === 0;
     move.textContent = count ? "移动到文件夹 (" + count + ")" : "移动到文件夹";
+    remove.disabled = count === 0;
+    remove.textContent = count ? "批量删除 (" + count + ")" : "批量删除";
     build.disabled = !selected.length || selected.length > 500;
     $("#mediaCount").textContent = "共 " + total + " 份" + (count ?
       " · 已选 " + count + " 份，建场景将按文件名顺序加入 " + selected.length + " 份启用素材" : "") +
@@ -586,12 +590,57 @@ function media(folder = "", filters) {
   $("#search").oninput = $("#kind").onchange = $("#category").onchange = filter;
   filter();
 }
+function checkedMediaIds() {
+  return [...$(".tiles").querySelectorAll("input:checked")].map(el => +el.value);
+}
 function moveMedia() {
-  const ids = [...$(".tiles").querySelectorAll("input:checked")].map(el => +el.value);
+  const ids = checkedMediaIds();
   dialog("移动 " + ids.length + " 份素材", folderInput(), async data => {
     await api("folders", { ids, category: data.category });
   });
   modal.querySelector("[name=category]").required = true;
+}
+function batchDeleteMedia() {
+  const ids = checkedMediaIds();
+  if (!ids.length) return;
+  const selected = new Set(ids);
+  const names = catalog.media.filter(m => selected.has(m.id)).map(m =>
+    '<li>' + esc(m.name) + ' <small>· ' + esc(m.category || "未分类") + '</small></li>'
+  );
+  dialog("批量删除 " + ids.length + " 份素材",
+    '<p>删除后无法撤销。当前播放清单、场景和互动展厅草稿或已发布资料引用的素材会自动跳过。</p>' +
+    '<details><summary>查看所选素材</summary><ul class="media-delete-list">' + names.join("") + '</ul></details>' +
+    '<div class="actions">' + btn("取消", "close") +
+    '<button type="button" class="danger" id="confirmMediaDelete">确认删除</button></div>');
+  const confirmButton = $("#confirmMediaDelete");
+  confirmButton.onclick = handle(async () => {
+    if (modal.inert) return;
+    const preventCancel = event => event.preventDefault();
+    modal.addEventListener("cancel", preventCancel);
+    modal.inert = true;
+    confirmButton.textContent = "删除中…";
+    try {
+      const result = await api("media/batch-delete", { ids });
+      const skipped = result.skipped.map(item =>
+        '<li><strong>' + esc(item.name || "素材 #" + item.id) + '</strong><small>' + esc(item.reason) + '</small></li>'
+      );
+      const summary = "已删除 " + result.deleted + " 份，跳过 " + skipped.length + " 份";
+      const details = skipped.length ? '<ul class="media-delete-list">' + skipped.join("") + '</ul>' : "";
+      const warning = result.incomplete.length ?
+        '<p class="danger">部分文件未能清理，请联系维护人员。' + esc(result.incomplete.join("、")) + '</p>' : "";
+      dialog("批量删除结果", '<p role="status">' + summary + '</p>' + details + warning +
+        '<div class="actions">' + btn("完成", "close", "", "primary") + '</div>');
+      try {
+        await reload();
+      } catch {
+        if (modal.open) throw Error("已完成删除，列表刷新失败，请重新打开素材管理");
+      }
+    } finally {
+      modal.removeEventListener("cancel", preventCancel);
+      modal.inert = false;
+      confirmButton.textContent = "确认删除";
+    }
+  });
 }
 function musicLibrary() {
   main.innerHTML = bar(btn(icon("upload") + "上传音乐", "uploadMusic", "", "primary")) +
@@ -1083,6 +1132,7 @@ const actions = {
   deleteMusic: id => remove("music", id),
   insert: insertMedia,
   moveMedia,
+  batchDeleteMedia,
   preview,
   metadata,
   editScene: id => openScene(id, "edit"),

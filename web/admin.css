@@ -808,6 +808,25 @@ dialog .actions {
 .danger {
   color: #c53b3b;
 }
+.media-delete-list {
+  max-height: 42vh;
+  overflow-y: auto;
+  padding: 0;
+  margin: 12px 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+.media-delete-list li {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.media-delete-list strong {
+  display: block;
+  margin-bottom: 4px;
+}
+dialog:has(.media-delete-list) p {
+  overflow-wrap: anywhere;
+}
 #workspace.login {
   margin: 0;
 }

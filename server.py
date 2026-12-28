@@ -1754,15 +1754,62 @@ def update(resource: str, request: Request, body: dict):
         return resolve(db)
 
 
+def media_references(db, mid=None):
+    only = ("media", mid) if mid is not None else None
+    uses = usage_map(db, current(db)[0], only)
+    # During a transition the screen may still show the previous item.
+    screen = one(db, "SELECT seen,report FROM devices WHERE id=?", DEVICE)
+    if time.time() - screen["seen"] < 7:
+        playing = json.loads(screen["report"]).get("id")
+        if playing and (mid is None or playing == mid) and ("media", playing) not in uses:
+            uses["media", playing] = ["大屏仍在播放"]
+    return uses
+
+
 def check_reference(db, mid):
-    draft = setting(db, "hall_draft")
-    if mid in hall_media(hall_live(db)) or (draft and mid in hall_media(json.loads(draft))):
-        fail("素材关联互动展厅，请先从草稿和已发布内容中移除", 409)
-    refs = rows(db, "SELECT s.name FROM scenes s JOIN scene_items i ON i.scene=s.id WHERE i.media=?", mid)
+    refs = media_references(db, mid).get(("media", mid), [])
     if refs:
-        fail("素材关联场景：" + "、".join(r["name"] for r in refs), 409)
-    if any(item["id"] == mid for item in current(db)[0]["scene"]["items"]):
-        fail("素材正在播放", 409)
+        fail("素材正在使用：" + "、".join(refs), 409)
+
+
+def remove_media_files(filename):
+    complete = True
+    for suffix in ("", ".thumb.jpg", SUFFIX):
+        try:
+            (MEDIA / (filename + suffix)).unlink(missing_ok=True)
+        except OSError:
+            logger.warning("Could not remove a retired media file")
+            complete = False
+    return complete
+
+
+@app.post("/api/media/batch-delete")
+def batch_delete_media(request: Request, body: dict):
+    with archives.exclusive():
+        with transaction() as db:
+            account = user(db, request, True)
+            ids = body.get("ids")
+            if not isinstance(ids, list) or not ids:
+                fail("请先选择素材")
+            ids = dict.fromkeys(number(mid, 1, 2**53) for mid in ids)
+            # Check the whole selection against one snapshot under the same write lock as edits.
+            uses = media_references(db)
+            deleted, skipped = [], []
+            for mid in ids:
+                item = one(db, "SELECT id,name,filename FROM media WHERE id=?", mid)
+                if not item:
+                    skipped.append(dict(id=mid, reason="素材已不存在"))
+                    continue
+                refs = uses.get(("media", mid))
+                if refs:
+                    skipped.append(dict(id=mid, name=item["name"], reason="、".join(refs)))
+                    continue
+                deleted.append(item)
+            db.executemany("DELETE FROM media WHERE id=?", [(item["id"],) for item in deleted])
+            log(db, account["name"], f"批量删除素材 {len(deleted)} 份，跳过 {len(skipped)} 份")
+        # Only remove files after a successful commit, while backups and cover writes are excluded.
+        incomplete = [item["name"] for item in deleted if not remove_media_files(item["filename"])]
+        return dict(deleted=len(deleted), skipped=skipped, incomplete=incomplete)
 
 
 @app.delete("/api/{resource}/{item}")
@@ -1823,8 +1870,8 @@ def remove_item(resource, item, request):
         log(db, account["name"], f"删除 {resource} #{item}")
         resolve(db)
     if resource == "media":
-        for suffix in ("", ".thumb.jpg", SUFFIX):
-            (MEDIA / (row[0] + suffix)).unlink(missing_ok=True)
+        if not remove_media_files(row[0]):
+            fail("素材记录已删除，部分文件未能清理，请刷新素材库", 409)
     elif resource == "music":
         (MEDIA / row[0]).unlink(missing_ok=True)
     return {"ok": True}
