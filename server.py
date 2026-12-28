@@ -24,6 +24,7 @@ from PIL import Image, ImageOps
 from starlette.exceptions import HTTPException
 
 from archives import ArchiveError, Archives
+from covers import CoverWorker, SUFFIX, available
 from diagnostics import file_issues, preflight, references
 from scheduler import CST, annotate_conflicts, day_schedule, eligible
 from sqlite_runtime import sqlite3
@@ -35,6 +36,7 @@ MEDIA = DATA / "media"
 DB = DATA / "display.sqlite"
 storage = Storage(DB)
 archives = Archives(DATA)
+covers = CoverWorker(MEDIA, storage, archives)
 transaction = storage.transaction
 LIMIT = int(os.getenv("DISPLAY_MB", "512")) * 1024**2
 QUOTA = int(os.getenv("DISPLAY_QUOTA_MB", "20480")) * 1024**2
@@ -640,11 +642,18 @@ async def lifespan(app):
     initialize()
     with storage.online():
         task = asyncio.create_task(tick())
+        covers.stop.clear()
+        covers.pending.put(None)
+        worker = threading.Thread(target=covers.run, name="hall-covers")
+        worker.start()
         try:
             yield
         finally:
+            covers.stop.set()
+            covers.pending.put(None)
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
+            await asyncio.to_thread(worker.join)
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
@@ -1335,6 +1344,10 @@ def content(item: int, request: Request):
                 ):
                     fail("未授权素材", 403)
         file = MEDIA / (row["filename"] + (".thumb.jpg" if thumb else ""))
+        if thumb and request.query_params.get("cover") == "1":
+            cover = MEDIA / (row["filename"] + SUFFIX)
+            if available(cover):
+                file = cover
         if not file.is_file():
             fail("文件缺失", 404)
     return FileResponse(file, media_type="image/jpeg" if thumb else None)
@@ -1527,6 +1540,8 @@ def upload(request: Request, file: UploadFile, category: str = Form("")):
                 db.execute("DELETE FROM upload_receipts WHERE created<?", (time.time() - RECEIPT_TTL,))
                 db.execute("INSERT INTO upload_receipts VALUES(?,?,?,?,?,?)",
                            (actor["id"], key, resource, item, signature.hexdigest(), time.time()))
+        if not is_music:
+            covers.pending.put(item)
         return {"id": item}
     except BaseException:
         target.unlink(missing_ok=True)
@@ -1756,6 +1771,25 @@ def remove(resource: str, item: int, request: Request):
         return remove_item(resource, item, request)
 
 
+def delete_scene(db, scene_id, revision):
+    scene = one(db, "SELECT name, revision FROM scenes WHERE id=?", scene_id)
+    if not scene or revision != str(scene["revision"]):
+        fail("场景已更新或删除，请刷新列表后重新核对", 409)
+    if str(scene_id) in (setting(db, "default"), setting(db, "standby")):
+        fail("请先在系统设置中更换默认场景或待机场景", 409)
+    if current(db)[0]["scene"]["id"] == scene_id:
+        fail("场景正在播放，请先切换到其他场景或恢复自动", 409)
+    # Disabled plans also retain their scene reference and can be re-enabled later.
+    plans = rows(db, "SELECT name FROM schedules WHERE scene=? ORDER BY id", scene_id)
+    if plans:
+        names = "、".join(plan["name"] for plan in plans[:3])
+        fail(f"请先在播放计划中改选场景或删除关联计划（含已停用计划）· {names}", 409)
+    # The foreign key cascades only to scene_items. Shared media and music stay in the library.
+    db.execute("DELETE FROM scenes WHERE id=?", (scene_id,))
+    bump_catalog(db)
+    return scene["name"]
+
+
 def remove_item(resource, item, request):
     with transaction() as db:
         account = user(db, request, True)
@@ -1777,6 +1811,10 @@ def remove_item(resource, item, request):
                 fail("音乐不存在", 404)
             db.execute("DELETE FROM music WHERE id=?", (item,))
             bump_catalog(db)
+        elif resource == "scenes":
+            name = delete_scene(db, item, request.query_params.get("revision"))
+            log(db, account["name"], "删除场景 " + name)
+            return {"ok": True}
         elif resource == "schedules":
             checked_plan(db, item, request.query_params.get("revision"))
             db.execute("DELETE FROM schedules WHERE id=?", (item,))
@@ -1785,7 +1823,7 @@ def remove_item(resource, item, request):
         log(db, account["name"], f"删除 {resource} #{item}")
         resolve(db)
     if resource == "media":
-        for suffix in ("", ".thumb.jpg"):
+        for suffix in ("", ".thumb.jpg", SUFFIX):
             (MEDIA / (row[0] + suffix)).unlink(missing_ok=True)
     elif resource == "music":
         (MEDIA / row[0]).unlink(missing_ok=True)
@@ -1844,6 +1882,7 @@ def refill_files(request: Request, body: dict):
             actor = user(db, request, True)
             log(db, actor["name"], f"从备份 {info['name']} 补回 {len(missing)} 个缺失文件")
         rollback.pop_all()
+    covers.pending.put(None)
     return {"count": len(missing)}
 
 
@@ -1900,11 +1939,12 @@ def restore(request: Request, body: dict):
         except (OSError, sqlite3.Error, ValueError, TypeError):
             fail("恢复失败，请检查备份和磁盘空间")
         for row in prior:
-            for suffix in ("", ".thumb.jpg") if row["thumb"] else ("",):
+            for suffix in ("", ".thumb.jpg", SUFFIX) if row["thumb"] else ("",):
                 try:
                     (MEDIA / (row["filename"] + suffix)).unlink(missing_ok=True)
                 except OSError:
                     logger.warning("A retired media file is still in use after restore")
+    covers.pending.put(None)
     return {"backup": before}
 
 

@@ -15,7 +15,7 @@
     b(action, icon(ic), "g-round", `aria-label="${label}" ${attrs}`);
   const pad = (n) => String(n).padStart(2, "0");
   const src = (m, thumb = false) =>
-    m.art ? base + "art/" + m.art + ".webp" : (thumb ? "/thumb/" : "/media/") + m.id;
+    m.art ? base + "art/" + m.art + ".webp" : thumb ? "/thumb/" + m.id + "?cover=1" : "/media/" + m.id;
   function photo(m, cls = "", alt = "", thumb = false) {
     const split = m.side !== undefined;
     return `<span class="g-photo ${cls} ${split ? "half side" + m.side : ""}"><img alt="${h(alt)}" draggable="false" ${thumb ? 'loading="lazy" decoding="async"' : ""} src="${src(m, thumb)}"></span>`;

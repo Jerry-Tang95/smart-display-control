@@ -15,7 +15,9 @@ from music import audio_file
 from support import EDGE, ROOT
 
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "portable"))
 from sqlite_runtime import verify_dll
+from build import update_script
 
 PORT = 8781
 BASE = f"http://127.0.0.1:{PORT}"
@@ -32,8 +34,9 @@ def unpack(output, dest):
         for name in ("COPYING.GPLv2", "COPYING.GPLv3", "COPYING.LGPLv2.1", "COPYING.LGPLv3"):
             assert archive.read("SmartDisplay-Player/licenses/" + name) == (ROOT / "portable/licenses" / name).read_bytes()
         assert archive.read("SmartDisplay-Player/README.md") == (ROOT / "portable/Player.md").read_bytes()
+        assert archive.read("SmartDisplay-Player/Update.cmd") == update_script()
         for name in ("server.py", "run.py", "scheduler.py", "storage.py", "seed.py", "diagnostics.py",
-                     "archives.py", "sqlite_runtime.py", "requirements.txt"):
+                     "archives.py", "covers.py", "sqlite_runtime.py", "requirements.txt"):
             assert archive.read("SmartDisplay-Player/" + name) == (ROOT / name).read_bytes(), name
         for directory in ("web", "demo", "migrations"):
             for source in (ROOT / directory).rglob("*"):

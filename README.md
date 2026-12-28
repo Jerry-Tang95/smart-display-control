@@ -101,6 +101,10 @@
 
 在一台已有播放实例的电脑上试用新版时，请**解压到全新的独立目录**。在该目录运行 `.\Start.cmd --port 8899`，端口需空闲。双击该目录的 `Open-Admin.cmd` 会读取本包运行中的实际端口。建议在单独的浏览器配置文件中试用，避免同主机不同端口的登录 Cookie 相互影响。结束时只运行该目录的 `Stop.cmd`。
 
+### 一键更新
+
+包含 `Update.cmd` 的播放包可在现场电脑上双击检查 GitHub Releases 正式版。已有最新版时直接结束。发现新版后，工具会校验下载、备份并更新程序，保留原数据、院标及自定义启动脚本。使用前请确认电脑能访问 GitHub，且同级目录有足够空间备份整套播放器。详情见[播放端说明](portable/Player.md#一键更新)。当前 v2.1.0 发布包可单独添加更新脚本。
+
 ### 从旧版升级
 
 **首次启动 v2.1.0 会把旧数据库升级到版本 3。** 请保留旧版程序和升级前的数据副本。需要回退时，两者一起恢复，避免用旧程序打开升级后的数据库。
@@ -256,6 +260,8 @@ Set-Location .\smart-display-control
 
 **场景保存的是当时的清单。** 以后往文件夹补传素材，进入场景编辑页再点一次“添加整个文件夹”，就能补齐新增项。移走素材也不会自动从已保存的场景中移除。修改正在播放的场景后，需显式切换或恢复自动，才会重新发布内容。
 
+**删除场景**　管理员在“场景管理”点场景卡片上的“删除”，核对名称后确认。只删除场景和播放清单，原素材、音乐、展厅资料保留。先切换正在播放的场景，调整默认和待机设置，并更换或删除关联计划（包括已停用的计划）。
+
 **临时随机播放**　在“播控中心”点“恢复自动”旁的“随机播放”。当前条目计入本轮，画面、播放进度、暂停状态、配乐和接管期限保持不变。下一条起按打乱后的顺序播放。队列显示大屏回报的本轮顺序。每个位置一轮播放一次，场景中刻意重复添加的条目仍各占一个位置。单次场景播完停帧，循环场景每轮重新打乱。至少需要两种不同素材，待机和安全保底时不可用。
 
 再次点“随机播放”从当前条目按原顺序继续。切换场景、切换生效计划或恢复自动时关闭随机。原始场景和播放计划不变。管理员和播控员均可操作。
@@ -350,7 +356,7 @@ py -3.12 -B -c "from pathlib import Path; from sqlite_runtime import distributio
 | 路径 | 内容 |
 | --- | --- |
 | `data/display.sqlite` | 账号、场景、计划、状态及操作日志 |
-| `data/media/` | 原始素材和缩略图，按内部名称保存 |
+| `data/media/` | 原始素材、素材库缩略图和展厅高清封面，按内部名称保存。高清封面可从原文件重新生成 |
 | `data/setup.txt` | 首次设置管理员的一次性初始化码 |
 | `data/pair.txt` | 播放设备配对凭据 |
 | `data/backups/` | 本地备份和 SHA-256 校验清单 |
@@ -472,6 +478,8 @@ py -3.14 -X utf8 -u tests/preflight.py
 py -3.14 -X utf8 -u tests/phone.py
 py -3.14 -X utf8 -u tests/performance.py
 py -3.14 -X utf8 -u tests/hall_api.py
+py -3.14 -X utf8 -u tests/hall_covers.py
+py -3.14 -X utf8 -u tests/scene_delete.py
 py -3.14 -X utf8 -u tests/scene_picker.py
 py -3.14 -X utf8 -u tests/hall.py
 py -3.14 -X utf8 -u tests/hall_camera.py
@@ -502,6 +510,8 @@ py -3.14 -X utf8 -u tests/browsers.py edge
 ```
 
 可选的跨引擎验证可将 `PLAYWRIGHT_BROWSERS_PATH` 指向独立的 `.test-browsers` 目录，执行 `py -3.14 -m playwright install firefox webkit`，再运行不带参数的 `tests/browsers.py`。`tests/phone.py` 可另传含 Python 3.12 版 `zxing-cpp` 的测试目录，用独立解码器验证地址。两者都不属于播放端依赖。
+
+构建本轮免安装包后，运行 `py -3.14 -X utf8 -u tests/player_update.py .test-portable/版本目录`。脚本在隔离目录模拟 GitHub 附件校验、备份、更新和再次检查，使用 8846 端口并短暂打开 Edge 全屏。
 
 `clocktest.py` 等待真实的 5 分钟接管结束。`soak.py` 至少运行 30 分钟，在测试目录写入 `samples.json`。`watchdog.py` 仅在隔离实例上模拟服务崩溃。测试使用随机账号和虚构素材。
 

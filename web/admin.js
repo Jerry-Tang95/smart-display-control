@@ -696,6 +696,7 @@ function scenes(filters) {
           btn("复制", "copy", s.id) +
           btn("预览", "previewScene", s.id) +
           (s.enabled ? switchButton("立即切换", s, "primary") : "") +
+          btn("删除", "deleteScene", s.id, "danger") +
           "</div></div></article>",
       )
       .join("") +
@@ -1053,8 +1054,8 @@ function logs() {
       .join("") +
     "</div>";
 }
-async function remove(resource, id, revision = "") {
-  if (!confirm("确认删除？")) return;
+async function remove(resource, id, revision = "", message = "确认删除？") {
+  if (!confirm(message)) return;
   await api(resource + "/" + id + (revision ? "?revision=" + revision : ""), null, "DELETE");
   await reload();
   toast("已删除");
@@ -1090,6 +1091,11 @@ const actions = {
   account,
   copy: id => openScene(id, "copy"),
   deleteMedia: (id) => remove("media", id),
+  deleteScene: (id) => {
+    const scene = find(catalog.scenes, id);
+    return remove("scenes", id, scene.revision,
+      `确认删除场景「${scene.name}」及其播放清单？素材库、背景音乐和展厅资料会保留。`);
+  },
   deletePlan: (id) => remove("schedules", id, find(catalog.plans, id).revision),
   togglePlan: async (id) => {
     const plan = find(catalog.plans, id);

@@ -24,6 +24,32 @@ def sha256(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+def update_script():
+    # A single file also works as a drop-in for an existing v2.1.0 player.
+    header = r"""@echo off
+setlocal
+cd /d "%~dp0" || exit /b 1
+if not exist "runtime\python.exe" (
+  echo Place Update.cmd next to Start.cmd in the player folder.
+  pause
+  exit /b 1
+)
+set "work=..\.update-%random%-%random%"
+set "runner=import sys,pathlib; p=pathlib.Path(sys.argv[1]); exec(compile(p.read_text(encoding='utf8').split('\n# Python updater\n',1)[1],str(p),'exec'),dict(__file__=str(p),__name__='__main__'))"
+"runtime\python.exe" -B -X utf8 -c "%runner%" "%~f0" "%work%" || exit /b 1
+"%work%\runtime\python.exe" -B -X utf8 "%work%\worker.py" "%~f0"
+set "result=%errorlevel%"
+(
+  if "%result%"=="0" if exist "%work%\new\Update.cmd" move /y "%work%\new\Update.cmd" "Update.cmd" >nul
+  "runtime\python.exe" -B -X utf8 -c "import pathlib,shutil,sys; p=pathlib.Path(sys.argv[1]).resolve(); assert p.parent==pathlib.Path.cwd().parent and p.name.startswith('.update-') and (p/'worker.py').is_file(); shutil.rmtree(p)" "%work%"
+  if not defined DISPLAY_UPDATE_TEST pause
+  exit /b %result%
+)
+# Python updater
+"""
+    return (header.replace("\n", "\r\n") + (HERE / "update.py").read_text(encoding="utf8")).encode("utf8")
+
+
 def dependencies(cache):
     archive = cache / PYTHON_ZIP
     if not archive.exists():
@@ -56,7 +82,7 @@ def dependencies(cache):
 
 def player(folder, archive, wheels, sqlite, with_local_brand=False):
     for name in ("run.py", "server.py", "scheduler.py", "storage.py", "diagnostics.py",
-                 "archives.py", "sqlite_runtime.py", "seed.py", "requirements.txt"):
+                 "archives.py", "covers.py", "sqlite_runtime.py", "seed.py", "requirements.txt"):
         shutil.copyfile(ROOT / name, folder / name)
     for name in ("web", "demo", "migrations"):
         shutil.copytree(
@@ -71,6 +97,7 @@ def player(folder, archive, wheels, sqlite, with_local_brand=False):
         shutil.copyfile(ROOT / mark, folder / mark)
     for name in ("Start.cmd", "Start-LAN.cmd", "Open-Admin.cmd", "Stop.cmd", "launcher.py"):
         shutil.copyfile(HERE / name, folder / name)
+    (folder / "Update.cmd").write_bytes(update_script())
     shutil.copyfile(HERE / "Player.md", folder / "README.md")
     (folder / "licenses").mkdir()
     for name in ("COPYING.GPLv2", "COPYING.GPLv3", "COPYING.LGPLv2.1", "COPYING.LGPLv3"):

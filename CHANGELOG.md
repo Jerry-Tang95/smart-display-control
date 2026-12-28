@@ -1,5 +1,11 @@
 # 更新日志
 
+## 待发布
+
+- Windows 免安装包新增 `Update.cmd`，双击检查 GitHub 最新正式版，自动校验附件、备份、更新并恢复播放状态。保留本机素材、配置、院标和自定义启动脚本。
+- 展厅项目、案例等资料的图片和视频封面使用最长边 1920 像素的高清缩略图。服务启动后在后台补生成旧素材的封面，保留原件、原关联和素材库的小图。
+- 管理员可在场景管理中删除场景及播放清单。已关联的计划（含停用）、当前播放、默认和待机场景须先解除引用。素材和音乐保留。
+
 ## v2.1.0 · 展厅查找、手机跳播与全天排期
 
 2026-12-27　[Windows x64 免安装包](https://github.com/Jerry-Tang95/smart-display-control/releases/download/v2.1.0/SmartDisplay-Player-Windows-x64.zip) · [GitHub Release](https://github.com/Jerry-Tang95/smart-display-control/releases/tag/v2.1.0) · [对比 v2.0.0](https://github.com/Jerry-Tang95/smart-display-control/compare/v2.0.0...v2.1.0)
