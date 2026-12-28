@@ -1,5 +1,16 @@
 # 本机验收记录
 
+## v2.2.0 公开版
+
+2026-12-28 在 Windows x64 上使用独立数据目录、回环端口和虚构资料验证。公开 ZIP 包含 1,604 个文件，共 80,865,022 字节，SHA-256 为 `16789c987b776ff5800b3e29ea51dfa64e2810b1d0578dd2764cc7d3c62dc30e`。核对了程序、依赖、内置资源和 `Update.cmd`，公开包未包含院方私有标识或运行数据。
+
+- **旧版升级**　使用与 GitHub 附件校验值相同的 v2.1.0 公开包。在 8846 端口建立虚构账号、场景、排期、项目与案例，用本地候选 ZIP 模拟发布附件。运行 `Update.cmd` 后检查自动备份、原账号登录、素材字节、配对、场景、计划、展厅资料、独立标识、自定义启动脚本、原端口及大屏回报。校验错误时服务继续运行，已是最新版本时不再备份或重启。
+- **展厅**　旧库自动补图，图片与视频原件及关联保持一致。竖图封面由 152 × 270 提升到 1080 × 1920，视频封面为 1280 × 720。另验证了带黑场片头的视频、4K 图像缩小和小图原尺寸保留。
+- **场景删除**　实测管理员手机端取消与确认、过期版本拒绝、权限隔离、当前播放和默认及待机场景保护、启用和停用计划引用保护。删除后核对清单清理、保留素材及音乐、筛选条件和播放连续性。
+- **免安装包**　8781 端口实际 Edge 全屏验证首次启动、登录、配对、医生与三维导览、音视频播放、停止与再次启动。回归还覆盖手机控制、草稿发布、备份恢复和 40 轮连续接待。实体触屏、现场网络和音响仍需在实际设备上确认。
+
+[发布说明](https://github.com/Jerry-Tang95/smart-display-control/releases/tag/v2.2.0) · [更新脚本](https://raw.githubusercontent.com/Jerry-Tang95/smart-display-control/v2.2.0/portable/Update.cmd) · [Windows 免安装包](https://github.com/Jerry-Tang95/smart-display-control/releases/download/v2.2.0/SmartDisplay-Player-Windows-x64.zip)
+
 ## v2.1.0 公开版
 
 2026-12-27 验证 [Windows x64 公开包](https://github.com/Jerry-Tang95/smart-display-control/releases/download/v2.1.0/SmartDisplay-Player-Windows-x64.zip)。程序代码对应 `54586c7`，性能对照基线为 `a3257c3`。Windows 11 x64，源码运行在 Python 3.12.8，免安装包内为 Python 3.12.10，项目 SQLite 均为 3.55.0。测试使用 Python 3.14.4、Playwright 1.58.0 和本机 Edge 159.0.4402.78。所有自动化使用独立目录、回环端口及虚构内容。未使用实体摄像头或院方正式业务数据。

@@ -1,10 +1,24 @@
 # 更新日志
 
-## 待发布
+## v2.2.0 · 一键更新、展厅高清封面与场景删除
+
+2026-12-28　[Windows x64 免安装包](https://github.com/Jerry-Tang95/smart-display-control/releases/download/v2.2.0/SmartDisplay-Player-Windows-x64.zip) · [GitHub Release](https://github.com/Jerry-Tang95/smart-display-control/releases/tag/v2.2.0) · [对比 v2.1.0](https://github.com/Jerry-Tang95/smart-display-control/compare/v2.1.0...v2.2.0)
+
+**从 v2.1.0 更新**　[下载 Update.cmd](https://raw.githubusercontent.com/Jerry-Tang95/smart-display-control/v2.2.0/portable/Update.cmd)，放在原播放器的 `Start.cmd` 同一目录。播放电脑能访问 GitHub 时，双击检查并升级。请安排在非接待时段，更新会短暂停播。升级后刷新后台，重新进入展厅查看高清封面。
 
 - Windows 免安装包新增 `Update.cmd`，双击检查 GitHub 最新正式版，自动校验附件、备份、更新并恢复播放状态。保留本机素材、配置、院标和自定义启动脚本。
 - 展厅项目、案例等资料的图片和视频封面使用最长边 1920 像素的高清缩略图。服务启动后在后台补生成旧素材的封面，保留原件、原关联和素材库的小图。
 - 管理员可在场景管理中删除场景及播放清单。已关联的计划（含停用）、当前播放、默认和待机场景须先解除引用。素材和音乐保留。
+
+### 下载校验
+
+`SmartDisplay-Player-Windows-x64.zip` 共 80,865,022 字节。用 PowerShell 运行 `Get-FileHash .\SmartDisplay-Player-Windows-x64.zip -Algorithm SHA256` 核对。
+
+```text
+16789c987b776ff5800b3e29ea51dfa64e2810b1d0578dd2764cc7d3c62dc30e
+```
+
+[播放端说明](portable/Player.md) · [公开包验收](ACCEPTANCE.md#v220-公开版)
 
 ## v2.1.0 · 展厅查找、手机跳播与全天排期
 

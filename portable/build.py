@@ -97,7 +97,10 @@ def player(folder, archive, wheels, sqlite, with_local_brand=False):
         shutil.copyfile(ROOT / mark, folder / mark)
     for name in ("Start.cmd", "Start-LAN.cmd", "Open-Admin.cmd", "Stop.cmd", "launcher.py"):
         shutil.copyfile(HERE / name, folder / name)
-    (folder / "Update.cmd").write_bytes(update_script())
+    updater = update_script()
+    if (HERE / "Update.cmd").read_bytes() != updater:
+        raise RuntimeError("Regenerate portable/Update.cmd from update_script() before release.")
+    (folder / "Update.cmd").write_bytes(updater)
     shutil.copyfile(HERE / "Player.md", folder / "README.md")
     (folder / "licenses").mkdir()
     for name in ("COPYING.GPLv2", "COPYING.GPLv3", "COPYING.LGPLv2.1", "COPYING.LGPLv3"):

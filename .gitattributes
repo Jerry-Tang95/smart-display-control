@@ -7,3 +7,5 @@
 /web/hall/art/*.webp binary
 /demo/guangda/*.jpg binary
 /demo/guangda/*.mp4 binary
+# The public drop-in must preserve the batch header's CRLF bytes.
+/portable/Update.cmd -diff -text linguist-generated=true

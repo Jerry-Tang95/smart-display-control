@@ -1,8 +1,8 @@
 # 广大医院互动展厅与播控系统
 
-**Smart Display Control · v2.1.0**　[下载 Windows x64 免安装包](https://github.com/Jerry-Tang95/smart-display-control/releases/download/v2.1.0/SmartDisplay-Player-Windows-x64.zip)　·　[版本说明](https://github.com/Jerry-Tang95/smart-display-control/releases/tag/v2.1.0)　·　[更新日志](CHANGELOG.md)
+**Smart Display Control · v2.2.0**　[下载 Windows x64 免安装包](https://github.com/Jerry-Tang95/smart-display-control/releases/download/v2.2.0/SmartDisplay-Player-Windows-x64.zip)　·　[版本说明](https://github.com/Jerry-Tang95/smart-display-control/releases/tag/v2.2.0)　·　[更新日志](CHANGELOG.md)
 
-> **v2.1.0 新功能**　大屏可跨四栏查找资料，手机可先预览再跳播。新增全天排期预览、场景批量编辑、上传重试、播放自检和备份补回。[评审与性能实测](REVIEW.md) · [播放端使用说明](portable/Player.md)
+> **已有 v2.1.0 播放器**　[下载 Update.cmd](https://raw.githubusercontent.com/Jerry-Tang95/smart-display-control/v2.2.0/portable/Update.cmd)，放到原播放器的 `Start.cmd` 旁边，双击即可更新。新版会自动补生成展厅高清封面，管理员可在场景管理中删除场景。[操作说明](portable/Player.md#一键更新)
 
 候诊时，大屏按计划轮播。顾客轻触屏幕，在人像上拖动光圈，就能从感兴趣的部位找到**案例、项目和医生**，也可以翻阅医院介绍。工作人员在手机上选中一条资料，大屏立即打开详情。结束体验后，系统清空本轮收藏和面诊问题，回到轮播。
 
@@ -10,7 +10,7 @@
 
 **一台 Windows 电脑即可运行。** 播放端与本地服务装在同一个包里，配合 Microsoft Edge 使用。支持横竖屏、触摸和鼠标，无需摄像头也能浏览全部四个栏目。手机或办公电脑通过局域网浏览器协助导览，部署后可以离线使用。
 
-> **首次体验**　[下载 ZIP](https://github.com/Jerry-Tang95/smart-display-control/releases/download/v2.1.0/SmartDisplay-Player-Windows-x64.zip)，完整解压后双击 `Start.cmd` 打开全屏展厅，双击 `Open-Admin.cmd` 进入后台。已有数据请先看[升级步骤](#从旧版升级)，再启动新包。
+> **首次体验**　[下载 ZIP](https://github.com/Jerry-Tang95/smart-display-control/releases/download/v2.2.0/SmartDisplay-Player-Windows-x64.zip)，完整解压后双击 `Start.cmd` 打开全屏展厅，双击 `Open-Admin.cmd` 进入后台。已有播放器请先看[一键更新](#一键更新)或[离线升级](#从旧版升级)。
 
 [互动展厅](#互动展厅) · [手机导览](#手机控制) · [安装与升级](#windows-免安装包) · [源码部署](#首次安装) · [素材与场景](#素材与场景) · [播放计划](#播放计划) · [部署与维护](#部署与维护) · [故障排查](#故障排查) · [验收与开发](#验收与开发)
 
@@ -90,7 +90,7 @@
 
 ## Windows 免安装包
 
-下载 [SmartDisplay-Player-Windows-x64.zip](https://github.com/Jerry-Tang95/smart-display-control/releases/download/v2.1.0/SmartDisplay-Player-Windows-x64.zip)，在连接触屏的电脑上完整解压到可写目录。包内含 Python 3.12.10 和依赖，电脑需有 Microsoft Edge。双击 `Start.cmd` 启动本机服务和全屏播放。GitHub 自动生成的 `Source code` 压缩包用于[源码部署](#首次安装)。
+下载 [SmartDisplay-Player-Windows-x64.zip](https://github.com/Jerry-Tang95/smart-display-control/releases/download/v2.2.0/SmartDisplay-Player-Windows-x64.zip)，在连接触屏的电脑上完整解压到可写目录。包内含 Python 3.12.10 和依赖，电脑需有 Microsoft Edge。双击 `Start.cmd` 启动本机服务和全屏播放。GitHub 自动生成的 `Source code` 压缩包用于[源码部署](#首次安装)。
 
 1. **首次设置**　播放电脑启动后双击 `Open-Admin.cmd`，用本机 `data/setup.txt` 中的一次性初始化码创建管理员。实际素材和数据库都保存在播放电脑。
 2. **允许内网控制**　经企业 IT 批准后，先双击 `Stop.cmd`，再运行 `Start-LAN.cmd` 并填写播放电脑的内网 IPv4。
@@ -103,18 +103,18 @@
 
 ### 一键更新
 
-包含 `Update.cmd` 的播放包可在现场电脑上双击检查 GitHub Releases 正式版。已有最新版时直接结束。发现新版后，工具会校验下载、备份并更新程序，保留原数据、院标及自定义启动脚本。使用前请确认电脑能访问 GitHub，且同级目录有足够空间备份整套播放器。详情见[播放端说明](portable/Player.md#一键更新)。当前 v2.1.0 发布包可单独添加更新脚本。
+包含 `Update.cmd` 的播放包可在现场电脑上双击检查 GitHub Releases 正式版。已有最新版时直接结束。发现新版后，工具会校验下载、备份并更新程序，保留原数据、院标及自定义启动脚本。使用前请确认电脑能访问 GitHub，且同级目录有足够空间备份整套播放器。详情见[播放端说明](portable/Player.md#一键更新)。首次从 v2.1.0 更新时请[下载最新 Update.cmd](https://raw.githubusercontent.com/Jerry-Tang95/smart-display-control/v2.2.0/portable/Update.cmd)，放到原播放器的 `Start.cmd` 旁边。
 
 ### 从旧版升级
 
-**首次启动 v2.1.0 会把旧数据库升级到版本 3。** 请保留旧版程序和升级前的数据副本。需要回退时，两者一起恢复，避免用旧程序打开升级后的数据库。
+**v2.2.0 沿用数据库版本 3。** 从旧版离线升级时，请保留旧版程序和升级前的数据副本。需要回退时，两者一起恢复。
 
 1. 旧版先在“系统设置”中备份，记下原来的启动方式，双击旧版 `Stop.cmd`。确认服务和专用 Edge 窗口都已关闭，保留旧目录用于回退。
 2. 把新版解压到**新目录**。首次启动前，将旧版完整的 `data` 复制到新版 `SmartDisplay-Player` 中，与 `Start.cmd` 同级。院内电脑如有获准使用的 `web/hall/wordmark.png`，请另行复制到新版相同位置。公开包不附带该文件。
 3. 按原方式运行 `Start.cmd` 或 `Start-LAN.cmd`。局域网模式需要重新输入获准的内网地址。刷新手机与办公电脑的后台页面，用原账号核对素材、场景、计划和实际播放。
 4. 从 v1.1.0 升级会保留原轮播。管理员核对资料后，在[互动展厅管理](screenshots/page-8.png)勾选“在自动轮播时显示触屏入口”并发布。摄像头另行开启。
 
-[播放端说明](portable/Player.md) · [构建脚本](portable/build.py) · [下载校验与更新日志](CHANGELOG.md) · [免安装包验收记录](ACCEPTANCE.md#v210-公开版)
+[播放端说明](portable/Player.md) · [构建脚本](portable/build.py) · [下载校验与更新日志](CHANGELOG.md) · [免安装包验收记录](ACCEPTANCE.md#v220-公开版)
 
 ## 首次安装
 
@@ -433,7 +433,7 @@ $env:DISPLAY_QUOTA_MB = '20480'
 
 展厅在 8 种视口下验证，包含横屏、竖屏、模拟触控和关闭 WebGL 的情况。连续模拟 40 轮接待，覆盖手机点选、虚拟摄像头、三维观察和退出清理。另测 100 张资料卡、每张 12 份素材的目录。
 
-v2.1.0 完成 40 个脚本的回归。两轮连续播放各 30 分钟，分别记录 382 次和 385 次画面呈现，均为 0 次错误。公开 ZIP 另在 Edge 全屏验证首次启动、配对、医生和三维导览、配乐、视频、重复启动与停止后再次启动。详见[验收报告](ACCEPTANCE.md#v210-公开版)。
+v2.2.0 已验证一键更新、展厅图片和视频封面、场景删除及 Windows 免安装包全屏播放。测试使用独立回环端口和虚构资料。[本轮验收记录](ACCEPTANCE.md#v220-公开版) · [v2.1.0 性能与连续播放记录](ACCEPTANCE.md#v210-公开版)
 
 **现场仍需验证**　实体触屏的多点手势、摄像头光线和安装角度、真实手机 Wi-Fi、企业网络规则、物理电视和 HDMI 音频、开机自启、断电恢复、大型素材库与跨天运行。当前版本仅支持单台终端。
 

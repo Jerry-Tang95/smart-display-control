@@ -49,8 +49,18 @@ def version(tag):
 def installed_version(root):
     heading = (root / "README.md").read_text(encoding="utf-8-sig").splitlines()[0]
     match = re.search(r"\bv\d+\.\d+\.\d+\b", heading)
-    require(match, "请检查播放器目录中的 README.md 版本号")
-    return match.group()
+    if match:
+        return match.group()
+    # Some v2.1.0 installations kept the earlier unversioned player guide.
+    # Identify that build by its application files, never by the guide alone.
+    legacy = {
+        "server.py": "19aa5d8a3f468637a4d1f9c753a4a69a7a3f773443e12698aec3fb08ab0f5f79",
+        "web/admin.js": "5f65b6f440e746b28c7531a157d44d5b9f626fe9126cf360216da35ed6dda5db",
+        "web/hall/app.js": "4efb02b2aae38652be249aca754ea31c06b704f23a3151f3cf669ac42b67760d",
+    }
+    require(all(digest(root / path) == value for path, value in legacy.items()),
+            "无法核对已安装的版本，请检查播放器目录中的 README.md")
+    return "v2.1.0"
 
 
 def latest():
