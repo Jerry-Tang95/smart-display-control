@@ -1,5 +1,24 @@
 # 更新日志
 
+## v2.3.0 · 素材多选与文件夹批量清理
+
+2026-12-28　[Windows x64 免安装包](https://github.com/Jerry-Tang95/smart-display-control/releases/download/v2.3.0/SmartDisplay-Player-Windows-x64.zip) · [GitHub Release](https://github.com/Jerry-Tang95/smart-display-control/releases/tag/v2.3.0) · [对比 v2.2.0](https://github.com/Jerry-Tang95/smart-display-control/compare/v2.2.0...v2.3.0)
+
+- 管理员可在“素材管理”勾选多份素材，或筛选文件夹后使用“全选当前结果”。搜索词和类型筛选会影响选中范围。确认前可取消。
+- 提交时重新核对当前播放、场景（包括停用场景）、展厅草稿和已发布资料。跳过正在使用的素材，列出引用位置。已停用且无引用的素材可清理。
+- 删除成功后同步清理素材文件、普通缩略图和高清封面。结果窗口单独列出未能清理的文件。
+- 已有 v2.2.0 的播放电脑可直接双击原目录的 `Update.cmd`。一键更新会自动备份并保留数据、院标与自定义启动脚本。请安排在非接待时段。
+
+### 下载校验
+
+`SmartDisplay-Player-Windows-x64.zip` 共 80,866,450 字节。用 PowerShell 运行 `Get-FileHash .\SmartDisplay-Player-Windows-x64.zip -Algorithm SHA256` 核对。
+
+```text
+23d605b8151b1af00096d76af9c9d6d2b32fa07fc4436a047931a05d194d4f6b
+```
+
+[操作说明](README.md#批量删除素材) · [验收记录](ACCEPTANCE.md#v230-公开版) · [更新脚本](https://raw.githubusercontent.com/Jerry-Tang95/smart-display-control/v2.3.0/portable/Update.cmd)
+
 ## v2.2.0 · 一键更新、展厅高清封面与场景删除
 
 2026-12-28　[Windows x64 免安装包](https://github.com/Jerry-Tang95/smart-display-control/releases/download/v2.2.0/SmartDisplay-Player-Windows-x64.zip) · [GitHub Release](https://github.com/Jerry-Tang95/smart-display-control/releases/tag/v2.2.0) · [对比 v2.1.0](https://github.com/Jerry-Tang95/smart-display-control/compare/v2.1.0...v2.2.0)
