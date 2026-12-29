@@ -1,6 +1,7 @@
 """Run on Windows against freshly built ZIPs, using a separate Edge profile and port."""
 
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -89,6 +90,10 @@ def test_player(player):
         try:
             run_cmd(player, "Start.cmd")
             assert page.goto(BASE + "/admin").ok
+            guide = (player / "README.md").read_text(encoding="utf-8-sig").splitlines()[0]
+            edition = "光影展厅 " + re.search(r"\bv\d+\.\d+\.\d+\b", guide)[0]
+            assert page.title() == f"广大医院 · {edition} · 播控中心"
+            assert page.locator("#login .edition").inner_text() == edition
             mark = player / "web/hall/wordmark.png"
             if mark.is_file():
                 assert mark.read_bytes() == (ROOT / "web/hall/wordmark.png").read_bytes()
@@ -106,6 +111,8 @@ def test_player(player):
                 page.fill(f"[name={name}]", value)
             page.click("form button")
             page.wait_for_selector(".cards")
+            assert page.locator("#sidebar .brand small").inner_text() == edition
+            print("Packaged login, sidebar and title follow the installed release PASS")
             assert not (data / "setup.txt").exists()
 
             def status():

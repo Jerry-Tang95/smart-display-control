@@ -1,3 +1,4 @@
+import re
 import sys
 from datetime import datetime
 
@@ -10,6 +11,12 @@ from scheduler import CST
 
 def forms(lab):
     page = login(lab)
+    heading = (ROOT / "portable/Player.md").read_text(encoding="utf-8-sig").splitlines()[0]
+    version = re.search(r"\bv\d+\.\d+\.\d+\b", heading)[0]
+    edition = "光影展厅 " + version
+    assert page.title() == f"广大医院 · {edition} · 播控中心"
+    assert page.locator("#sidebar .brand small").inner_text() == edition
+    assert lab.admin.get("/").body() == lab.admin.get("/admin").body()
     page.set_default_timeout(3500)
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
@@ -120,6 +127,8 @@ def forms(lab):
     page.context.clear_cookies()
     page.evaluate("Promise.allSettled([api('status'),api('catalog'),api('status')])")
     page.locator("#login form").wait_for()
+    assert page.locator("#login .edition").inner_text() == edition
+    print("Admin tab title, sidebar and signed-out label match the player release PASS")
     assert page.evaluate("performance.getEntriesByName(location.origin + '/api/setup').length") == 1
     print("Single initial login and concurrent session expiry PASS")
     assert not errors, errors

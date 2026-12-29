@@ -20,7 +20,7 @@ from pathlib import Path
 import av
 from fastapi import FastAPI, Form, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image, ImageOps
 from starlette.exceptions import HTTPException
@@ -829,12 +829,30 @@ def check_upload(request):
         user(db, request, True)
 
 
+def admin_html(root):
+    # The packager copies portable/Player.md to README.md. Use the same
+    # first-line release identifier as Update.cmd, even without a network.
+    guide = root / "portable" / "Player.md"
+    if not guide.is_file():
+        guide = root / "README.md"
+    template = (root / "web" / "admin.html").read_text(encoding="utf-8")
+    try:
+        with guide.open(encoding="utf-8-sig") as source:
+            version = re.search(r"\bv[0-9]+\.[0-9]+\.[0-9]+\b", source.readline())
+    except (OSError, UnicodeError):
+        version = None
+    return template.replace("光影展厅", f"光影展厅 {version[0]}") if version else template
+
+
 @app.get("/")
 @app.get("/admin")
+def admin_page():
+    return HTMLResponse(admin_html(ROOT))
+
+
 @app.get("/display")
-def page(request: Request):
-    name = "display" if request.url.path == "/display" else "admin"
-    return FileResponse(ROOT / "web" / (name + ".html"))
+def display_page():
+    return FileResponse(ROOT / "web" / "display.html")
 
 
 def number(value, low, high):

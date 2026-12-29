@@ -190,7 +190,7 @@ async function login() {
     <div id="login">
       <div class="brand-mark">广大医院</div>
       <div class="welcome-title">
-        <span class="edition">光影展厅 2.0</span>
+        <span class="edition">${esc($("#sidebar .brand small").textContent)}</span>
         <h1>${setup ? "创建管理员" : "登录播控中心"}</h1>
       </div>
       <form>` +
