@@ -1,5 +1,23 @@
 # 更新日志
 
+## v2.4.0 · 场景素材库预览与多选
+
+2026-12-29　[Windows x64 免安装包](https://github.com/Jerry-Tang95/smart-display-control/releases/download/v2.4.0/SmartDisplay-Player-Windows-x64.zip) · [GitHub Release](https://github.com/Jerry-Tang95/smart-display-control/releases/tag/v2.4.0) · [对比 v2.3.0](https://github.com/Jerry-Tang95/smart-display-control/compare/v2.3.0...v2.4.0)
+
+- 在“场景管理 → 编辑 → 从素材库添加”中看封面选素材。点图片可放大，点视频可静音试播、拖动进度。预览只在当前浏览器中播放，不影响大屏。
+- 支持按名称、标签、文件夹和类型查找，勾选“只看未添加”可排除清单中已有的素材。切换文件夹保留选择，按勾选顺序加入清单，支持整批撤销。
+- 清单缩略图可以再次打开核对。保存前保留修改中的场景名称、图片时长和逐条配乐。已上传并启用的素材可直接使用。
+- 沿用数据库版本 3。v2.2.0 和 v2.3.0 可直接双击原目录中的 `Update.cmd`。v2.1.0 首次升级时先把下方的更新脚本放到 `Start.cmd` 旁。更新后刷新后台。
+- 打包时清理已移除的命令行工具对应的安装记录，支持固定 ZIP 时间戳，便于复核发布包校验值。
+
+`SmartDisplay-Player-Windows-x64.zip` 共 80,874,762 字节。用 PowerShell 运行 `Get-FileHash .\SmartDisplay-Player-Windows-x64.zip -Algorithm SHA256` 核对。
+
+```text
+05edd223a4bbe814d80baa7969596fb583e2f3f5644d4a5a28d00000d07a6246
+```
+
+[操作说明](README.md#看画面选素材) · [验收记录](ACCEPTANCE.md#v240-公开版) · [更新脚本](https://raw.githubusercontent.com/Jerry-Tang95/smart-display-control/v2.4.0/portable/Update.cmd)
+
 ## v2.3.0 · 素材多选与文件夹批量清理
 
 2026-12-28　[Windows x64 免安装包](https://github.com/Jerry-Tang95/smart-display-control/releases/download/v2.3.0/SmartDisplay-Player-Windows-x64.zip) · [GitHub Release](https://github.com/Jerry-Tang95/smart-display-control/releases/tag/v2.3.0) · [对比 v2.2.0](https://github.com/Jerry-Tang95/smart-display-control/compare/v2.2.0...v2.3.0)

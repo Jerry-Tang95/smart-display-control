@@ -2,10 +2,12 @@
 
 import argparse
 import hashlib
+import os
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -137,6 +139,13 @@ def player(folder, archive, wheels, sqlite, with_local_brand=False):
         launchers = packages / name
         if launchers.is_dir():
             shutil.rmtree(launchers)
+    # pip records the generated EXEs with build-specific hashes. They are not
+    # shipped, so remove just those rows and leave all installed hashes intact.
+    for record in packages.glob("*.dist-info/RECORD"):
+        rows = record.read_bytes().splitlines(keepends=True)
+        kept = [row for row in rows if not row.startswith((b"../../bin/", b"../../Scripts/"))]
+        if len(kept) != len(rows):
+            record.write_bytes(b"".join(kept))
     subprocess.run(
         [
             str(runtime / "python.exe"),
@@ -153,10 +162,18 @@ def player(folder, archive, wheels, sqlite, with_local_brand=False):
 
 
 def pack(folder, output):
+    # The tagged changelog must already contain the digest when we rebuild it.
+    epoch = os.environ.get("SOURCE_DATE_EPOCH")
+    timestamp = time.gmtime(max(315532800, int(epoch)))[:6] if epoch else None
     with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
         for file in sorted(folder.rglob("*")):
             if file.is_file():
-                archive.write(file, file.relative_to(folder.parent))
+                info = zipfile.ZipInfo.from_file(file, file.relative_to(folder.parent))
+                if timestamp:
+                    info.date_time = timestamp
+                info.compress_type = zipfile.ZIP_DEFLATED
+                with file.open("rb") as src, archive.open(info, "w") as dest:
+                    shutil.copyfileobj(src, dest)
     with zipfile.ZipFile(output) as archive:
         if archive.testzip():
             raise RuntimeError("Corrupt ZIP")

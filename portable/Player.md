@@ -1,10 +1,10 @@
-# 广大医院互动展厅 v2.3.0 · Windows x64 播放端
+# 广大医院互动展厅 v2.4.0 · Windows x64 播放端
 
 请在连接电视的电脑上完整解压到可写目录。要求 Windows 10/11 x64 和本机 Microsoft Edge。包内已包含 Python 3.12.10 与运行依赖，运行时无需安装 Python 或下载依赖。
 
-**已有播放器请使用[一键更新](#一键更新)。** 离线升级请先看[迁移已有项目](#迁移已有项目)，复制数据后再启动新包。v2.3.0 沿用数据库版本 3。
+**已有播放器请使用[一键更新](#一键更新)。** 离线升级请先看[迁移已有项目](#迁移已有项目)，复制数据后再启动新包。v2.4.0 沿用数据库版本 3。
 
-[查看 v2.3.0 版本说明](https://github.com/Jerry-Tang95/smart-display-control/releases/tag/v2.3.0)　·　[下载校验与更新日志](https://github.com/Jerry-Tang95/smart-display-control/blob/v2.3.0/CHANGELOG.md)
+[查看 v2.4.0 版本说明](https://github.com/Jerry-Tang95/smart-display-control/releases/tag/v2.4.0)　·　[下载校验与更新日志](https://github.com/Jerry-Tang95/smart-display-control/blob/v2.4.0/CHANGELOG.md)
 
 ## 首次使用
 
@@ -87,11 +87,11 @@
 
 ## 一键更新
 
-已有 v2.2.0 的电脑直接双击原目录中的 `Update.cmd`。从 v2.1.0 首次更新时，下载[更新脚本](https://raw.githubusercontent.com/Jerry-Tang95/smart-display-control/v2.3.0/portable/Update.cmd)，放在原播放器的 `Start.cmd` 旁边。
+已有 v2.2.0 或 v2.3.0 的电脑直接双击原目录中的 `Update.cmd`。从 v2.1.0 首次更新时，下载[更新脚本](https://raw.githubusercontent.com/Jerry-Tang95/smart-display-control/v2.4.0/portable/Update.cmd)，放在原播放器的 `Start.cmd` 旁边。
 
 在播放电脑的非接待时段双击 `Update.cmd`。播放器需要能访问 GitHub。工具检查正式版本，已有最新版时直接结束。发现新版时先下载并校验公开 ZIP，再暂停播放，自动备份、核对并替换程序。备份在播放器同级的 `SmartDisplay-Player-backups` 内，按时间分目录保存，请预留完整备份所需空间。
 
-原目录中的 `data`、独立院标和 `AutoStart.cmd` 会保留。原服务运行时恢复原端口和局域网设置，原全屏窗口运行时重新打开并检查回报。更新后刷新后台。若工具报告失败，请按窗口提示检查网络、磁盘空间或备份路径。离线更新可用下方的迁移步骤。
+原目录中的 `data`、独立院标和 `AutoStart.cmd` 会保留。原服务运行时恢复原端口和局域网设置，原全屏窗口运行时重新打开并检查回报。更新后刷新后台，进入“场景管理 → 编辑 → 从素材库添加”，即可按图片和视频封面选用原有素材，无需重新导入。若工具报告失败，请按窗口提示检查网络、磁盘空间或备份路径。离线更新可用下方的迁移步骤。
 
 ## 迁移已有项目
 
@@ -102,7 +102,7 @@
 
 ## 第三方组件
 
-互动示例的资料来源、三维模型、本机识别组件及许可见解压目录中的 `web/hall/CREDITS.md`，也可在 [GitHub 上查看](https://github.com/Jerry-Tang95/smart-display-control/blob/v2.3.0/web/hall/CREDITS.md)。相机、三维和触屏功能均不依赖在线服务。
+互动示例的资料来源、三维模型、本机识别组件及许可见解压目录中的 `web/hall/CREDITS.md`，也可在 [GitHub 上查看](https://github.com/Jerry-Tang95/smart-display-control/blob/v2.4.0/web/hall/CREDITS.md)。相机、三维和触屏功能均不依赖在线服务。
 
 [Python 3.12.10](https://www.python.org/downloads/release/python-31210/) 许可证见 `runtime/LICENSE.txt`。Python 依赖与上游随附许可位于 `runtime/packages`，Lucide 许可见 `web/package/LICENSE`。
 

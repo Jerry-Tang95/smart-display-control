@@ -5,6 +5,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import time
 import zipfile
 from pathlib import Path
 
@@ -31,6 +32,14 @@ def unpack(output, dest):
         assert not any(n.lower().startswith(("smartdisplay-player/runtime/packages/bin/",
                                              "smartdisplay-player/runtime/packages/scripts/"))
                        for n in archive.namelist()), "Unexpected build-machine CLI launchers"
+        for name in archive.namelist():
+            if name.endswith(".dist-info/RECORD"):
+                assert not any(row.startswith((b"../../bin/", b"../../Scripts/"))
+                               for row in archive.read(name).splitlines()), name
+        if epoch := os.environ.get("SOURCE_DATE_EPOCH"):
+            # ZIP timestamps have two-second precision.
+            stamp = time.gmtime(max(315532800, int(epoch)) // 2 * 2)[:6]
+            assert all(info.date_time == stamp for info in archive.infolist())
         for name in ("COPYING.GPLv2", "COPYING.GPLv3", "COPYING.LGPLv2.1", "COPYING.LGPLv3"):
             assert archive.read("SmartDisplay-Player/licenses/" + name) == (ROOT / "portable/licenses" / name).read_bytes()
         assert archive.read("SmartDisplay-Player/README.md") == (ROOT / "portable/Player.md").read_bytes()
