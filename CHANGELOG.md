@@ -2,16 +2,20 @@
 
 ## v2.5.0 · 互动展厅医生档案与院内离线更新
 
-2026-12-29　本机离线交付。未发布至 GitHub。
+2026-12-29　[Windows x64 免安装包](https://github.com/Jerry-Tang95/smart-display-control/releases/download/v2.5.0/SmartDisplay-Player-Windows-x64.zip) · [GitHub Release](https://github.com/Jerry-Tang95/smart-display-control/releases/tag/v2.5.0) · [对比 v2.4.0](https://github.com/Jerry-Tang95/smart-display-control/compare/v2.4.0...v2.5.0)
 
 - 新增医生档案，支持上传和更换照片、调整构图、维护专业资历、特色项目及面诊问题。可单独预览、排序和停用医生。普通资料原有的 100 个位置保留，另增 30 个医生档案位置。
 - 展厅中的医生主页与特色项目双向跳转，手机导览与大屏共用同一个发布版本及顺序。仅管理员能预览未发布的内容。
 - 院内离线更新包单独携带经院方提供的资料，在已初始化的旧播放器上先完整备份并校验。新增内容进入草稿，不改原有播放场景、计划或已发布展厅，同名医生跳过。导入后校验原数据，失败回退。
-- 继续使用数据库版本 3。下列 SHA-256 仅用于构建时核验不含院内资料和院标的 Windows x64 程序 ZIP，院内更新包另行校验。
+- 公开版沿用数据库版本 3，仅提供虚构示例。v2.2.0 至 v2.4.0 可直接双击原播放器内的 `Update.cmd`。如需导入院内资料，请直接使用专用离线包，同版不会重复执行更新。
+
+公开版 `SmartDisplay-Player-Windows-x64.zip` 共 80,892,461 字节。用 PowerShell 运行 `Get-FileHash .\SmartDisplay-Player-Windows-x64.zip -Algorithm SHA256` 核对。
 
 ```
 a41d80bb1ee3dd27d93842d4ec6532f0333dd3a41fb80fdcaf5ef38cb0eab2b7
 ```
+
+[升级说明](README.md#一键更新) · [验收记录](ACCEPTANCE.md#v250-公开版) · [更新脚本](https://raw.githubusercontent.com/Jerry-Tang95/smart-display-control/v2.5.0/portable/Update.cmd)
 
 ## v2.4.0 · 场景素材库预览与多选
 
