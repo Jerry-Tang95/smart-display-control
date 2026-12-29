@@ -20,15 +20,15 @@ from player_update import run
 from scene_media import card
 from support import EDGE, ROOT
 from update import ARCHIVE, digest
+from offline.build import TARGET, PREVIOUS as SUPPORTED
 
 PORT = 8853
 URL = f"http://127.0.0.1:{PORT}"
-TARGET = "v2.5.0"
 ZIP = f"SmartDisplay-Offline-{TARGET}.zip"
 PRIVATE = f"SmartDisplay-Offline-{TARGET}-Clinic.zip"
-BASE = ROOT / ".test-offline-250"
+BASE = ROOT / (".test-offline-" + TARGET[1:].replace(".", ""))
 RELEASES = ROOT / ".test-portable"
-PREVIOUS = ("v2.4.0", "v2.3.0", "v2.2.0", "v2.1.0")
+PREVIOUS = tuple(reversed(SUPPORTED))
 
 
 def install(kit, player, answer="Y", expected=0):
@@ -168,6 +168,9 @@ def verify_draft(original, updated, before, after, data, photos):
 def check(base, tag, kit_zip, *, simulate_failure=False):
     with zipfile.ZipFile(kit_zip) as kit:
         assert not kit.testzip()
+        assert TARGET in kit.read(kit_zip.stem + "/离线更新.cmd").decode("utf8")
+        guide = kit.read(kit_zip.stem + "/使用说明.txt").decode("utf-8-sig")
+        assert TARGET in guide and tag in guide
         kit.extractall(base)
     kit = base / kit_zip.stem
     photos = expected_photos(kit)

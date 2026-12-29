@@ -1,5 +1,21 @@
 # 更新日志
 
+## v2.5.1 · 播控中心显示实际程序版本
+
+2026-12-29　[Windows x64 免安装包](https://github.com/Jerry-Tang95/smart-display-control/releases/download/v2.5.1/SmartDisplay-Player-Windows-x64.zip) · [GitHub Release](https://github.com/Jerry-Tang95/smart-display-control/releases/tag/v2.5.1) · [对比 v2.5.0](https://github.com/Jerry-Tang95/smart-display-control/compare/v2.5.0...v2.5.1)
+
+- 修正播控中心一直显示“光影展厅 2.0”的问题。侧栏、登录页和浏览器标签页统一使用本机播放器的版本号。版本说明缺失或格式不符时仅显示“光影展厅”。
+- v2.5.0 及已使用版本显示补丁的播放器均可直接升级。先保存编辑内容，双击原目录的 `Update.cmd`，升级后按 `Ctrl+F5` 刷新。手机重新打开管理页。
+- 沿用数据库版本 3，保留原素材、账号、配对、场景、计划、院标和展厅草稿。更新程序不会发布草稿。公开包仅含虚构示例。
+
+公开版 `SmartDisplay-Player-Windows-x64.zip` 共 80,892,915 字节。用 PowerShell 运行 `Get-FileHash .\SmartDisplay-Player-Windows-x64.zip -Algorithm SHA256` 核对。
+
+```text
+ca9207bfd9c695095ba6f48f58a148d1937f851e16d3b90b2ea8ba36854acbef
+```
+
+[升级说明](README.md#一键更新) · [验收记录](ACCEPTANCE.md#v251-公开版) · [更新脚本](https://raw.githubusercontent.com/Jerry-Tang95/smart-display-control/v2.5.1/portable/Update.cmd)
+
 ## v2.5.0 · 互动展厅医生档案与院内离线更新
 
 2026-12-29　[Windows x64 免安装包](https://github.com/Jerry-Tang95/smart-display-control/releases/download/v2.5.0/SmartDisplay-Player-Windows-x64.zip) · [GitHub Release](https://github.com/Jerry-Tang95/smart-display-control/releases/tag/v2.5.0) · [对比 v2.4.0](https://github.com/Jerry-Tang95/smart-display-control/compare/v2.4.0...v2.5.0)

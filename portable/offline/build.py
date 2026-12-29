@@ -11,8 +11,10 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 ARCHIVE = "SmartDisplay-Player-Windows-x64.zip"
-VERSIONS = ("v2.1.0", "v2.2.0", "v2.3.0", "v2.4.0", "v2.5.0")
-TARGET = VERSIONS[-1]
+PREVIOUS = ("v2.1.0", "v2.2.0", "v2.3.0", "v2.4.0", "v2.5.0")
+HEADING = (HERE.parent / "Player.md").read_text(encoding="utf-8-sig").splitlines()[0]
+TARGET, = re.findall(r"\bv\d+\.\d+\.\d+\b", HEADING)
+VERSIONS = (*PREVIOUS, TARGET)
 KIT = f"SmartDisplay-Offline-{TARGET}"
 
 
@@ -87,6 +89,7 @@ def build(releases, output, doctors=None):
         patch = {name: release.read("SmartDisplay-Player/" + name) for name in delta}
     kit = KIT
     guide = (HERE / "guide.txt").read_text(encoding="utf8")
+    guide = guide.replace("@TARGET@", TARGET).replace("@SUPPORTED@", "、".join(versions))
     if doctors is not None:
         kit += "-Clinic"
         patch["doctors.zip"], manifest["doctors"] = doctor_pack(doctors)
@@ -99,7 +102,7 @@ def build(releases, output, doctors=None):
     payload = archive(patch)
     worker = (HERE / "install.py").read_bytes().replace(b"@PAYLOAD_SHA256@", sha(payload).encode())
     helper = (HERE.parent / "update.py").read_bytes()
-    cmd = (HERE / "OfflineUpdate.cmd").read_text(encoding="utf8")
+    cmd = (HERE / "OfflineUpdate.cmd").read_text(encoding="utf8").replace("@TARGET@", TARGET)
     for marker, checksum in (("PYTHON", target["runtime/python.exe"]), ("WORKER", sha(worker)),
                              ("HELPER", sha(helper)), ("PAYLOAD", sha(payload))):
         cmd = cmd.replace("@" + marker + "_SHA256@", checksum)

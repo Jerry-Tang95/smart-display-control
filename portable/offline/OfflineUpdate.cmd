@@ -1,10 +1,10 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
 chcp 65001 >nul
-title Smart Display - v2.5.0
+title Smart Display - @TARGET@
 set "SD_OFFLINE_FILES=%~dp0files"
 set "SD_OFFLINE_START=%~1"
-echo 广大医院互动展厅   离线更新至 v2.5.0
+echo 广大医院互动展厅   离线更新至 @TARGET@
 echo 请选择原播放器目录中的 Start.cmd 文件。仅选择文件，不会执行启动脚本。
 echo.
 "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -STA -Command ^
