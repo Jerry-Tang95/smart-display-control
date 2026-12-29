@@ -4,6 +4,12 @@
 
 `tools/welcome.html` 和 `tools/render-welcome.py` 使用这些图排版。横屏 1600 × 900 欢迎画面与短片在 `demo/guangda/`，竖屏 1080 × 1920 海报在 `web/hall/portrait/`。未使用患者或真实医生照片。
 
+## 院内横屏轮播素材
+
+本批轮播图为独立的院内素材，不随播放器分发。节日祝福、日常迎送、领导巡查、走进广大、项目介绍、专场活动、设备科普、候诊指引、面诊准备、互动展厅、学术会议和岭南四季共 12 类，每类 20 幅。使用内置 `image_gen` 分别生成无字主视觉，在本机按 1920 × 1080 横屏排版，通过 `brand.js` 加入本地标识。生成的城市、空间、设备和模型仅作示意，未使用患者资料。
+
+逐图提示词与文案依据随本机交付说明保存。另行授权的医生介绍使用院方原照，仅供院内审核，单独存放。原照、带标成片、选片册和离线选片台均不纳入版本库。
+
 ## cover.webp
 
 Use case: photorealistic-natural. Create the single exceptionally premium hero photograph for a Chinese hospital's offline interactive facial aesthetics exhibition. Widescreen landscape 16:9 horizontal image, professional medium format photography, no text or graphic design. Realistic fictional Chinese adult woman, 30 years old, beautiful, natural human features, warm subtle calm expression, looking thoughtfully toward the light on the LEFT, in a near left-facing profile slightly turned so the nearer eye is fully visible, closed lips. A quietly sculptural three-dimensional elegant silhouette, fine silky dark hair swept back into a loose low bun, a few delicately lit flyaway hairs, tiny pearl stud, understated warm ivory structured high-neck silk blouse covering shoulders and chest. Precise composition: her head centred on the RIGHT at x=71%, generous breathing space above crown, head and shoulders visible down to collarbones; left 47 percent of the photograph is empty seamless deep petrol teal backdrop with faint painterly out of focus shadows of palm leaves and warm bounced light, for future type. Dimensional diffused warm daylight from upper left with delicate golden rim light on her hair and shoulder and subtle glow behind the head, cool deep peacock-green seamless studio backdrop receding into shadow on left. High-end editorial cover, natural skin with real pores and tiny details, sharp irises, quiet confidence, subtle uneven skin texture, soft filmic contrast, lifelike not CGI, 85mm. No lettering at all, no logos, no watermarks, no props, no lines, no plastic retouching, no artificial effects.
