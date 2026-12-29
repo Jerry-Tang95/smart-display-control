@@ -105,6 +105,17 @@
 
 包含 `Update.cmd` 的播放包可在现场电脑上双击检查 GitHub Releases 正式版。已有最新版时直接结束。发现新版后，工具会校验下载、备份并更新程序，保留原数据、院标及自定义启动脚本。使用前请确认电脑能访问 GitHub，且同级目录有足够空间备份整套播放器。详情见[播放端说明](portable/Player.md#一键更新)。首次从 v2.1.0 更新时请[下载最新 Update.cmd](https://raw.githubusercontent.com/Jerry-Tang95/smart-display-control/v2.4.0/portable/Update.cmd)，放到原播放器的 `Start.cmd` 旁边。
 
+### 离线更新包
+
+现场无法连接 GitHub 时，可使用单独的 `SmartDisplay-Offline-v2.4.0.zip`。适用于已初始化的 v2.1.0、v2.2.0、v2.3.0 Windows x64 免安装版。
+
+1. 将离线包拷到播放电脑，在桌面完整解压，保留 `files` 子目录。原播放器保持原位。
+2. 双击 **离线更新.cmd**，选中原播放器目录中的 `Start.cmd`。核对路径、版本和备份位置后确认。不要选择历史备份目录。请预留完整备份的空间，安排在非接待时段操作。
+3. 工具先核对原程序，自动备份并校验，再替换有变化的程序文件。原账号、配对、素材、场景、计划、院标和自定义启动脚本保留。运行中会短暂停播，再恢复原端口和网络设置。原来已停止的播放器保持停止。
+4. 看到“已更新至 v2.4.0”后刷新后台，打开“场景管理 → 编辑 → 从素材库添加”核对原素材。再次运行同一包会跳过更新。原有 `Update.cmd` 仍用于联网更新。
+
+如原程序有缺失或版本不匹配，请保留原目录，参照下文用完整包迁移。
+
 ### 从旧版升级
 
 **v2.4.0 沿用数据库版本 3。** 从旧版离线升级时，请保留旧版程序和升级前的数据副本。需要回退时，两者一起恢复。
@@ -530,6 +541,8 @@ py -3.14 -X utf8 -u tests/browsers.py edge
 可选的跨引擎验证可将 `PLAYWRIGHT_BROWSERS_PATH` 指向独立的 `.test-browsers` 目录，执行 `py -3.14 -m playwright install firefox webkit`，再运行不带参数的 `tests/browsers.py`。`tests/phone.py` 可另传含 Python 3.12 版 `zxing-cpp` 的测试目录，用独立解码器验证地址。两者都不属于播放端依赖。
 
 构建本轮免安装包后，运行 `py -3.14 -X utf8 -u tests/player_update.py .test-portable/版本目录`。脚本在隔离目录模拟 GitHub 附件校验、备份、更新和再次检查，使用 8846 端口并短暂打开 Edge 全屏。
+
+构建 v2.4.0 离线更新包时，先将 v2.1.0 至 v2.4.0 四个正式 ZIP 分别放在 `.test-portable/v2.x.0/`。执行 `py -3.12 portable/offline/build.py --out .test-offline-240`，工具按更新日志校验各版 SHA-256，从正式包中提取变动文件。运行 `py -3.14 -X utf8 -u tests/offline_update.py` 在 8853 回环端口测试离线升级、文件占用回退、数据保留和重复执行。
 
 `clocktest.py` 等待真实的 5 分钟接管结束。`soak.py` 至少运行 30 分钟，在测试目录写入 `samples.json`。`watchdog.py` 仅在隔离实例上模拟服务崩溃。测试使用随机账号和虚构素材。
 
