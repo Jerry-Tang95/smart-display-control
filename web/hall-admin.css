@@ -188,10 +188,11 @@
   justify-content: flex-start;
   padding: 14px;
   text-align: left;
+  white-space: normal;
   font-size: 15px;
   font-weight: 600;
 }
-.he-add span { display: grid; gap: 3px; }
+.he-add span { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
 .he-add small { font-size: 12px; font-weight: 400; }
 .he-add i:first-child { font-size: 24px; color: var(--blue); margin-right: 4px; }
 .he-add i:last-child { margin-left: auto; color: var(--brass); }
@@ -331,6 +332,7 @@
 .he-dirty {
   color: #9b6204;
 }
+.he-review { display: block; color: var(--brass); margin-top: 8px; }
 .he-list {
   margin-top: 18px;
 }
@@ -384,6 +386,123 @@
 }
 #he-card {
   grid-template-columns: minmax(0, 1fr);
+}
+.he-board .he-doctor-preview {
+  min-height: 44px;
+  padding: 7px;
+  color: var(--blue);
+  border-radius: 8px;
+}
+.he-board .he-entry h3 .tag { margin-left: 8px; color: #835628; background: #fff0d7; }
+.he-board .he-entry > div > span + small { display: block; margin-top: 3px; color: var(--muted); }
+.he-board .he-entry:has(.he-doctor-preview) img { object-position: center 8%; }
+.he-board[data-dirty] .he-doctor-preview { display: none; }
+dialog:has(.he-doctor) { width: min(740px, 94vw); scroll-padding-block: 86px 96px; }
+.he-doctor .fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.he-jump, .he-card-save { position: sticky; z-index: 1; background: white; }
+.he-jump {
+  top: 0;
+  display: flex;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--line);
+}
+.he-jump button {
+  flex: 1;
+  padding: 4px 2px;
+  min-height: 44px;
+  color: var(--blue);
+  border: none;
+}
+.he-jump button[hidden] { display: none; }
+.he-card-save {
+  display: grid;
+  gap: 8px;
+  bottom: 0;
+  border-top: 1px solid var(--line);
+  padding: 10px 0 6px;
+}
+.he-card-save button { min-height: 44px; }
+.he-layout, .he-row-heading, .he-sliders > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.he-layout {
+  background: var(--pale);
+  padding: 6px 14px;
+  border-radius: 9px;
+}
+.he-layout .check { min-height: 40px; cursor: pointer; color: var(--deep); }
+.he-layout input { margin: 0; }
+.he-profile {
+  margin: 0;
+  min-width: 0;
+  padding: 10px 16px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.he-profile:not([hidden]), .he-profile > div:not(.fields), .he-profile section, .he-sliders {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.he-profile legend {
+  font-weight: 650;
+  color: var(--deep);
+  font-size: 16px;
+  padding: 0 6px;
+}
+.he-profile :is(.he-topics, .he-credits, .he-photo-status):empty { display: none; }
+.he-profile section {
+  padding: 6px 14px 14px;
+  border-radius: 10px;
+  background: var(--paper);
+  min-width: 0;
+}
+.he-profile > button { min-height: 44px; color: var(--blue); }
+.he-row-heading b { font-size: 14px; color: var(--brass); }
+.he-row-heading .actions { margin: 0; gap: 1px; }
+.he-row-heading button { min-height: 44px; min-width: 44px; }
+.he-profile > div.he-portrait {
+  grid-template-columns: minmax(130px, .8fr) minmax(150px, 1fr);
+  gap: 18px;
+  align-items: center;
+}
+.he-photo {
+  position: relative;
+  aspect-ratio: 1;
+  background: radial-gradient(circle, #48776e, #092e2b);
+  overflow: hidden;
+  border-radius: 10px;
+}
+.he-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.he-photo span { position: absolute; left: 0; right: 0; top: 44%; color: #f7e6c4; text-align: center; }
+.he-sliders { gap: 4px; }
+.he-sliders label { grid-template-columns: 1fr auto; gap: 1px; }
+.he-sliders input[type=range] {
+  width: 100%;
+  grid-column: 1/-1;
+  margin: 0;
+  height: 33px;
+  touch-action: pan-y;
+}
+.he-sliders [data-value] { font-variant-numeric: tabular-nums; color: var(--blue); }
+.he-photo-status { color: var(--brass); }
+@media (max-width: 760px) {
+  .he-doctor .fields { grid-template-columns: minmax(0, 1fr); }
+  .he-profile { padding: 8px 10px 12px; }
+  .he-profile section { padding: 4px 9px 10px; }
+  .he-row-heading button { padding: 4px; min-width: 38px; }
+  .he-profile input[type=file] { padding: 10px 6px; }
+}
+@media (max-width: 460px) {
+  .he-profile > div.he-portrait { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .he-photo { width: min(100%, 196px); margin: auto; }
+  .he-layout { padding: 6px 10px; gap: 0; }
+  .he-board .he-entry .actions { gap: 2px; }
+  .he-board .he-entry .actions :is(button, a) { padding: 6px; }
 }
 .he-jaw-groups {
   margin: 0;

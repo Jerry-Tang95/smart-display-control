@@ -4,6 +4,7 @@ const hallAdmin = (() => {
   const G = window.Guangda;
   const columns = G.defaults.samples;
   const jawGroups = Object.entries(G.jawGroups || {});
+  const regularCount = (cards) => cards.filter(c => !c.profile).length;
   const jawLabels = (card) => card.department === "jaw"
     ? jawGroups.filter(([id]) => card.jaw_groups?.includes(id)).map(([, label]) => label).join("、")
     : "";
@@ -204,16 +205,24 @@ const hallAdmin = (() => {
         .join("");
       const add = columns.map((key) => {
         const count = list().filter((card) => card.kind === key).length;
+        const hidden = list().filter((card) => card.kind === key && card.hidden).length;
         const noun = { cases: "案例", projects: "项目", doctors: "医生", hospital: "医院介绍" }[key];
         return press("new:" + key, `${icon(G.sections[key][1])}
-          <span>新增${noun}<small>${count} 条院方资料${config.samples.includes(key) ? " · 含内置示例" : ""}</small></span>${icon("plus")}`);
+          <span>新增${noun}<small>${count} 条院方资料${hidden ? " · 已停用 " + hidden : ""}${config.samples.includes(key) ? " · 含内置示例" : ""}</small></span>${icon("plus")}`);
       }).join("");
+      function doctorTools(card, i) {
+        if (card.kind !== "doctors") return "";
+        const preview = card.hidden ? "" : `<a class="he-doctor-preview" target="_blank" rel="noopener"
+          href="/assets/hall/index.html?draft#doctor-${card.ref}">预览</a>`;
+        return preview + press("toggle:" + i, card.hidden ? "启用" : "停用", "flat");
+      }
       const covers = list()
         .map(
           (card, i) => `<div class="he-entry" data-card="${i}">${thumb(card.media[0].id)}<div>
         <small>${title(card.kind)} · ${cardScope(card)} · ${card.media.length} 份素材</small>
-        <h3>${esc(card.title)}</h3><span>${esc(card.subtitle)}</span></div>
-        <div class="actions">${press("open:" + i, "编辑")}${move(i, list().length)}</div></div>`,
+        <h3>${esc(card.title)}${card.hidden ? tag("已停用") : ""}</h3><span>${esc([card.profile?.role, card.subtitle].filter(Boolean).join(" · "))}</span>
+        ${card.profile ? `<small>${card.profile.topics.length} 个特色项目 · ${card.profile.credits.length} 条专业资历</small>` : ""}</div>
+        <div class="actions">${press("open:" + i, "编辑")}${doctorTools(card, i)}${move(i, list().length)}</div></div>`,
         )
         .join("");
       root.innerHTML =
@@ -258,12 +267,14 @@ const hallAdmin = (() => {
          <h3>保留哪些内置内容</h3><div class="actions he-samples">${samples}</div>
          <small>内置案例、医生均为 AI 示意。关闭某栏内置内容前，请先添加该栏的院方资料。院方卡片会排在示例前面。</small>
          <div class="actions he-status">${data.draft ? tag("有未发布的草稿") + press("discard", "撤销草稿", "flat danger") : ""}
-           <small class="he-dirty" role="status"></small></div>
+          <small class="he-dirty" role="status"></small></div>
+         ${data.draft ? '<small class="he-review">发布会一并应用草稿中的所有改动。请先预览，逐项核对肖像授权、职称、学术任职和项目内容。</small>' : ""}
        </section>
        <section class="panel he-content">
-         <div class="line"><h2>展示卡片　${list().length} / 100</h2>${btn("素材管理" + icon("chevron-right"), "nav", 1, "flat")}</div>
+         <div class="line"><h2>展示卡片　${list().length} / 130</h2>${btn("素材管理" + icon("chevron-right"), "nav", 1, "flat")}</div>
+         <small>普通卡片 ${regularCount(list())} / 100，另有 30 个医生主页专用位置。</small>
          <div class="actions he-add">${add}</div>
-         <p>请先上传已授权图片或视频。请勿上传患者资料、病历或可识别的患者影像。</p>
+         <p>可在医生卡片内上传已授权的形象照。请勿上传患者资料、病历或可识别的患者影像。</p>
          ${list().length ? "<p>当轮播素材对应多张卡片时，大屏优先打开排在最前的一张。</p>" : ""}
           <div class="he-filter" ${list().length ? "" : "hidden"}>
             <input type="search" aria-label="查找展示卡片" id="he-card-query" placeholder="搜索标题、科室或内容" maxlength="80">
@@ -286,7 +297,11 @@ const hallAdmin = (() => {
       const kind = root.querySelector("#he-card-kind");
       const dept = root.querySelector("#he-card-dept");
       const entries = root.querySelectorAll(".he-list .he-entry");
-      const index = list().map(card => G.searchable(card) + G.searchable(card.body || ""));
+      const index = list().map(card => G.searchable(card) + G.searchable([
+        card.body, card.profile?.role, card.profile?.position,
+        ...(card.profile?.topics || []).map(t => [t.title, t.subtitle].join(" ")),
+        ...(card.profile?.credits || []).map(c => [c.org, c.role].join(" ")),
+      ].join(" ")));
       query.value = filters.term;
       function filterCards() {
         dept.disabled = kind.value === "hospital";
@@ -381,16 +396,24 @@ const hallAdmin = (() => {
       if (!readSettings()) return;
       if (op === "save") return store("draft");
       if (op === "publish") {
-        const message = config.enabled
-          ? "已核对医生身份、图片授权、内容真实性及公开展示权限，并确认不含病历或可识别的患者影像。发布后会结束正在进行的互动。确认发布？"
-          : "关闭播放端的互动入口并结束正在进行的互动？";
+        const message = (data.draft ? "草稿中的所有改动将一并发布。\n" : "") + (config.enabled
+          ? "已核对医生身份、肖像与图片授权、职称、学术任职、项目内容及公开展示权限，并确认不含病历或可识别的患者影像。发布后会结束正在进行的互动。确认发布？"
+          : "关闭播放端的互动入口并结束正在进行的互动？");
         if (confirm(message)) await store("publish");
         return;
       }
       const cards = G.copy(list());
-      const unlink = (ref) => cards.forEach((c) => (c.related = c.related.filter((id) => id !== ref)));
+      const unlink = (ref, department) => cards.forEach((c) => {
+        c.related = c.related.filter((id) => id !== ref);
+        // An edited project keeps its incoming topic links only within the same department.
+        if (c.department !== department) {
+          for (const topic of c.profile?.topics || []) if (topic.link === ref) topic.link = 0;
+        }
+      });
       if (op === "new" || op === "open") {
-        if (op === "new" && cards.length >= 100) return toast("最多 100 张展示卡片");
+        if (op === "new" && cards.length >= 130) return toast("最多 130 张展示卡片");
+        if (op === "new" && arg !== "doctors" && regularCount(cards) >= 100)
+          return toast("普通卡片已满，剩余位置仅可用于医生主页");
         const index = op === "new" ? cards.length : i;
         const nextRef = Math.max(0, ...cards.map((c) => c.ref)) + 1;
         const initial = cards[index] || {
@@ -401,12 +424,16 @@ const hallAdmin = (() => {
           related: [],
         };
         return cardForm(initial, cards, async (card) => {
-          unlink(card.ref);
+          if (!card.profile && regularCount(cards.filter(c => c.ref !== card.ref)) >= 100)
+            throw Error("普通卡片已满。若要新增医生主页，请填写职称、职务、特色项目或专业资历。");
+          unlink(card.ref, card.department);
           cards[index] = card;
           await store("draft", cards);
         });
       }
-      if (op === "remove") {
+      if (op === "toggle") {
+        cards[i].hidden = +!cards[i].hidden;
+      } else if (op === "remove") {
         if (!confirm("从草稿移除此卡片和相关链接？素材库不受影响。")) return;
         unlink(cards[i].ref);
         cards.splice(i, 1);
@@ -421,19 +448,181 @@ const hallAdmin = (() => {
     if (items[index] && items[j]) [items[index], items[j]] = [items[j], items[index]];
   }
 
+  const profileRegions = { ...G.regions, face: "全脸", neck: "颈部", body: "身体" };
+  const optional = (name, title, value, limit) =>
+    `<label>${title}<input name="${name}" maxlength="${limit}" value="${esc(value)}"></label>`;
+  function doctorFields(card) {
+    const p = card.profile || {};
+    const slider = (key, caption, fallback, min = 0, max = 100) =>
+      `<label>${caption}<span data-value></span><input type="range" name="photo-${key}"
+        min="${min}" max="${max}" value="${p[key] ?? fallback}" data-reset="${fallback}"></label>`;
+    return `<div class="he-layout">
+        ${check("doctor_enabled", "发布后展示这位医生", !card.hidden)}
+        ${check("doctor_layout", "使用新版医生主页", !!card.profile || !card.media.length)}
+      </div>
+      <fieldset class="he-profile">
+        <legend>身份与形象照</legend>
+        <div class="fields">${optional("doctor_role", "职称", p.role, 32)}
+          ${optional("doctor_position", "院内职务", p.position, 48)}</div>
+        <div class="he-portrait">
+          <div class="he-photo"><span>请添加形象照</span><img hidden alt="形象照预览"></div>
+          <div class="he-sliders">
+            <div><b>照片构图</b>${press("resetPhoto", "还原", "flat compact")}</div>
+            ${slider("x", "水平焦点", 50)}${slider("y", "垂直焦点", 0)}${slider("scale", "缩放", 100, 70, 150)}
+          </div>
+        </div>
+        <label>从素材库选择形象照<select name="doctor_photo"></select></label>
+        <label>上传新形象照并设为封面<input type="file" accept=".jpg,.jpeg,.webp,.png" name="portrait_upload"></label>
+        <small>请确认医生身份及肖像授权。选文件后立即上传到素材库，即使关闭窗口也会保留。更换只替换本卡第一张图片，不删除原文件。</small>
+        <small class="he-photo-status" role="status"></small>
+      </fieldset>`;
+  }
+
+  function doctorLists() {
+    return `<fieldset class="he-profile">
+        <legend>特色项目</legend>
+        <small>按顺序在主页展示，建议选 3 个，最多 6 个。可另选同科室项目，保留详细资料入口。</small>
+        <div class="he-topics"></div>
+        ${press("topic-add", icon("plus") + "添加特色项目")}
+      </fieldset>
+      <fieldset class="he-profile">
+        <legend>专业资历</legend>
+        <small>最多 8 条。请核对机构全称、任职与有效期后再发布。</small>
+        <div class="he-credits"></div>
+        ${press("credit-add", icon("plus") + "添加专业资历")}
+      </fieldset>`;
+  }
+
+  function profileEditor(form, initial, cards) {
+    const fields = form.elements;
+    const layout = fields.doctor_layout;
+    const sections = [form.querySelector(".fields"), ...form.querySelectorAll(".he-profile"),
+      form.querySelector("#he-attached").parentElement];
+    const jump = form.querySelector(".he-jump");
+    jump.onclick = (e) => {
+      const el = e.target.closest("button");
+      if (el) sections[+el.dataset.section].scrollIntoView({ block: "start" });
+    };
+    const projectOptions = () => [[0, "不关联其他项目"], ...cards
+      .filter(c => c.kind === "projects" && c.department === fields.department.value)
+      .map(c => [c.ref, c.title])];
+    function updateLinks() {
+      for (const link of form.querySelectorAll('[name="topic-link"]')) {
+        link.innerHTML = options(projectOptions(), link.value);
+      }
+    }
+    function updateLayout() {
+      for (const section of form.querySelectorAll(".he-profile")) {
+        section.disabled = section.hidden = !layout.checked;
+      }
+      for (const button of jump.children) button.hidden = sections[+button.dataset.section].hidden;
+    }
+    layout.onchange = updateLayout;
+    updateLayout();
+    const sliders = form.querySelectorAll(".he-sliders input");
+    const photo = form.querySelector(".he-photo img");
+    function adjust() {
+      for (const slider of sliders) slider.previousElementSibling.textContent = slider.value + "%";
+      const focus = fields["photo-x"].value + "% " + fields["photo-y"].value + "%";
+      photo.style.objectPosition = photo.style.transformOrigin = focus;
+      photo.style.transform = "scale(" + fields["photo-scale"].value / 100 + ")";
+    }
+    for (const slider of sliders) slider.oninput = adjust;
+    form.querySelector('[data-he="resetPhoto"]').onclick = () => {
+      for (const slider of sliders) slider.value = slider.dataset.reset;
+      adjust();
+    };
+    adjust();
+    function entries(key, heading, max, initialRows, template) {
+      const container = form.querySelector(".he-" + key + "s");
+      const add = form.querySelector(`[data-he="${key}-add"]`);
+      function insert(value) {
+        container.insertAdjacentHTML("beforeend", `<section>
+          <div class="he-row-heading"><b></b><div class="actions"></div></div>${template(value)}
+        </section>`);
+      }
+      function renumber() {
+        const count = container.childElementCount;
+        add.disabled = count >= max;
+        Array.from(container.children).forEach((row, i) => {
+          row.querySelector("b").textContent = heading + " " + (i + 1);
+          row.querySelector(".actions").innerHTML = move(i, count, key + "-");
+        });
+      }
+      for (const value of initialRows || []) insert(value);
+      renumber();
+      add.onclick = () => {
+        if (add.disabled) return;
+        insert({});
+        renumber();
+        container.lastElementChild.querySelector("input").focus();
+      };
+      container.onclick = (event) => {
+        const cmd = event.target.closest("[data-he]")?.dataset.he;
+        if (!cmd) return;
+        const [op, index] = cmd.slice(key.length + 1).split(":");
+        const row = container.children[+index];
+        if (op === "remove") row.remove();
+        else if (op === "up") row.previousElementSibling?.before(row);
+        else row.nextElementSibling?.after(row);
+        renumber();
+        if (row.isConnected) row.scrollIntoView({ block: "nearest" });
+      };
+      return () => Array.from(container.children, row =>
+        Object.fromEntries(Array.from(row.querySelectorAll("[name]"), el => {
+          const part = el.name.slice(key.length + 1);
+          return [part, part === "link" ? +el.value : el.value.trim()];
+        })));
+    }
+    const topics = entries("topic", "项目", 6, initial.profile?.topics, item => `
+      <div class="fields">
+        ${field("topic-title", "项目名称", item.title, "text", 'maxlength="32"')}
+        ${select("topic-region", "部位示意", Object.entries(profileRegions), item.region || "face")}
+      </div>
+      ${optional("topic-subtitle", "副标题（选填）", item.subtitle, 60)}
+      <label>项目介绍<textarea required rows="2" name="topic-body" maxlength="400">${esc(item.body)}</textarea></label>
+      ${optional("topic-question", "面诊问题（选填）", item.question, 80)}
+      ${select("topic-link", "关联项目（选填）", projectOptions(), item.link || 0)}`);
+    const credits = entries("credit", "资历", 8, initial.profile?.credits, item => `
+      <div class="fields">
+        ${field("credit-org", "机构或资历名称", item.org, "text", 'maxlength="70"')}
+        ${optional("credit-role", "任职或说明（选填）", item.role, 32)}
+      </div>`);
+    function read(singlePortrait) {
+      if (!layout.checked) return;
+      const profile = {
+        role: fields.doctor_role.value.trim(), position: fields.doctor_position.value.trim(),
+        x: +fields["photo-x"].value, y: +fields["photo-y"].value, scale: +fields["photo-scale"].value,
+        topics: topics(), credits: credits(),
+      };
+      // A basic image/video gallery remains a gallery until profile details are entered.
+      if (singlePortrait || profile.role || profile.position || profile.topics.length || profile.credits.length ||
+          profile.x !== 50 || profile.y || profile.scale !== 100 || initial.profile) return profile;
+    }
+    return { updateLinks, read };
+  }
+
   function cardForm(initial, cards, save) {
     const { kind } = initial;
     const doctor = kind === "doctors";
     const media = G.copy(initial.media);
     const byName = new Intl.Collator("zh-CN", { numeric: true });
-    const available = catalog.media.filter((m) => m.enabled)
-      .sort((a, b) => byName.compare(a.name, b.name) || a.id - b.id);
-    const searchIndex = new Map(available.map(m => [m.id, G.searchable([m.name, m.tags, m.category].join(" "))]));
-    const groups = [...new Set(available.map((m) => m.category))];
+    let available, searchIndex, groups;
+    const indexMedia = () => {
+      available = catalog.media.filter((m) => m.enabled)
+        .sort((a, b) => byName.compare(a.name, b.name) || a.id - b.id);
+      searchIndex = new Map(available.map(m => [m.id, G.searchable([m.name, m.tags, m.category].join(" "))]));
+      groups = [...new Set(available.map((m) => m.category))];
+    };
+    const groupOptions = () => [["", "全部"], ...groups.map((f, i) => [i + 1, f || "未分类"])];
+    indexMedia();
     dialog(
       title(kind) + " · " + (media.length ? "编辑" : "新增"),
       `
-      <form id="he-card">
+      <form id="he-card" class="${doctor ? "he-doctor" : ""}">
+        ${doctor ? `<div class="he-jump" role="group" aria-label="医生卡片快速定位">
+          ${["基础", "形象", "项目", "资历", "素材"].map((label, i) =>
+            `<button type="button" data-section="${i}">${label}</button>`).join("")}</div>` : ""}
         <div class="${kind === "hospital" ? "" : "fields"}">
           ${kind === "hospital" ? "" : select("department", "科室", Object.entries(G.departments), initial.department)}
           ${field("title", doctor ? "医生姓名" : "标题", initial.title, "text", 'maxlength="32"')}
@@ -445,7 +634,8 @@ const hallAdmin = (() => {
           </label>`).join("")}</div>
           <small>可多选。留空时仍在颌面外科展示。</small>
         </fieldset>`}
-        ${field("subtitle", doctor ? "经院方核对的职称与方向" : "副标题", initial.subtitle, "text", 'maxlength="60"')}
+        ${field("subtitle", doctor ? "主攻方向" : "副标题", initial.subtitle, "text", 'maxlength="60"')}
+        ${doctor ? doctorFields(initial) : ""}
         ${
           kind === "projects"
             ? `<div><h3>看图找项目 · 关联部位</h3><small>可多选。留空时仅在项目目录展示。</small>
@@ -456,6 +646,7 @@ const hallAdmin = (() => {
         }
         <label>${doctor ? "医生介绍" : "内容介绍"}<textarea required name="body" rows="3" maxlength="400">${esc(initial.body)}</textarea></label>
         <label>可加入面诊清单的问题（选填）<input name="question" maxlength="80" value="${esc(initial.question)}"></label>
+        ${doctor ? doctorLists() : ""}
         ${
           kind === "hospital"
             ? ""
@@ -465,21 +656,27 @@ const hallAdmin = (() => {
         }
         <div>
           <h3>关联图片和视频　<span id="he-count"></span></h3>
-          <small>第一份为封面。前两份都是图片时，顾客可并排或滑动对照。</small>
+          <small>${doctor ? "新版主页用第一张图片作形象照。可在下方补充介绍视频和其他素材。" : "第一份为封面。前两份都是图片时，顾客可并排或滑动对照。"}</small>
           <div id="he-attached"></div>
         </div>
         <div class="he-source">
-          <div class="fields">${select("folder", "素材文件夹", [["", "全部"], ...groups.map((f, i) => [i + 1, f || "未分类"])], "")}
+          <div class="fields">${select("folder", "素材文件夹", groupOptions(), "")}
           <label>筛选素材<input type="search" name="filter" placeholder="输入素材名"></label></div>
           <div id="he-files"></div>
           <div class="actions">${press("folder", "批量加入筛选结果")}<small>按名称排序，跳过重复</small></div>
         </div>
+        ${doctor ? '<div class="he-card-save">' : ""}
         <div id="he-alert" role="alert" class="danger"></div>
         <button type="submit" class="primary">保存卡片到草稿</button>
+        ${doctor ? "</div>" : ""}
       </form>`,
     );
     const form = modal.querySelector("form");
+    modal.addEventListener("close", () => {
+      if (!modal.open && form.isConnected) modal.replaceChildren();
+    }, { once: true });
     const alert = form.querySelector("#he-alert");
+    const editor = doctor ? profileEditor(form, initial, cards) : null;
     const folder = form.elements.folder;
     const query = form.elements.filter;
     const submit = form.querySelector('[type="submit"]');
@@ -517,6 +714,7 @@ const hallAdmin = (() => {
           for (const input of groupField.elements) input.checked = false;
         }
         renderLinks();
+        editor?.updateLinks();
       };
       form.elements.department.onchange = updateDepartment;
       updateDepartment();
@@ -546,6 +744,16 @@ const hallAdmin = (() => {
       form.querySelector('[data-he="folder"]').disabled = !choices.some((m) => !chosen(m));
     };
     const show = () => {
+      if (doctor) {
+        const first = find(available, media[0]?.id);
+        const photo = form.querySelector(".he-photo img");
+        const current = first?.kind === "image" ? first.id : 0;
+        form.elements.doctor_photo.value = String(current);
+        photo.hidden = !current;
+        photo.previousElementSibling.hidden = !!current;
+        if (!current) photo.removeAttribute("src");
+        else if (photo.getAttribute("src") !== "/media/" + current) photo.src = "/media/" + current;
+      }
       form.querySelector("#he-count").textContent = media.length + " / 12";
       form.querySelector("#he-attached").innerHTML = media
         .map((m, i) => {
@@ -558,6 +766,80 @@ const hallAdmin = (() => {
         .join("");
       showChoices();
     };
+    if (doctor) {
+      const picker = form.elements.doctor_photo;
+      const input = form.elements.portrait_upload;
+      const message = form.querySelector(".he-photo-status");
+      const refreshPicker = () => {
+        const images = available.filter(m => m.kind === "image").map(m =>
+          [m.id, (m.category || "未分类") + " / " + m.name]);
+        picker.innerHTML = '<option disabled value="0">选择已授权的图片</option>' + options(images);
+      };
+      const replaces = () => find(available, media[0]?.id)?.kind === "image";
+      const full = () => !replaces() && media.length >= 12;
+      function usePhoto(id) {
+        const selected = find(media, id);
+        if (!selected && full()) {
+          message.textContent = "本卡已有 12 份素材，请先移除一份。";
+          show();
+          return;
+        }
+        if (selected) media.splice(media.indexOf(selected), 1);
+        if (replaces() && !selected) media.shift();
+        media.unshift(selected || { id, caption: "" });
+        message.textContent = "已选为形象照，保存卡片后生效。";
+        show();
+      }
+      refreshPicker();
+      picker.onchange = () => usePhoto(+picker.value);
+      input.onchange = async () => {
+        const file = input.files[0];
+        if (!file) return;
+        input.value = "";
+        if (full()) {
+          message.textContent = "本卡已有 12 份素材，请先移除一份。";
+          return;
+        }
+        if (!/\.(?:png|webp|jpe?g)$/i.test(file.name) || !file.size || file.size > catalog.limit) {
+          message.textContent = "请选择 JPG、PNG 或 WebP 图片，单个文件不超过 " + size(catalog.limit);
+          return;
+        }
+        const epoch = sessionEpoch;
+        const active = () => form.isConnected && modal.open && sessionEpoch === epoch;
+        const body = new FormData();
+        body.append("file", file);
+        body.append("category", "医生形象照");
+        form.inert = true;
+        message.textContent = "正在上传形象照…";
+        try {
+          const response = await fetch("/api/media", {
+            method: "POST", headers: { "X-Display": "1" }, body, signal: G.deadline(120000),
+          });
+          const result = await response.json();
+          if (!active()) return;
+          if (!response.ok || !result.id) {
+            message.textContent = result.error || "上传失败，请检查图片后重试。";
+            return;
+          }
+          const next = await loadCatalog(8);
+          if (!active()) return;
+          const group = groups[+folder.value - 1];
+          catalog = next;
+          indexMedia();
+          folder.innerHTML = options(groupOptions(), groups.indexOf(group) + 1);
+          refreshPicker();
+          if (find(available, result.id)?.kind === "image") usePhoto(result.id);
+          else {
+            show();
+            message.textContent = "这张照片暂不可用，请在素材管理中核对。";
+          }
+        } catch {
+          if (active()) message.textContent = "未能确认上传结果，请先在素材库核对，以免重复上传。";
+        } finally {
+          form.inert = false;
+        }
+      };
+    }
     folder.onchange = query.oninput = showChoices;
     form.oninput = (e) => {
       if (e.target.hasAttribute("data-caption")) media[+e.target.dataset.caption].caption = e.target.value;
@@ -570,7 +852,7 @@ const hallAdmin = (() => {
       alert.textContent = "";
       if (op === "remove") media.splice(+arg, 1);
       else if (op === "up" || op === "down") reorder(media, +arg, op);
-      else {
+      else if (op === "folder" || op === "pick") {
         const additions = (op === "folder" ? selection() : [find(available, +arg)]).filter(
           (m) => m && !chosen(m),
         );
@@ -580,7 +862,7 @@ const hallAdmin = (() => {
           return;
         }
         for (const m of additions) media.push({ id: m.id, caption: "" });
-      }
+      } else return;
       show();
     };
     form.onsubmit = async (e) => {
@@ -589,6 +871,13 @@ const hallAdmin = (() => {
         alert.textContent = "请关联至少一份素材。";
         return;
       }
+      const firstImage = find(available, media[0].id)?.kind === "image";
+      const profile = editor?.read(firstImage && media.length === 1);
+      if (profile && !firstImage) {
+        alert.textContent = "请为医生主页选择形象照，并确保第一份素材是图片。";
+        return;
+      }
+      if (initial.profile && !profile && !confirm("改为普通图文卡片将移除该医生的职称、职务、构图、特色项目和专业资历。确认保存？")) return;
       const fields = new FormData(form);
       const { department = "", title, subtitle, body, question } = Object.fromEntries(fields);
       submit.disabled = true;
@@ -610,6 +899,8 @@ const hallAdmin = (() => {
           question: question.trim(),
           media,
           regions,
+          ...(profile ? { profile } : {}),
+          ...(doctor && !form.elements.doctor_enabled.checked ? { hidden: 1 } : {}),
           ref: initial.ref,
           related,
         });
@@ -622,6 +913,7 @@ const hallAdmin = (() => {
       }
     };
     show();
+    modal.scrollTop = 0;
   }
   return { edit, controls, title, routes, guide, sampleLink };
 })();

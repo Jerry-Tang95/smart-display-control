@@ -10,8 +10,10 @@ import secrets
 import shutil
 import threading
 import time
+import zipfile
 from contextlib import ExitStack, asynccontextmanager, closing, nullcontext
 from datetime import date, datetime
+from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
 
@@ -24,7 +26,7 @@ from PIL import Image, ImageOps
 from starlette.exceptions import HTTPException
 
 from archives import ArchiveError, Archives
-from covers import CoverWorker, SUFFIX, available
+from covers import CoverWorker, SUFFIX, available, render as render_cover
 from diagnostics import file_issues, preflight, references
 from scheduler import CST, annotate_conflicts, day_schedule, eligible
 from sqlite_runtime import sqlite3
@@ -236,6 +238,7 @@ SAMPLE_JAW_GROUPS = {
     "doctors": (JAW_GROUPS,),
 }
 HALL_REGIONS = ("brow", "eyes", "nose", "cheek", "skin", "jaw", "chin")
+PROFILE_REGIONS = (*HALL_REGIONS, "body", "neck", "face")
 HALL_ROUTES = ("home", *HALL_KINDS, "studio", "model", "close")
 
 
@@ -253,7 +256,8 @@ def hall_shortcuts(config):
     for card in config["cards"]:
         kind = card["kind"]
         for media in card["media"]:
-            shortcuts.setdefault(str(media["id"]), [kind, counts[kind]])
+            if "id" in media:
+                shortcuts.setdefault(str(media["id"]), [kind, counts[kind]])
         counts[kind] += 1
     return shortcuts
 
@@ -264,10 +268,97 @@ def hall_live(db):
 
 
 def hall_media(config):
-    ids = {item["id"] for card in config["cards"] for item in card["media"]}
+    ids = {item["id"] for card in config["cards"] for item in card["media"] if "id" in item}
     if config.get("logo"):
         ids.add(config["logo"])
     return ids
+
+
+@lru_cache(maxsize=256)
+def portrait_alpha(filename):
+    # Uploads have immutable random filenames, including after a backup restore.
+    if not filename.lower().endswith((".png", ".webp")):
+        return 0
+    try:
+        with Image.open(MEDIA / filename) as image:
+            if "A" in image.getbands():
+                return int(image.getchannel("A").getextrema()[0] < 255)
+            return int("transparency" in image.info)
+    except (ValueError, OSError, Image.DecompressionBombError):
+        return 0
+
+
+def doctor_profile(raw, filename):
+    """Accept plain editorial fields only. No markup, image URLs or supplied diagrams."""
+    if not isinstance(raw, dict):
+        fail("医生档案格式无效")
+
+    def entries(key, limit):
+        values = raw.get(key, [])
+        if not isinstance(values, list) or len(values) > limit or not all(isinstance(v, dict) for v in values):
+            fail("请检查医生资历或特色项目的条目及数量")
+        return values
+
+    def optional(data, key, limit):
+        return "" if data.get(key, "") == "" else label(data[key], limit)
+
+    credits = [dict(org=label(row.get("org"), 70), role=optional(row, "role", 32))
+               for row in entries("credits", 8)]
+    topics = []
+    for row in entries("topics", 6):
+        if row.get("region") not in PROFILE_REGIONS:
+            fail("请选择特色项目的展示部位")
+        topics.append(dict(
+            region=row["region"], title=label(row.get("title"), 32),
+            subtitle=optional(row, "subtitle", 60), body=label(row.get("body"), 400),
+            question=optional(row, "question", 80), link=number(row.get("link", 0), 0, 2**31 - 1),
+        ))
+    return dict(role=optional(raw, "role", 32), position=optional(raw, "position", 48),
+                x=number(raw.get("x", 50), 0, 100), y=number(raw.get("y", 0), 0, 100),
+                scale=number(raw.get("scale", 100), 70, 150), credits=credits, topics=topics,
+                transparent=portrait_alpha(filename))
+
+
+def hall_public(config):
+    """One projection defines ordering for the preview, guide, device and command checks."""
+    hidden = {c["ref"] for c in config["cards"] if c.get("hidden")}
+    cards = []
+    features = []
+    for c in config["cards"]:
+        if c.get("hidden"):
+            continue
+        if hidden and "related" in c:
+            c = dict(c, related=[ref for ref in c["related"] if ref not in hidden])
+        cards.append(c)
+        for topic in c.get("profile", {}).get("topics", []):
+            region = topic["region"]
+            # Editor refs are positive 31-bit integers. Derived refs cannot collide.
+            project = dict(
+                ref=2**31 + len(features), related=[c["ref"]], department=c["department"],
+                kind="projects", title=topic["title"], subtitle=topic["subtitle"],
+                body=topic["body"], question=topic["question"],
+                feature=dict(region=region, doctor=c["ref"], link=topic["link"]),
+                regions=[region] if region in HALL_REGIONS else [],
+                media=[dict(kind="image", diagram=region, caption="部位示意")],
+            )
+            groups = c.get("jaw_groups")
+            if groups:
+                match = {"chin": "genioplasty", "cheek": "maxillofacial"}.get(region)
+                project["jaw_groups"] = [match] if match in groups else groups
+            features.append(project)
+    return dict(config, cards=cards + features)
+
+
+def guide_cards(live):
+    fields = ("kind", "department", "title", "subtitle", "jaw_groups")
+    doctors = {c["ref"]: c["title"] for c in live["cards"] if c.get("profile")}
+    for card in live["cards"]:
+        item = {k: card[k] for k in fields if k in card}
+        prefix = (doctors.get(card.get("feature", {}).get("doctor"))
+                  or card.get("profile", {}).get("role"))
+        if prefix and prefix not in item["subtitle"]:
+            item["subtitle"] = " · ".join(filter(None, (prefix, item["subtitle"])))
+        yield item
 
 
 def hall_open(state):
@@ -334,8 +425,8 @@ def hall_document(db, body, *, publishing=False):
     cards, samples = body.get("cards"), body.get("samples")
     if not isinstance(samples, list) or any(key not in HALL_KINDS for key in samples):
         fail("内置栏目无效")
-    if not isinstance(cards, list) or len(cards) > 100:
-        fail("最多可配置 100 张展厅卡片")
+    if not isinstance(cards, list) or len(cards) > 130:
+        fail("展厅最多 130 张卡片，含 30 个医生档案专用位置")
     config["samples"] = list(dict.fromkeys(samples))
     config["cards"] = []
     by_ref = {}
@@ -347,7 +438,7 @@ def hall_document(db, body, *, publishing=False):
             fail("请选择展示科室")
         ref = number(raw.get("ref", index), 1, 2**31 - 1)
         links = raw.get("related", [])
-        if ref in by_ref or not isinstance(links, list) or len(links) > 99:
+        if ref in by_ref or not isinstance(links, list) or len(links) > 129:
             fail("请检查展厅卡片编号与关联关系")
         card = dict(
             ref=ref,
@@ -386,9 +477,24 @@ def hall_document(db, body, *, publishing=False):
             used.add(mid)
             caption = label(item["caption"], 24) if item.get("caption") else ""
             card["media"].append(dict(id=mid, kind=row["kind"], caption=caption))
+        if kind == "doctors":
+            if number(raw.get("hidden", 0), 0, 1):
+                card["hidden"] = 1
+            if "profile" in raw:
+                photo = card["media"][0]
+                if photo["kind"] != "image":
+                    fail("医生档案的首份素材须为已授权的形象照片")
+                card["profile"] = doctor_profile(raw["profile"], asset(photo["id"])["filename"])
         config["cards"].append(card)
         by_ref[ref] = card
+    if sum("profile" not in c for c in config["cards"]) > 100:
+        fail("普通展厅卡片最多 100 张，另有 30 个医生档案专用位置")
     for card in config["cards"]:
+        for topic in card.get("profile", {}).get("topics", []):
+            other = by_ref.get(topic["link"])
+            if topic["link"] and (not other or other["kind"] != "projects"
+                                  or other["department"] != card["department"]):
+                fail("特色项目只能关联同科室的项目卡片")
         for link in card["related"]:
             other = by_ref.get(link)
             if (not other or other["kind"] == card["kind"]
@@ -578,7 +684,7 @@ def resolve(db, command=None, actor="调度"):
         # A short-lived cue, never a new playback scene or a camera command.
         state["cue"] = dict(target=target, serial=version + 1, until=now + 15)
         if "detail" in command or "jaw_group" in command:
-            state["cue"].update(guide_detail(hall_live(db), target, command))
+            state["cue"].update(guide_detail(hall_public(hall_live(db)), target, command))
     elif action and action not in ("switch", "insert", "auto", "music", "shuffle", "next", "prev", "replay", "jump"):
         fail("未知指令")
     if (not command and not changed and old.get("cue") and old.get("hall") == state["hall"]
@@ -691,7 +797,7 @@ async def security(request, call_next):
             return JSONResponse({"error": "来源校验失败"}, 403)
         if request.method == "POST":
             uploading = request.url.path in ("/api/media", "/api/music")
-            maximum = LIMIT + 65536 if uploading else 1024**2
+            maximum = LIMIT + 65536 if uploading else (6 if request.url.path == "/api/hall" else 1) * 1024**2
             length = request.headers.get("content-length", "")
             if not length.isdecimal() or int(length) > maximum:
                 return JSONResponse({"error": "文件或请求超过大小限制"}, 413)
@@ -879,8 +985,10 @@ def status(request: Request, since: int | None = None):
 def hall_admin(request: Request):
     with storage.read() as db:
         user(db, request, True)
-        return dict(edit=int(setting(db, "hall_edit", 0)), live=hall_live(db),
-                    draft=json.loads(setting(db, "hall_draft", "null")))
+        draft = json.loads(setting(db, "hall_draft", "null"))
+        if request.query_params.get("preview") == "1":
+            return dict(preview=hall_public(draft or hall_live(db)))
+        return dict(edit=int(setting(db, "hall_edit", 0)), live=hall_live(db), draft=draft)
 
 
 @app.post("/api/hall")
@@ -901,14 +1009,15 @@ def save_hall(request: Request, body: dict):
             if body.get("approved") is not True:
                 fail("请确认公开展示内容已审核")
             config = hall_document(db, body.get("config"), publishing=True)
+            public = hall_public(config)
             if config["enabled"]:
                 for kind in HALL_KINDS:
-                    if kind not in config["samples"] and not any(c["kind"] == kind for c in config["cards"]):
+                    if kind not in config["samples"] and not any(c["kind"] == kind for c in public["cards"]):
                         fail("停用内置内容前请补齐对应栏目的展示资料")
             config["revision"] = edit + 1
             put(db, "hall_live", json.dumps(config, ensure_ascii=False))
             settings = {k: config[k] for k in ("revision", "enabled", "camera", "idle", "logo", "original")}
-            settings["shortcuts"] = hall_shortcuts(config) if config["enabled"] else {}
+            settings["shortcuts"] = hall_shortcuts(public) if config["enabled"] else {}
             put(db, "hall_settings", json.dumps(settings))
             db.execute("DELETE FROM system_settings WHERE key='hall_draft'")
             message = "发布互动展厅" if config["enabled"] else "关闭互动展厅"
@@ -926,7 +1035,7 @@ def hall_player(request: Request):
         device(db, request)
         if not hall_available(db, current(db)[0]):
             fail("当前未开放互动展厅", 403)
-        return hall_live(db)
+        return hall_public(hall_live(db))
 
 
 @app.get("/api/guide")
@@ -936,12 +1045,11 @@ def guide_index(request: Request):
         user(db, request)
         if not hall_available(db, current(db)[0]):
             fail("请先启用展厅并恢复常规自动播放", 409)
-        live = hall_live(db)
-        fields = ("kind", "department", "title", "subtitle", "jaw_groups")
+        live = hall_public(hall_live(db))
         return dict(
             revision=live["revision"],
             samples=live["samples"],
-            cards=[{k: c[k] for k in fields if k in c} for c in live["cards"]],
+            cards=list(guide_cards(live)),
         )
 
 
@@ -1340,7 +1448,7 @@ def content(item: int, request: Request):
                 # without the index still use the published document.
                 index = branding.get("shortcuts")
                 if not hall_available(db, state) or not (
-                    str(item) in index if index else item in hall_media(hall_live(db))
+                    str(item) in index if index else item in hall_media(hall_public(hall_live(db)))
                 ):
                     fail("未授权素材", 403)
         file = MEDIA / (row["filename"] + (".thumb.jpg" if thumb else ""))
@@ -1442,6 +1550,97 @@ def folder_name(value):
     if not isinstance(value, str) or len(value.strip()) > 60:
         fail("文件夹名称最多 60 个字符")
     return value.strip()
+
+
+def _doctor_photo(db, bundle, entry, dest, category):
+    suffix = dest.suffix
+    mime = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp"}
+    with bundle.open(entry["photo"]) as src, dest.open("xb") as out:
+        shutil.copyfileobj(src, out)
+    kind, width, height, _ = inspect_media(dest, suffix, mime[suffix])
+    with dest.with_name(dest.name + SUFFIX).open("xb") as out:
+        out.write(render_cover(dest, kind))
+    return db.execute(
+        """INSERT INTO media(filename,name,kind,bytes,width,height,created,category)
+        VALUES(?,?,?,?,?,?,?,?)""",
+        (dest.name, label(entry["title"], 32) + "_形象照" + suffix, kind, dest.stat().st_size,
+         width, height, time.time(), category),
+    ).lastrowid
+
+
+def import_doctor_pack(pack_path, journal_path):
+    """Offline worker only. The player must be backed up and stopped. No remote import API."""
+    if not DB.is_file() or not MEDIA.is_dir() or MEDIA.resolve() != MEDIA or (DATA / "server.pid").exists():
+        raise RuntimeError("请先停止所选播放器，核实其数据及素材目录。")
+    with zipfile.ZipFile(pack_path) as bundle, ExitStack() as rollback:
+        with transaction() as db:
+            _append_doctors(db, bundle, Path(journal_path), rollback)
+        # Keep cleanup armed through SQLite COMMIT, including disk-full failures.
+        rollback.pop_all()
+
+
+def _append_doctors(db, bundle, journal_path, rollback):
+    if setting(db, "hall_doctors_v1"):
+        with journal_path.open("x", encoding="utf8") as stream:
+            stream.write("[]")
+        return
+    if bundle.getinfo("profiles.json").file_size > 4 * 1024**2:
+        raise RuntimeError("医生资料清单过大。")
+    package = json.loads(bundle.read("profiles.json"))
+    entries = package["doctors"]
+    if (package.get("version") != 1 or not isinstance(entries, list) or not 1 <= len(entries) <= 100
+            or len({d["title"].strip() for d in entries}) != len(entries)):
+        raise RuntimeError("医生资料包格式错误或姓名重复。")
+    live = hall_live(db)
+    draft = json.loads(setting(db, "hall_draft", "null")) or live
+    # A deliberate omission from an existing draft is respected as well.
+    known = {c["title"].strip() for doc in (live, draft) for c in doc["cards"] if c["kind"] == "doctors"}
+    pending = [d for d in entries if d["title"].strip() not in known]
+    if len(draft["cards"]) + len(pending) > 130:
+        raise RuntimeError("展厅剩余的医生档案位置不足，原有资料未改动。")
+    paths, records = [], []
+    size = 0
+    for entry in pending:
+        photo = entry["photo"]
+        if not re.fullmatch(r"[0-9]+\.(png|jpe?g|webp)", photo) or not 0 < bundle.getinfo(photo).file_size <= LIMIT:
+            raise RuntimeError("医生单人照格式或大小无效。")
+        size += bundle.getinfo(photo).file_size
+        dest = MEDIA / (secrets.token_hex(20) + Path(photo).suffix)
+        paths.extend(dest.with_name(dest.name + suffix) for suffix in ("", ".thumb.jpg", SUFFIX))
+        records.append((entry, dest))
+    used = one(db, "SELECT coalesce(sum(bytes),0) FROM (SELECT bytes FROM media UNION ALL SELECT bytes FROM music)")[0]
+    if size and (size + used > QUOTA or shutil.disk_usage(DATA).free < size + 512 * 1024**2):
+        raise RuntimeError("请检查原播放器的素材配额和剩余磁盘空间。")
+    if any(os.path.lexists(path) or path.resolve() != path for path in paths):
+        raise RuntimeError("检测到目标文件冲突。")
+    with journal_path.open("x", encoding="utf8") as stream:
+        json.dump([p.relative_to(DATA).as_posix() for p in paths], stream)
+        stream.flush()
+        os.fsync(stream.fileno())
+    for p in paths:
+        rollback.callback(p.unlink, missing_ok=True)
+    categories = {r[0] for r in db.execute("SELECT DISTINCT category FROM media")}
+    category, counter = "展厅医生", 1
+    while category in categories:
+        counter += 1
+        category = f"展厅医生 {counter}"
+    refs = {c.get("ref", i) for i, c in enumerate(draft["cards"], 1)}
+    free = (i for i in range(1, 2**31) if i not in refs)
+    incoming = []
+    for entry, dest in records:
+        mid = _doctor_photo(db, bundle, entry, dest, category)
+        incoming.append(dict(entry, ref=next(free), kind="doctors", hidden=0, related=[],
+                             media=[dict(id=mid, caption="形象照")]))
+    if incoming:
+        # Validate newly installed cards only. Preserve every existing draft field and order.
+        block = hall_document(db, dict(draft, cards=incoming))
+        if any("profile" not in card for card in block["cards"]):
+            raise RuntimeError("医生档案缺少详情。")
+        draft["cards"].extend(block["cards"])
+        draft["samples"] = [s for s in draft["samples"] if s != "doctors"]
+        put(db, "hall_draft", json.dumps(draft, ensure_ascii=False))
+        put(db, "hall_edit", int(setting(db, "hall_edit", 0)) + 1)
+    put(db, "hall_doctors_v1", len(incoming))
 
 
 def upload_receipt(db, owner, key, signature=None):

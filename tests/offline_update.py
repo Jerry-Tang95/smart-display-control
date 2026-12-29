@@ -1,6 +1,8 @@
 """Exercise the actual offline ZIP in disposable, initialized Windows players."""
 
 import hashlib
+import io
+import json
 import os
 import secrets
 import socket
@@ -21,9 +23,12 @@ from update import ARCHIVE, digest
 
 PORT = 8853
 URL = f"http://127.0.0.1:{PORT}"
-ZIP = "SmartDisplay-Offline-v2.4.0.zip"
-BASE = ROOT / ".test-offline-240"
+TARGET = "v2.5.0"
+ZIP = f"SmartDisplay-Offline-{TARGET}.zip"
+PRIVATE = f"SmartDisplay-Offline-{TARGET}-Clinic.zip"
+BASE = ROOT / ".test-offline-250"
 RELEASES = ROOT / ".test-portable"
+PREVIOUS = ("v2.4.0", "v2.3.0", "v2.2.0", "v2.1.0")
 
 
 def install(kit, player, answer="Y", expected=0):
@@ -80,11 +85,93 @@ def preview(pw, api, image, movie):
         browser.close()
 
 
-def check(base, tag, kit_zip):
+def fixture_package(base):
+    doctor = dict(photo="01.jpg", department="jaw", title="虚构医生甲", subtitle="虚构方向",
+                  body="演示资料", question="面诊需准备什么？",
+                  profile=dict(role="示例职称", position="示例职位", x=50, y=0, scale=100,
+                               credits=[dict(org="示例学会", role="示例委员")],
+                               topics=[dict(title="示例项目", subtitle="示例方向", region="jaw",
+                                            body="项目内容", question="面诊问题？", link=0)]))
+    pack = base / "fixture.zip"
+    with zipfile.ZipFile(pack, "w") as z:
+        z.writestr("profiles.json", json.dumps(dict(version=1, doctors=[doctor])))
+        z.write(ROOT / "demo/2.jpg", "01.jpg")
+    subprocess.run([sys.executable, "-B", "-X", "utf8", str(ROOT / "portable/offline/build.py"),
+                    "--out", str(base), "--doctors", str(pack)], check=True)
+    return base / PRIVATE
+
+
+def rollback_import(kit, root):
+    # Force an error immediately after the real child process commits a successful import.
+    def inventory(folder):
+        return {p.relative_to(folder): digest(p) for p in folder.rglob("*") if p.is_file()}
+
+    original = inventory(root)
+    backups = root.parent / (root.name + "-backups")
+    existing = set(backups.glob("*"))
+    code = """
+import sys
+sys.path.insert(0, sys.argv.pop(1))
+import install
+original = install.import_doctors
+def fail(*args):
+    original(*args)
+    raise RuntimeError('post-import-test')
+install.import_doctors = fail
+try:
+    install.main()
+except RuntimeError as exc:
+    if str(exc) != 'post-import-test':
+        raise
+else:
+    raise AssertionError('fault was not exercised')
+"""
+    result = subprocess.run([str(root / "runtime/python.exe"), "-B", "-X", "utf8", "-c", code,
+                             str(kit / "files"), str(root / "Start.cmd")],
+                            input=b"Y\r\n", cwd=kit, capture_output=True, timeout=240)
+    assert not result.returncode, result.stderr.decode("utf8", errors="replace")[-200:]
+    assert "已还原" in result.stdout.decode("utf8", errors="replace")
+    backup, = set(backups.glob("*")) - existing
+    assert inventory(backup) == original == inventory(root)
+
+
+def expected_photos(kit):
+    with zipfile.ZipFile(kit / "files/patch.zip") as patch:
+        if "doctors.zip" not in patch.namelist():
+            return {}
+        packed = patch.read("doctors.zip")
+        assert hashlib.sha256(packed).hexdigest() == json.loads(patch.read("manifest.json"))["doctors"]["sha256"]
+    with zipfile.ZipFile(io.BytesIO(packed)) as images:
+        return {row["title"]: hashlib.sha256(images.read(row["photo"])).hexdigest()
+                for row in json.loads(images.read("profiles.json"))["doctors"]}
+
+
+def verify_draft(original, updated, before, after, data, photos):
+    assert original["live"] == updated["live"]
+    old, new = original["draft"], updated["draft"]
+    assert updated["edit"] == original["edit"] + 1
+    assert "doctors" not in new["samples"]
+    assert [card for card in new["cards"] if card["kind"] != "doctors"] == old["cards"]
+    doctors = [card for card in new["cards"] if card["kind"] == "doctors"]
+    assert len(doctors) == len(photos)
+    media = {row["id"]: row for row in after["media"]}
+    for doctor in doctors:
+        assert doctor["profile"]["topics"] and doctor["profile"]["credits"]
+        photo = media[doctor["media"][0]["id"]]
+        assert photo["category"].startswith("展厅医生")
+        assert digest(data / "media" / photo["filename"]) == photos[doctor["title"]]
+    assert len(after["media"]) == len(before["media"]) + len(photos)
+    assert all(media[m["id"]] == m for m in before["media"])
+    print("Draft-only profiles, original photos, old cards and published snapshot PASS", len(doctors))
+
+
+def check(base, tag, kit_zip, *, simulate_failure=False):
     with zipfile.ZipFile(kit_zip) as kit:
         assert not kit.testzip()
         kit.extractall(base)
     kit = base / kit_zip.stem
+    photos = expected_photos(kit)
+    assert bool(photos) == (kit_zip.name == PRIVATE)
     with zipfile.ZipFile(RELEASES / tag / ARCHIVE) as old:
         old.extractall(base)
     root = base / "SmartDisplay-Player"
@@ -97,7 +184,7 @@ def check(base, tag, kit_zip):
     assert not data.exists()
     assert "已初始化" in install(kit, root, expected=1)
     assert not data.exists() and not backups.exists()
-    running = tag != "v2.2.0"
+    running = tag != "v2.2.0" and not simulate_failure
 
     with sync_playwright() as pw:
         api = pw.request.new_context(base_url=URL, extra_http_headers={"X-Display": "1"})
@@ -126,6 +213,11 @@ def check(base, tag, kit_zip):
             config = dict(hall["live"], cards=[dict(item(image), kind="projects", title="演示项目"),
                                                dict(item(movie), kind="cases", title="示例短片")])
             post("hall", dict(edit=hall["edit"], config=config, action="publish", approved=True))
+            if photos:
+                prior = read("hall")
+                draft = prior["live"]
+                draft["cards"][0]["title"] = "原有草稿项目"
+                post("hall", dict(edit=prior["edit"], config=draft, action="draft"))
             post("schedules", dict(name="未来排期", scene=2, priority=1, first="2038-01-01", last="2038-01-01",
                                    start="12:00", end="13:00", days="0123456", enabled=1, special=0))
             post("scenes", dict(read("catalog")["scenes"][0], id=0, name="演示清单"))
@@ -154,19 +246,26 @@ def check(base, tag, kit_zip):
                     marker = str(ended.pid)
                 (data / "player.pid").write_text(marker, encoding="ascii")
                 db = digest(data / "display.sqlite")
-                # Force a real sharing violation after several earlier replacements.
-                with (root / "web/scene-editor.js").open("rb"):
-                    note = install(kit, root, expected=1)
-                    assert "已还原" in note, note[-380:]
+                if simulate_failure:
+                    old_media = {p.name: digest(p) for p in (data / "media").iterdir()}
+                    rollback_import(kit, root)
+                    assert {p.name: digest(p) for p in (data / "media").iterdir()} == old_media
+                    print("Post-import failure rolled back the database and only new media PASS")
+                else:
+                    # Force a real sharing violation after several earlier replacements.
+                    with (root / "web/scene-editor.js").open("rb"):
+                        note = install(kit, root, expected=1)
+                        assert "已还原" in note, note[-380:]
+                    assert not (root / "web/scene-media.js").exists()
+                    print("Locked file rolled the partial update back to the original release PASS")
                 compare(root, tag)
-                assert not (root / "web/scene-media.js").exists()
                 assert digest(data / "display.sqlite") == db
-                print("Locked file rolled the partial update back to the original release PASS")
             previous = set(backups.glob("*"))
-            assert "已更新至 v2.4.0" in install(kit, root)
+            assert "已更新至 " + TARGET in install(kit, root)
             backup, = set(backups.glob("*")) - previous
             compare(backup, tag)
-            compare(root, "v2.4.0")
+            compare(root, TARGET)
+            assert not list(root.rglob("doctors.zip"))
             assert (backup / "data/display.sqlite").is_file()
             assert all(digest(root / rel) == digest(backup / rel) == val for rel, val in preserved.items())
             if running:
@@ -175,18 +274,26 @@ def check(base, tag, kit_zip):
             else:
                 assert not (data / "server.pid").exists() and not (data / "server.port").exists()
                 assert (data / "player.pid").read_text(encoding="ascii") == marker
-                assert digest(data / "display.sqlite") == db == digest(backup / "data/display.sqlite")
+                assert db == digest(backup / "data/display.sqlite")
+                if not photos:
+                    assert digest(data / "display.sqlite") == db
                 run(root, f"Start.cmd --port {PORT}")
             post("login", credentials)
             after = read("catalog")
-            for key in ("media", "scenes", "plans", "users", "default", "standby", "music"):
+            for key in ("scenes", "plans", "users", "default", "standby", "music"):
                 assert before[key] == after[key], key
-            assert read("hall") == original
+            updated = read("hall")
+            if photos:
+                verify_draft(original, updated, before, after, data, photos)
+                assert all(c["kind"] != "doctors" for c in read("guide")["cards"])
+            else:
+                assert updated == original and before["media"] == after["media"]
             wait(lambda: read("status")["screen"]["online"], 30)
             preview(pw, api, image, movie)
             assert read("catalog")["scenes"] == before["scenes"]
             pid = (data / "server.pid").read_text()
             assert "无需更新" in install(kit, root)
+            assert read("hall") == updated and read("catalog")["media"] == after["media"]
             assert (data / "server.pid").read_text() == pid and set(backups.glob("*")) == previous | {backup}
             print(tag, "offline update, verified backup, state, pairing, data, branding, image/video and repeat PASS")
         finally:
@@ -200,10 +307,13 @@ if __name__ == "__main__":
         probe.settimeout(.2)
         assert probe.connect_ex(("127.0.0.1", PORT)) != 0
     package = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else BASE / ZIP
-    assert package.name == ZIP and package.is_file()
+    assert package.name in (ZIP, PRIVATE) and package.is_file()
     BASE.mkdir(exist_ok=True)
-    for release in sys.argv[2:] or ("v2.3.0", "v2.2.0", "v2.1.0"):
-        assert release in ("v2.1.0", "v2.2.0", "v2.3.0")
+    for release in sys.argv[2:] or PREVIOUS:
+        assert release in PREVIOUS
         with tempfile.TemporaryDirectory(dir=BASE, prefix=".test-离线更新 现场 ") as temp:
             assert Path(temp).resolve().parent == BASE
             check(Path(temp), release, package)
+    if len(sys.argv) == 1:
+        with tempfile.TemporaryDirectory(dir=BASE, prefix=".test-医生导入回退 ") as temp:
+            check(Path(temp), "v2.4.0", fixture_package(Path(temp)), simulate_failure=True)

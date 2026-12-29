@@ -65,7 +65,7 @@ window.Guangda.finder = function (main, view, catalog, recent, open) {
       return `<button type="button" class="gf-result" data-result="${i}">
         ${photo(card.media[0], "", "", true)}
         <span class="gf-copy"><small>${[kind, dept, source].filter(Boolean).join(" · ")}</small>
-          <strong>${h(card.title)}</strong><span>${h(card.subtitle)}</span></span>
+          <strong>${h(card.title)}</strong><span>${h([card.profile?.role, card.specialist, card.subtitle].filter(Boolean).join(" · "))}</span></span>
         ${icon("chevron-right")}
       </button>`;
     }).join("") : `<div class="gf-empty"><p>没有匹配资料</p>

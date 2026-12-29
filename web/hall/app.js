@@ -17,6 +17,8 @@
   const src = (m, thumb = false) =>
     m.art ? base + "art/" + m.art + ".webp" : thumb ? "/thumb/" + m.id + "?cover=1" : "/media/" + m.id;
   function photo(m, cls = "", alt = "", thumb = false) {
+    if (m.diagram) return `<span class="g-photo gp-diagram ${cls}">${G.profile.diagram(m.diagram)}</span>`;
+    if (m.portrait && thumb) return G.profile.portrait(m, cls, alt, true);
     const split = m.side !== undefined;
     return `<span class="g-photo ${cls} ${split ? "half side" + m.side : ""}"><img alt="${h(alt)}" draggable="false" ${thumb ? 'loading="lazy" decoding="async"' : ""} src="${src(m, thumb)}"></span>`;
   }
@@ -88,6 +90,7 @@
       <div class="g-row">${pill("finish", "现在结束", "x")}${pill("stay", "继续浏览", "arrow-right", "gold")}</div></div>
     </div>
     <div class="g-toast" role="status" hidden></div>`;
+    if (catalog.doctors.some((c) => c.profile)) root.insertAdjacentHTML("beforeend", G.profile.symbols);
     const shell = q(".g-shell"),
       expire = q(".g-expire"),
       main = q(".g-main"),
@@ -260,7 +263,7 @@
     }
     function tiles(shown, preview = false) {
       const cards = shown.map((c) => {
-        const line = c.kind === "doctors" ? c.subtitle : departmentName(c);
+        const line = c.kind === "doctors" ? [c.profile?.role, c.subtitle].filter(Boolean).join(" · ") : departmentName(c);
         const content = `${photo(c.media[0], "", c.title, true)}
           ${badge(c)}<div class="g-card-copy">
           <small>${h(line)}</small>
@@ -319,7 +322,7 @@
         "detail:" + c.id,
         `${photo(c.media[0], "", "", true)}
           ${featured ? badge(c) : ""}
-          <span class="g-project-copy"><small>${departmentName(c)}</small>
+          <span class="g-project-copy"><small>${departmentName(c)}${c.specialist ? " · " + h(c.specialist) : ""}</small>
           <strong>${h(c.title)}</strong><span>${h(c.subtitle)}</span>
           ${featured ? `<span class="g-summary">${h(c.body)}</span>` : ""}</span>${icon("chevron-right")}`,
         "g-project",
@@ -384,7 +387,7 @@
     function projects() {
       const all = filtered();
       const featured = view.dept === "jaw" && !view.subset && all.length > 0 && all.length <= 4;
-      const hasMap = all.some((c) => c.regions?.length);
+      const hasMap = all.some((c) => c.regions?.some((region) => Object.hasOwn(spots, region)));
       if (view.map && hasMap) return faceMap();
       const toggle = hasMap && !view.subset ? pill("faceMap", "看图找项目", "scan-face", "gold") : "";
       return `<div class="g-gallery">
@@ -533,6 +536,9 @@
     function detail() {
       const c = current(),
         saved = questions.has(c.question);
+      if (c.profile && !view.bio)
+        return G.profile.doctor(c, catalog, bookmarks.has(c), filtered().length > 1);
+      if (c.feature) return G.profile.project(c, catalog, bookmarks.has(c), saved);
       const text =
         c.kind === "doctors" && c.sample ? "科室导览 · AI 虚拟人物" : departmentName(c) || "广大医院";
       return `<div class="g-detail">
@@ -542,6 +548,7 @@
             <div class="g-kicker">${text}</div>
             ${b("bookmark", icon(bookmarks.has(c) ? "bookmark-check" : "bookmark") + (bookmarks.has(c) ? "已收藏" : "收藏"), "g-link", `aria-pressed="${bookmarks.has(c)}"`)}
           </div><h1>${h(c.title)}</h1>
+          ${c.profile ? b("bio", icon("arrow-left") + "返回医生主页", "g-link") : ""}
           <h3>${h(c.subtitle)}</h3><p>${h(c.body)}</p>
           ${c.question ? b("add", `<span>${h(c.question)}<small>${saved ? "已加入 · 查看清单" : "加入面诊清单"}</small></span>${icon(saved ? "check" : "plus")}`, "g-question") : ""}
           <div class="g-row">${c.kind === "hospital" ? pill("hospital", "回到医院介绍", "landmark") : links(c)}
@@ -788,6 +795,14 @@
       if (action === "browse")
         return go("browse", { kind: catalog[view.page] ? view.page : "cases", ...scope() });
       if (action === "detail") return go(view.page, { detail: n, ...scope(), subset: view.subset });
+      if (action === "bio" && c?.profile)
+        return view.bio ? back() : go(view.page, { ...view, bio: true, mode: "one", scroll: 0 });
+      if (action === "nextTopic" && c?.feature) {
+        const next = catalog.projects[n];
+        if (next?.feature?.doctor === c.feature.doctor)
+          return go("projects", destination("projects", n, relatedGroup(c)), true);
+        return;
+      }
       if (action === "department") return go(arg, { dept: c.department, jawGroup: view.jawGroup });
       if (action === "linked") {
         const jawGroup = relatedGroup(c);

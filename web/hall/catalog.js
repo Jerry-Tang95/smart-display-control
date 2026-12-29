@@ -293,9 +293,19 @@
     const result = {};
     for (const [kind, examples] of Object.entries(catalog)) {
       result[kind] = [
-        ...config.cards.filter((c) => c.kind === kind),
+        ...config.cards.filter((c) => c.kind === kind && !c.hidden),
         ...(config.samples.includes(kind) ? examples.map((c) => ({ ...c, sample: true })) : []),
       ].map((c, i) => ({ ...c, kind, id: i }));
+    }
+    // Display labels on the expanded project directory follow their owning doctor.
+    // The phone already receives a reduced directory with those labels included.
+    const doctors = new Map(result.doctors.filter((c) => c.profile).map((c) => [c.ref, c]));
+    for (const c of doctors.values()) {
+      // Only cover views use the framing; the full gallery keeps the original pixels.
+      c.media = [{ ...c.media[0], portrait: c.profile }, ...c.media.slice(1)];
+    }
+    for (const c of result.projects) {
+      if (c.feature) c.specialist = doctors.get(c.feature.doctor)?.title;
     }
     return result;
   };
@@ -308,7 +318,7 @@
     return normalize([
       departments[card.department] || "广大医院",
       ...(card.jaw_groups || []).map((key) => jawGroups[key]),
-      sections[card.kind][0], card.title, card.subtitle,
+      sections[card.kind][0], card.title, card.subtitle, card.profile?.role, card.specialist,
     ].join("")).replace(/\s/g, "");
   }
   function matches(text, term) {
