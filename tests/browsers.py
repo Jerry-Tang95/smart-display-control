@@ -56,6 +56,17 @@ def check(lab, engine):
             if idx == 2:
                 phone.click('[data-action="editScene"][data-id="1"]')
                 phone.wait_for_selector("#bulkSeconds")
+                phone.click("[data-action=append]")
+                phone.click('.sm-kinds [data-kind=image]')
+                phone.locator(".sm-grid .scene-thumb").first.tap()
+                wait(lambda: phone.evaluate("document.querySelector('.sm-stage img')?.naturalWidth === 1600"))
+                phone.click(".sm-select")
+                phone.click(".sm-back")
+                layout(phone, "scene media")
+                phone.click(".sm-add")
+                assert phone.locator("#items .listrow").count() == 4
+                phone.click("[data-action=undoList]")
+                assert phone.locator("#items .listrow").count() == 3
                 phone.click('dialog [data-action="close"]')
             if idx == 3:
                 phone.click('[data-day="1"]')

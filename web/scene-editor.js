@@ -21,15 +21,14 @@ function editScene(id, copy = false, selection = [], sourceCatalog = catalog) {
     name: name || "未分类",
     items: members.filter(m => m.enabled).sort(byName),
   })).filter(group => group.items.length);
-  const choices = sourceCatalog.media.filter(m => m.enabled).map(m => [m.id, m.name]);
   const G = window.Guangda;
   const searchText = new Map(sourceCatalog.media.map(m =>
     [m.id, G.searchable([m.name, m.category, m.tags].join(" "))]));
   dialog(
     id && !copy ? "编辑场景" : "新建场景",
-    '<div class="scene-layout"><section class="scene-options">' +
+    '<div class="scene-layout">' +
       field("name", "场景名称", copy ? s.name + " 副本" : s.name) +
-      '<div class="fields">' +
+      '<section class="scene-options"><div class="fields">' +
       select(
         "fit",
         "展示比例",
@@ -51,25 +50,22 @@ function editScene(id, copy = false, selection = [], sourceCatalog = catalog) {
       check("music_enabled", "开启背景音乐", s.music_enabled) +
       check("music_loop", "音乐循环", s.music_loop ?? 1) +
       '</div><small>可为单条素材选曲。连续使用同一首音乐时，切换画面会接着播。</small></div>' +
-      '<small>保存后不会中断正在播放的清单。重新切换到此场景时应用修改。</small>' +
-      '</section><section class="scene-list">' +
-      '<div class="folder-picker"><div class="row"><select id="folderChoice" aria-label="素材文件夹" class="gap">' +
-      options([["", "选择素材文件夹"], ...groups.map((group,i) => [String(i), group.name + " · " + group.items.length + " 份"])], "") +
-      "</select>" + btn("添加整个文件夹", "appendFolder", "", "primary") +
-      '</div><small id="folderHint">按文件名顺序添加已启用素材，保存后固定清单。</small></div>' +
-      '<details><summary>单独添加素材</summary>' +
-      '<input type="search" id="choiceFilter" placeholder="按名称、文件夹或标签查找" aria-label="筛选单个素材">' +
-      '<div class="row"><select id="choice" class="gap" aria-label="单个素材">' +
-      options(choices) + "</select>" + btn("添加素材", "append") +
-      '</div></details><section class="scene-batch">' +
-      '<div class="line"><strong id="sceneTotal" role="status"></strong>' +
-      btn(icon("undo-2") + "撤销列表操作", "undoList", "", "flat") + '</div>' +
       '<div id="batchTools"><label>图片统一为 <input type="number" id="bulkSeconds" min="1" max="86400" value="10"> 秒</label>' +
-      btn("应用到全部图片", "applySeconds") + '</div><small id="batchNote"></small></section>' +
+      btn("应用到全部图片", "applySeconds") + '</div>' +
       '<details id="reorderList"><summary>按序号移动</summary><div class="row">' +
       '<label>将第<input type="number" min="1" id="moveFrom" required value="1">条</label>' +
       '<label>移到第<input type="number" min="1" id="moveTo" required value="2">条</label>' +
       btn("移动", "applyMove") + '</div></details>' +
+      '<small>保存后不会中断正在播放的清单。重新切换到此场景时应用修改。</small>' +
+      '</section><section class="scene-list">' +
+      '<div class="scene-heading"><div><h2>播放清单</h2><small id="sceneTotal" role="status"></small></div>' +
+      btn(icon("images") + "从素材库添加", "append", "", "primary") + '</div>' +
+      '<div class="folder-picker"><div class="row"><select id="folderChoice" aria-label="素材文件夹" class="gap">' +
+      options([["", "选择素材文件夹"], ...groups.map((group,i) => [String(i), group.name + " · " + group.items.length + " 份"])], "") +
+      "</select>" + btn("添加整个文件夹", "appendFolder") +
+      '</div><small id="folderHint"></small></div>' +
+      '<div class="scene-tools"><small id="batchNote"></small>' +
+      btn(icon("undo-2") + "撤销列表操作", "undoList", "", "flat") + '</div>' +
       '<div id="listLocator" hidden>' +
       '<input type="search" id="listFind" aria-label="定位清单条目" placeholder="定位序号或素材名">' +
       '<small role="status" aria-live="polite"></small>' +
@@ -158,11 +154,11 @@ function editScene(id, copy = false, selection = [], sourceCatalog = catalog) {
     const group = groups[$("#folderChoice").value];
     const count = group?.items.filter(m => !selected.has(m.id)).length || 0;
     $('[data-action="appendFolder"]').disabled = !count || items.length + count > 500;
-    $('[data-action="append"]').disabled = !$("#choice").value || items.length >= 500;
+    $('[data-action="append"]').disabled = !groups.length || items.length >= 500;
     $("#folderHint").textContent = group
       ? items.length + count > 500 ? "场景最多 500 份素材，请分组添加" :
         count ? "可添加 " + count + " 份，已在列表中的素材会跳过" : "该文件夹的素材已全部添加"
-      : "按文件名顺序添加已启用素材，保存后固定清单。";
+      : "整组添加按文件名排序，自动跳过已添加的素材。";
   }
   function row(item, i) {
     const m = library.get(item.id);
@@ -173,11 +169,14 @@ function editScene(id, copy = false, selection = [], sourceCatalog = catalog) {
       ${lazy ? "data-lazy" : ""}>${lazy ? options([[track, trackNames.get(track)]], track) : trackChoices(track)}</select>` : "";
     return `<div class="listrow" draggable="true" data-index="${i}">
       <span class="position">${i + 1}</span>
-      <div class="gap ell" title="${esc(m.name)}">${esc(m.name)}</div>
+      <button type="button" class="scene-thumb" data-action="previewItem" data-id="${i}"
+        aria-label="预览第 ${i + 1} 条 ${esc(m.name)}" title="预览第 ${i + 1} 条">
+        ${sceneMedia.thumbnail(m)}</button>
+      <div class="scene-caption"><div class="gap ell" title="${esc(m.name)}">${esc(m.name)}</div>${music}</div>
       ${isImage(item) ? `<label class="input-seconds"><input aria-label="展示秒数" type="number" min="1" max="86400"
-        required value="${item.seconds}"> 秒</label>` : `<span>${time(m.duration)}</span>`}
+        required value="${item.seconds}"> 秒</label>` : `<span class="scene-time">${time(m.duration)}</span>`}
       <span class="scene-arrows">${btn(icon("arrow-up"), "up", i, "flat")}${btn(icon("arrow-down"), "down", i, "flat")}${btn(icon("trash-2"), "remove", i, "flat")}</span>
-      ${music}</div>`;
+      </div>`;
   }
   function draw(focusIndex) {
     const count = items.filter(isImage).length;
@@ -185,8 +184,9 @@ function editScene(id, copy = false, selection = [], sourceCatalog = catalog) {
     undo.disabled = !history.length;
     $("#reorderList").hidden = items.length < 2;
     $("#moveFrom").max = $("#moveTo").max = items.length;
-    $("#batchNote").textContent = count ? `共 ${count} 张图片，视频保留原时长。保存后固定播放清单。` :
-      items.length ? "视频按原时长播放。" : "请选择文件夹或单独添加素材。";
+    $("#batchNote").textContent = items.length === 500 ? "已达到 500 条上限。" :
+      items.length ? `${count} 张图片 · ${items.length - count} 段视频 · 点封面预览` :
+      groups.length ? "从素材库选择图片或视频，或添加整个文件夹。" : "请先在素材管理中上传或启用素材。";
     total();
     folderStatus();
     rows.innerHTML = items.map(row).join("");
@@ -204,6 +204,20 @@ function editScene(id, copy = false, selection = [], sourceCatalog = catalog) {
     remember();
     items.splice(to, 0, items.splice(from, 1)[0]);
     draw(to);
+  }
+  function append(ids) {
+    if (!ids.length || items.length + ids.length > 500) return;
+    const first = items.length;
+    remember();
+    items.push(...ids.map(id => ({ id, seconds: 10 })));
+    finder.value = "";
+    draw();
+    // Show the whole new batch if it fits, otherwise start at its first entry.
+    const row = rows.children[first];
+    rows.scrollTop += row.getBoundingClientRect().top - rows.getBoundingClientRect().top;
+    rows.scrollIntoView({ block: "nearest" });
+    row.querySelector(".scene-thumb").focus({ preventScroll: true });
+    for (let i = first; i < items.length; i++) rows.children[i].classList.add("appended");
   }
   let source;
   rows.ondragstart = e => {
@@ -224,6 +238,7 @@ function editScene(id, copy = false, selection = [], sourceCatalog = catalog) {
     delete e.target.dataset.lazy;
   }
   rows.onpointerdown = expandTrack;
+  rows.addEventListener("error", sceneMedia.missingThumbnail, true);
   rows.addEventListener("focusin", expandTrack);
   rows.oninput = e => {
     if (!e.target.matches("input")) return;
@@ -241,13 +256,8 @@ function editScene(id, copy = false, selection = [], sourceCatalog = catalog) {
   };
   // This helper does not participate in form validation until the user applies it.
   batch.required = true;
-  for (const input of [batch, $("#moveFrom"), $("#moveTo"), $("#choiceFilter"), finder])
+  for (const input of [batch, $("#moveFrom"), $("#moveTo"), finder])
     input.setAttribute("form", "listToolsOnly");
-  $("#choiceFilter").oninput = e => {
-    const filtered = choices.filter(([id]) => G.matches(searchText.get(id), e.target.value));
-    $("#choice").innerHTML = options(filtered.length ? filtered : [["", "无匹配素材"]]);
-    folderStatus();
-  };
   batch.onkeydown = e => {
     if (e.key === "Enter") {
       e.preventDefault();
@@ -263,17 +273,16 @@ function editScene(id, copy = false, selection = [], sourceCatalog = catalog) {
         const group = groups[$("#folderChoice").value];
         const existing = new Set(items.map(item => item.id));
         const added = group.items.filter(m => !existing.has(m.id));
-        if (!added.length || added.length + items.length > 500) return;
-        remember();
-        items.push(...added.map(m => ({ id: m.id, seconds: 10 })));
         if (!form.elements.name.value.trim()) form.elements.name.value = group.name;
-        break;
+        return append(added.map(m => m.id));
       }
+      case "previewItem":
       case "append":
-        if (!$("#choice").value || items.length >= 500) return;
-        remember();
-        items.push({ id: +$("#choice").value, seconds: 10 });
-        break;
+        return sceneMedia.open({
+          library, groups, items, searchText, folder: $("#folderChoice").value,
+          title: form.elements.name.value, preview: button.dataset.action === "previewItem" ? index : null,
+          add: append,
+        });
       case "up": return move(index, index - 1);
       case "down": return move(index, index + 1);
       case "applyMove":
