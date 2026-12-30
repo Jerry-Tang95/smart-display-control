@@ -81,6 +81,26 @@ def publication(lab):
     print("Version checks, drafts, edits, publishing, withdrawal and switches PASS")
 
 
+def create_request(lab):
+    initial = lab.get("letters")
+    payload = dict(data=["医院寄语", "重试测试", "测试寄语🌷", "测试落款"], status="草稿", requestId=token_hex(16))
+    for invalid in (None, "", "x" * 81, 123):
+        edit(lab, initial, "save", 400, **dict(payload, requestId=invalid))
+    saved = edit(lab, initial, "save", **payload)
+    assert saved["version"] == initial["version"] + 1
+    assert edit(lab, initial, "save", **payload) == saved
+    assert edit(lab, saved, "save", **payload) == saved
+    edit(lab, saved, "save", 409, **dict(payload, status="已发布"))
+    edit(lab, saved, "save", 409, **dict(payload, data=[*payload["data"][:3], "不同落款"]))
+    edit(lab, saved, "save", 400, id=saved["records"][0]["id"], **payload)
+    assert lab.get("letters") == saved and payload["requestId"] not in str(saved)
+    # Intentionally creating the same content from a fresh form is a separate action.
+    second = edit(lab, saved, "save", **dict(payload, requestId=token_hex(16)))
+    assert len(second["records"]) == len(initial["records"]) + 2
+    assert edit(lab, initial, "save", **payload) == second
+    return payload
+
+
 def moderation(lab):
     screen = display(lab)
     initial = lab.get("letters")
@@ -155,11 +175,12 @@ def priority(lab, message):
     print("Independent hall switch, fallback, takeover, insert, standby and schedule priority PASS")
 
 
-def persistence(lab, message):
+def persistence(lab, message, create):
     snapshot = lab.get("letters")
     lab.stop()
     lab.start()
     submit(lab, message)
+    assert edit(lab, snapshot, "save", **create) == snapshot
     assert lab.get("letters") == snapshot
     backup = lab.post("backup", {})["name"]
     assert lab.post("backup/verify", dict(name=backup))["version"] == 4
@@ -170,8 +191,9 @@ def persistence(lab, message):
     pair = dict(code=(lab.data / "pair.txt").read_text())
     assert lab.tv.request.post("/api/pair", data=pair, headers=HEADERS).ok
     submit(lab, message)
+    assert edit(lab, snapshot, "save", **create) == snapshot
     assert lab.get("letters") == snapshot
-    print("Restart, persistent deduplication and full backup/restore PASS")
+    print("Restart, persistent administrator and visitor deduplication and full backup/restore PASS")
 
 
 if __name__ == "__main__":
@@ -182,9 +204,10 @@ if __name__ == "__main__":
         state_before = test.get("status")["state"]
         hall_before = test.get("hall")
         publication(test)
+        create = create_request(test)
         receipt = moderation(test)
         assert test.get("status")["state"] == state_before and test.get("hall") == hall_before
-        persistence(test, receipt)
+        persistence(test, receipt, create)
         priority(test, receipt)
     finally:
         test.close()

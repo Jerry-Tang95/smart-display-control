@@ -109,7 +109,8 @@ function renderLetters() {
         try {
           const next = await api("letters", { ...change, version: state.version });
           if (!root.isConnected) return;
-          if (change.status) {
+          // A decision should leave the reviewer in the same filtered queue.
+          if (change.status && item?.status !== "待审核") {
             type.value = "";
             filter = change.status;
           }
@@ -143,6 +144,9 @@ function renderLetters() {
 
   function openLetter(mode, item) {
     const editing = mode === "edit" || mode === "add";
+    // Keep the same key for this form even after an uncertain network result.
+    const requestId = mode === "add" ? Array.from(crypto.getRandomValues(new Uint8Array(16)),
+      byte => byte.toString(16).padStart(2, "0")).join("") : undefined;
     const published = item?.status === "已发布";
     const [kind, title, text, author] = item?.data || ["医院寄语", "给今天到院的你", "", "广大医院"];
     const headings = {add: "新增寄语", edit: "编辑寄语", review: "审核顾客留言",
@@ -158,9 +162,9 @@ function renderLetters() {
     </div>`;
     const fields = editing ? `
       ${select("kind", "类型", kinds.slice(0, 2).map(k => [k, k]), kind)}
-      ${field("title", "标题", title, "text", 'maxlength="20"')}
-      <label>正文<textarea name="text" rows="4" maxlength="120" required>${esc(text)}</textarea></label>
-      ${field("author", "落款", author, "text", 'maxlength="16"')}
+      ${field("title", "标题", title, "text", 'data-limit="20"')}
+      <label>正文<textarea name="text" rows="4" data-limit="120" required>${esc(text)}</textarea></label>
+      ${field("author", "落款", author, "text", 'data-limit="16"')}
       <details><summary>预览寄语</summary>${preview}</details>`
       : preview + `<p class="muted">${tips[mode]}</p>`;
     const submit = (value, label, cls = "") => `<button value="${value}" class="${cls}">${label}</button>`;
@@ -180,14 +184,29 @@ function renderLetters() {
     const form = modal.querySelector("form");
     const inputs = form.elements;
     if (editing) {
-      form.oninput = event => {
+      function updatePreview(event) {
+        if (event.isComposing) return;
+        // Native maxlength counts UTF-16 units. Match the server's code points
+        // and keep any text following the caret intact when pasting in the middle.
+        const input = event.target;
+        const limit = +input.dataset.limit;
+        if (limit && input.value.length > limit) {
+          const excess = Array.from(input.value).length - limit;
+          if (excess > 0) {
+            const end = input.selectionEnd;
+            const kept = Array.from(input.value.slice(0, end)).slice(0, -excess).join("");
+            input.setRangeText("", kept.length, end, "end");
+          }
+        }
         if (event.target === inputs.kind && ["广大医院", "接待台员工"].includes(inputs.author.value))
           inputs.author.value = inputs.kind.value === "医院寄语" ? "广大医院" : "接待台员工";
         const paper = form.querySelector(".letter-paper");
         paper.querySelector("strong").textContent = inputs.title.value.trim();
         paper.querySelector("p").textContent = inputs.text.value.trim();
         paper.querySelector("div").textContent = inputs.author.value.trim();
-      };
+      }
+      form.oninput = updatePreview;
+      form.addEventListener("compositionend", updatePreview);
     }
     modal.addEventListener("close", () => {
       if (form.isConnected) modal.replaceChildren();
@@ -200,7 +219,7 @@ function renderLetters() {
       modal.addEventListener("cancel", blockCancel);
       form.inert = close.disabled = true;
       try {
-        const change = {action: editing ? "save" : "status", id: item?.id, status: event.submitter.value};
+        const change = {action: editing ? "save" : "status", id: item?.id, status: event.submitter.value, requestId};
         if (editing) change.data = ["kind", "title", "text", "author"].map(key => inputs[key].value.trim());
         await save(change, item);
         if (!form.isConnected) return;

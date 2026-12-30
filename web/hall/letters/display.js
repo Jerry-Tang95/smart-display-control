@@ -2,12 +2,13 @@
 window.Guangda.letterPlayer = function (closePicker) {
   const part = name => document.getElementById("letter" + name);
   const dialog = part("Dialog"), paper = part("Paper"), wall = part("Wall");
-  if (!dialog?.showModal || !window.Guangda.letterSky) return;
+  if (!dialog?.showModal || !window.Guangda.letterSky || !window.Guangda.letterEffects) return;
   const message = part("Message"), consent = part("Consent"), form = part("Form");
   const sky = window.Guangda.letterSky(read);
   let config, available = false, poster, selection, view, revealed = false;
   let hideTimer, idleTimer, pollTimer, request, sending, requestId;
-  let flight, animation = [], failures = 0;
+  const effects = window.Guangda.letterEffects(part, turn);
+  let lastRead, failures = 0;
 
   function render() {
     const enabled = available && config?.enabled && !dialog.open;
@@ -40,17 +41,9 @@ window.Guangda.letterPlayer = function (closePicker) {
     part("Error").hidden = true;
     part("Error").textContent = "";
   }
-  function stopAnimation() {
-    animation.forEach(clearTimeout);
-    animation = [];
-    flight?.remove();
-    flight = null;
-    paper.hidden = false;
-    paper.classList.remove("emerge");
-  }
   function close() {
     clearTimeout(idleTimer);
-    stopAnimation();
+    effects.stop();
     resetForm();
     selection = view = null;
     wall.replaceChildren();
@@ -58,8 +51,15 @@ window.Guangda.letterPlayer = function (closePicker) {
     dialog.close();
     reveal(false);
   }
+  function dismiss() {
+    if (view === "Leaving") return;
+    if (view !== "Reading" && view !== "List" && view !== "Done") return close();
+    view = "Leaving";
+    clearTimeout(idleTimer);
+    effects.leave(close);
+  }
   function idle() {
-    if (!dialog.open || view === "Idle" || view === "Done") return;
+    if (!dialog.open || !["Form", "Reading", "List"].includes(view)) return;
     clearTimeout(idleTimer);
     idleTimer = setTimeout(() => {
       if (view === "Form" && message.value.trim()) {
@@ -68,100 +68,109 @@ window.Guangda.letterPlayer = function (closePicker) {
       } else close();
     }, 60000);
   }
-  function show(name) {
+  const actions = {
+    Reading: ["Back", "All", "Reply", "Next"],
+    List: ["Back", "Reply"],
+    Form: ["Cancel", "Send"],
+    Done: ["Finish"],
+    Idle: ["Exit", "Continue"],
+  };
+  function show(name, animate = true) {
     clearTimeout(idleTimer);
-    stopAnimation();
+    effects.stop();
     if (name !== "Reading") selection = null;
     view = name;
-    for (const panel of ["Reading", "List", "Form", "Idle", "Done"])
+    for (const panel of Object.keys(actions)) {
       part(panel).hidden = panel !== name;
-    part("Actions").hidden = name !== "Reading" && name !== "List";
-    part("All").hidden = part("Next").hidden = name !== "Reading";
+      if (panel === name && panel !== "List") part(panel).scrollTop = 0;
+    }
+    for (const button of part("Actions").children)
+      button.hidden = !actions[name].includes(button.id.slice("letter".length));
     if (name === "Reading") part("Next").hidden = config.items.length < 2;
     if (name !== "List") wall.replaceChildren();
-    if (!dialog.open) {
+    const fresh = !dialog.open;
+    if (fresh) {
       closePicker();
       dialog.dataset.letterSkin = config.skin;
       dialog.showModal();
       reveal(false);
     }
-    paper.scrollTop = 0;
+    paper.focus({ preventScroll: true });
+    if (animate) effects.enter(fresh);
     idle();
   }
-  function animate(start) {
-    flight = document.createElement("div");
-    flight.id = "letterFlight";
-    flight.dataset.letterSkin = config.skin;
-    flight.setAttribute("aria-hidden", "true");
-    for (const layer of ["inside", "face", "flap"]) {
-      const span = document.createElement("span");
-      span.className = layer;
-      flight.append(span);
-    }
-    flight.style.setProperty("--start-left", start.x + "px");
-    flight.style.setProperty("--start-top", start.y + "px");
-    flight.style.setProperty("--start-width", start.width + "px");
-    flight.style.setProperty("--angle", start.angle + "rad");
-    paper.hidden = true;
-    dialog.prepend(flight);
-    flight.getBoundingClientRect();
-    flight.classList.add("arrive");
-    animation = [
-      setTimeout(() => flight.classList.add("open"), 660),
-      setTimeout(() => {
-        flight.classList.add("out");
-        paper.hidden = false;
-        paper.classList.add("emerge");
-      }, 1260),
-      setTimeout(stopAnimation, 1840),
-    ];
-  }
-  function read(item, source) {
-    if (!available || !config?.enabled || !item || flight) return;
-    let start;
-    if (source && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      const rect = source.getBoundingClientRect();
-      const matrix = new DOMMatrix(getComputedStyle(source).transform);
-      start = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2,
-        width: source.offsetWidth * Math.hypot(matrix.a, matrix.b), angle: Math.atan2(matrix.b, matrix.a) };
-    }
-    selection = item.id;
+  function display(item) {
+    selection = lastRead = item.id;
     const [kind, title, text, author] = item.data;
     part("Kind").textContent = kind;
     part("Title").textContent = title;
     part("Text").textContent = text;
     part("Author").textContent = author;
-    show("Reading");
-    part("Text").scrollTop = 0;
-    if (start) animate(start);
+    part("Reading").scrollTop = 0;
   }
-  function list() {
-    show("List");
-    const scroll = wall.scrollTop;
+  function read(item, source) {
+    if (!available || !config?.enabled || !item) return;
+    const start = effects.origin(source), fresh = !dialog.open;
+    show("Reading", false);
+    display(item);
+    effects.open(start, fresh);
+  }
+  function adjacent(id, dir) {
+    const items = config.items, index = items.findIndex(item => item.id === id);
+    return items[(index + dir + items.length) % items.length];
+  }
+  function turn(dir, offset = 0) {
+    if (view !== "Reading" || !selection || config.items.length < 2) return;
+    effects.stop();
+    effects.flip(dir, offset);
+    display(adjacent(selection, dir));
+    idle();
+  }
+  function list(refresh = false) {
+    if (!refresh) show("List");
+    const scroller = part("List"), scroll = scroller.scrollTop;
     wall.replaceChildren();
-    for (const item of config.items) {
+    const fragment = document.createDocumentFragment();
+    for (const [i, item] of config.items.entries()) {
       const button = document.createElement("button");
       button.dataset.id = item.id;
       const sample = document.createElement("span");
       sample.className = "letter-sample";
       const kind = document.createElement("small");
       kind.textContent = item.data[0];
-      button.append(sample, kind, item.data[1]);
+      const title = document.createElement("strong");
+      if (kind.textContent === "顾客留言") {
+        // This feed contains only consented, approved public messages.
+        const chars = Array.from(item.data[2].replace(/\s+/g, " "));
+        title.textContent = chars.slice(0, 12).join("") + (chars.length > 12 ? "…" : "");
+      } else title.textContent = item.data[1];
+      button.append(sample, kind, title);
       button.onclick = () => read(item, sample);
-      wall.append(button);
+      fragment.append(button);
+      if (!refresh && i < 12) effects.stagger(button, i);
     }
-    wall.scrollTop = scroll;
+    wall.append(fragment);
+    scroller.scrollTop = scroll;
   }
   function compose() {
     show("Form");
-    message.focus();
+    message.focus({ preventScroll: true });
   }
-  form.oninput = () => {
-    requestId = null;
+  form.oninput = event => {
+    if (event.isComposing) return;
+    // Count code points like the server. Truncate at the caret to keep the suffix.
+    const excess = Array.from(message.value).length - 120;
+    if (excess > 0) {
+      const end = message.selectionEnd;
+      const kept = Array.from(message.value.slice(0, end)).slice(0, -excess).join("");
+      message.setRangeText("", kept.length, end, "end");
+    }
+    // The same form is one submission, even if consent changes after a lost receipt.
     part("Error").hidden = true;
     part("Count").textContent = Array.from(message.value).length + " / 120";
     part("Send").disabled = !message.value.trim();
   };
+  message.addEventListener("compositionend", event => form.oninput(event));
   form.onsubmit = async event => {
     event.preventDefault();
     const text = message.value.trim();
@@ -182,14 +191,23 @@ window.Guangda.letterPlayer = function (closePicker) {
       const result = await response.json();
       if (sending !== controller) return;
       if (!response.ok || !result.ok) {
-        part("Error").textContent = result.error || "暂时无法提交，请稍后重试";
+        part("Error").textContent = response.status === 409
+          ? "原留言已收到，本次修改未提交。如需更改公开意愿，请联系工作人员。"
+          : result.error || "暂时无法提交，请稍后重试";
         part("Error").hidden = false;
         return;
       }
       part("Result").textContent = consent.checked ? "留言已收到，工作人员审核通过后才会匿名展示。" : "留言已收到，仅供医院查看。";
+      // Do not suggest successful delivery until the server acknowledges the request.
+      view = "Delivering";
+      clearTimeout(idleTimer);
+      effects.stop();
       resetForm();
-      show("Done");
-      idleTimer = setTimeout(close, 5000);
+      effects.deliver(() => {
+        show("Done");
+        effects.confirm();
+        idleTimer = setTimeout(close, 5000);
+      });
     } catch {
       if (sending !== controller) return;
       part("Error").textContent = "暂时无法确认提交结果，请保留内容并重试。";
@@ -201,39 +219,50 @@ window.Guangda.letterPlayer = function (closePicker) {
       }
     }
   };
-  for (const name of ["Back", "Close", "Finish", "Cancel", "Exit"]) part(name).onclick = close;
-  part("Read").onclick = () => read(config?.items[0]);
-  part("Next").onclick = () => {
-    const index = config.items.findIndex(item => item.id === selection);
-    read(config.items[(index + 1) % config.items.length]);
+  for (const name of ["Back", "Close", "Finish", "Cancel", "Exit"]) part(name).onclick = dismiss;
+  part("Read").onclick = () => {
+    if (config?.items.length) read(adjacent(lastRead, 1), part("Read"));
   };
-  part("All").onclick = list;
+  part("Next").onclick = () => turn(1);
+  part("All").onclick = () => list();
   part("Reply").onclick = part("Write").onclick = part("Continue").onclick = compose;
   // A wall button can be detached by read() before its click reaches the player.
   dialog.addEventListener("click", event => event.stopPropagation());
-  dialog.oncancel = event => { event.preventDefault(); close(); };
+  dialog.oncancel = event => { event.preventDefault(); dismiss(); };
+  part("Shade").onpointerdown = event => {
+    if (event.isPrimary && !event.button && !paper.inert && ["Reading", "List", "Done"].includes(view))
+      dismiss();
+  };
   for (const event of ["pointerdown", "input", "keydown", "scroll"])
     dialog.addEventListener(event, idle, true);
+
+  const settle = () => {
+    if (view === "Reading" || view === "List") effects.stop();
+  };
+  window.addEventListener("resize", settle);
+  matchMedia("(prefers-reduced-motion: reduce)").addEventListener("change", settle);
 
   function update(value) {
     if (value.version === config?.version) return;
     const previous = config;
     config = value;
-    if (!value.enabled) return close();
+    if (!value.enabled || view === "Leaving") return close();
     if (previous?.tapMode !== value.tapMode) reveal(false);
     dialog.dataset.letterSkin = value.skin;
     if (view === "Reading") {
       const item = value.items.find(entry => entry.id === selection);
       if (!item) return close();
       const prior = previous.items.find(entry => entry.id === selection);
+      // Unrelated approvals should not interrupt a swipe or an envelope opening.
       if (item.data.some((field, i) => field !== prior?.data[i])) {
-        stopAnimation();
-        read(item);
+        effects.stop();
+        display(item);
       }
+      paper.querySelector(".old")?.remove();
       part("Next").hidden = value.items.length < 2;
     } else if (view === "List") {
       if (!value.items.length) return close();
-      list();
+      list(true);
     }
     render();
   }

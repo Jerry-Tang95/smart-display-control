@@ -1173,9 +1173,25 @@ def edit_letters(request: Request, body: dict):
     with transaction() as db:
         actor = user(db, request, True)
         config = json.loads(setting(db, "letters"))
-        if number(body.get("version"), 1, 2**53) != config["version"]:
-            fail("寄语列表已更新，请核对后重新提交", 409)
         action = body.get("action")
+        version = number(body.get("version"), 1, 2**53)
+        # A lost response can leave the editor with the version before its own
+        # insert. Match the original submission before testing that version.
+        receipt = None
+        if "requestId" in body:
+            token = body["requestId"]
+            if (action != "save" or body.get("id") is not None or not isinstance(token, str)
+                    or not re.fullmatch(r"[\w-]{16,80}", token, re.ASCII)):
+                fail("请检查新增寄语的提交编号")
+            receipt = f"letter_create:{actor['id']}:{token}"
+            signature = digest(json.dumps([body.get("status"), body.get("data")]))
+            saved = setting(db, receipt)
+            if saved is not None:
+                if saved != signature:
+                    fail("这次新增的寄语已保存，请关闭窗口后在列表中核对或编辑。", 409)
+                return letter_list(db, config)
+        if version != config["version"]:
+            fail("寄语列表已更新，请核对后重新提交", 409)
         if action == "settings":
             for key in ("enabled", "falling", "tapMode"):
                 if type(body.get(key)) is not bool:
@@ -1185,6 +1201,8 @@ def edit_letters(request: Request, body: dict):
             log(db, actor["name"], "更新寄语设置")
         elif action in ("save", "status"):
             key = save_letter(db, body) if action == "save" else moderate_letter(db, body)
+            if receipt:
+                put(db, receipt, signature)
             log(db, actor["name"], f"寄语 #{key} · {body['status']}")
         else:
             fail("未知寄语操作")

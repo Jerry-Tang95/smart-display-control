@@ -228,6 +228,20 @@ def check(base, tag, kit_zip, *, simulate_failure=False):
             post("scenes", dict(read("catalog")["scenes"][0], id=0, name="演示清单"))
             before, original = read("catalog"), read("hall")
             wait(lambda: read("status")["screen"]["online"], 30)
+            old_letters = None
+            if tag == "v2.6.0":
+                # The first release with guest messages must preserve non-default
+                # choices and unapproved records even when the module is off.
+                post("pair", dict(code=(data / "pair.txt").read_text()))
+                for consent in (True, False):
+                    post("letters/submit", dict(text="离线升级虚构留言", consent=consent,
+                                                requestId=secrets.token_hex(16)))
+                post("letters", dict(action="save", version=read("letters")["version"], status="草稿",
+                                     data=["员工祝福", "升级测试", "保留未发布祝福", "示例员工"]))
+                post("letters", dict(action="settings", version=read("letters")["version"],
+                                     enabled=False, falling=False, tapMode=True, skin=3))
+                old_letters = read("letters")
+                assert {"草稿", "待审核", "仅院内查看"} <= {row["status"] for row in old_letters["records"]}
             pid = (data / "server.pid").read_text()
             if tag != "v2.1.0":
                 wait(lambda: len(list((data / "media").glob("*.cover-v1.jpg"))) == len(before["media"]), 30)
@@ -286,8 +300,12 @@ def check(base, tag, kit_zip, *, simulate_failure=False):
             post("login", credentials)
             assert check_database(root) == 4
             letters = read("letters")
-            assert letters["enabled"] and letters["falling"] and not letters["tapMode"]
-            assert {r["data"][0] for r in letters["records"]} == {"医院寄语", "员工祝福"}
+            if old_letters:
+                assert letters == old_letters and not read("letters/display")["items"]
+                print("Disabled module, envelope, tap setting, private, pending and draft letters preserved PASS")
+            else:
+                assert letters["enabled"] and letters["falling"] and not letters["tapMode"]
+                assert {r["data"][0] for r in letters["records"]} == {"医院寄语", "员工祝福"}
             after = read("catalog")
             for key in ("scenes", "plans", "users", "default", "standby", "music"):
                 assert before[key] == after[key], key

@@ -1,5 +1,22 @@
 # 更新日志
 
+## v2.6.1 · 寄语动效与触控优化
+
+2026-12-30　[Windows x64 免安装包](https://github.com/Jerry-Tang95/smart-display-control/releases/download/v2.6.1/SmartDisplay-Player-Windows-x64.zip) · [GitHub Release](https://github.com/Jerry-Tang95/smart-display-control/releases/tag/v2.6.1) · [对比 v2.6.0](https://github.com/Jerry-Tang95/smart-display-control/compare/v2.6.0...v2.6.1)
+
+- 四款信封支持轻按反馈、跟手拖动、松手惯性、弧线飞入和立体翻盖。信纸从前袋后方抽出，保留各款纸纹和封口装饰。系统开启减少动态效果时可直接读写。
+- 轻点“寄语”依次换信。支持在手写信笺上横滑、使用左右方向键和快速点击“下一封”。长信只滚动正文区域，底部按钮始终可用。“全部寄语”用已公开的顾客原文开头区分来信。
+- 修复输入表情时提前达到字数上限的问题。服务器确认后才播放投递动效。顾客留言默认仅院内查看，主动同意匿名展示并经管理员审核通过后才能上屏。
+- 连续审批保留筛选。管理员新增寄语或顾客留言丢失回执后，原样重试不会重复创建。后台更新其他寄语时保留当前读信或拖动操作。
+
+从 v2.6.0 升级保留寄语内容、开关、信封样式和审核状态，数据库版本仍为 4。更早版本首次启动会自动迁移。更新前请备份，更新后按 `Ctrl+F5` 刷新播控中心。总开关及换款仍由管理员在“寄语管理”操作。
+
+公开版 `SmartDisplay-Player-Windows-x64.zip` 共 95,739,085 字节。使用 PowerShell 运行 `Get-FileHash .\SmartDisplay-Player-Windows-x64.zip -Algorithm SHA256` 核对。
+
+```text
+9e58d743146b111803853e2fa8e3d602a3f476c69be88aa25b994982cedc1c0b
+```
+
 ## v2.6.0 · 寄语管理与顾客留言
 
 2026-12-30　[Windows x64 免安装包](https://github.com/Jerry-Tang95/smart-display-control/releases/download/v2.6.0/SmartDisplay-Player-Windows-x64.zip) · [GitHub Release](https://github.com/Jerry-Tang95/smart-display-control/releases/tag/v2.6.0) · [对比 v2.5.2](https://github.com/Jerry-Tang95/smart-display-control/compare/v2.5.2...v2.6.0)

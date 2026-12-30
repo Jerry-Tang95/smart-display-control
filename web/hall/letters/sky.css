@@ -1,0 +1,62 @@
+#letterSky {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  z-index: 3;
+  user-select: none;
+  pointer-events: none;
+}
+
+/* Only the paper lifts and compresses. The button stays under the finger. */
+#letterSky .mail {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: clamp(34px, 7vmin, 110px);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: grab;
+  touch-action: none;
+  pointer-events: auto;
+  will-change: transform, opacity;
+}
+#letterSky .mail::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: max(132%, 52px);
+  height: max(165%, 52px);
+}
+#letterSky .letter-sample {
+  pointer-events: none;
+  filter: drop-shadow(0 4px 5px #05151346);
+  transition: transform .28s cubic-bezier(.2,.85,.3,1.5), filter .2s;
+}
+@media (hover: hover) {
+  #letterSky .mail:hover .letter-sample,
+  #letterSky .mail:focus-visible .letter-sample {
+    transform: scale(1.13) translateY(-3%);
+    filter: drop-shadow(0 5px 8px #081f1bb3) brightness(1.08);
+  }
+}
+#letterSky .mail.held {
+  cursor: grabbing;
+  z-index: 2;
+}
+#letterSky .mail.held .letter-sample {
+  transform: scale(.91);
+  transition: transform 76ms ease-out;
+  filter: drop-shadow(0 1px 2px #041b187a) brightness(1.08);
+}
+#letterSky .mail.lift .letter-sample {
+  transform: scale(1.11) translateY(-7%);
+  transition: transform .16s ease-out;
+  filter: drop-shadow(0 11px 7px #041b1866);
+}
+@media (prefers-reduced-motion: reduce) {
+  #letterSky .mail { will-change: auto; }
+  #letterSky .mail .letter-sample { transition: none !important; }
+}

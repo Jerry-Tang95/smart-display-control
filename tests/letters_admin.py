@@ -125,6 +125,41 @@ def check_editor(lab, page):
     assert "欢迎测试" in str(player(lab)["items"])
 
 
+def check_create_retry(lab, page):
+    panel = page.locator(".letters-admin")
+    editor = page.locator(".letter-editor")
+    panel.get_by_text("新增寄语").click()
+    data = ["医院寄语", "测" * 19 + "🌷", "🌷" * 120, "落" * 15 + "🌷"]
+    for name, value in zip(("标题", "正文", "落款"), data[1:]):
+        field = editor.get_by_label(name)
+        field.fill(value + "🌷")
+        expect(field).to_have_value(value)
+    body = editor.get_by_label("正文")
+    body.press("Control+Home")
+    page.keyboard.insert_text("超出")
+    expect(body).to_have_value(data[2])
+
+    def lose_receipt(route):
+        assert route.fetch().ok
+        route.abort()
+
+    page.route("**/api/letters", lose_receipt, times=1)
+    editor.get_by_text("发布到轮播").click()
+    error = editor.locator("[role=alert]")
+    expect(error).to_contain_text("尚未确认")
+    saved = lab.get("letters")
+    assert [row["data"] for row in saved["records"]].count(data) == 1
+    body.fill("改动原提交")
+    editor.get_by_text("发布到轮播").click()
+    expect(error).to_contain_text("已保存")
+    assert lab.get("letters") == saved
+    body.fill(data[2])
+    editor.get_by_text("发布到轮播").click()
+    expect(editor).to_be_hidden()
+    assert lab.get("letters") == saved
+    assert [row["data"] for row in player(lab)["items"]].count(data) == 1
+
+
 def check_reviews(lab, page):
     panel = page.locator(".letters-admin")
     editor = page.locator(".letter-editor")
@@ -149,6 +184,8 @@ def check_reviews(lab, page):
     submit(lab, "另一条反馈")
     editor.get_by_text("通过并发布").click()
     expect(editor).to_be_hidden()
+    expect(panel.get_by_label("寄语类型")).to_have_value("顾客留言")
+    expect(panel.locator('[data-filter="全部"]')).to_have_attribute("aria-pressed", "true")
     expect(row.locator(".tag")).to_have_text("已发布")
     published = str(player(lab)["items"])
     assert "公开反馈测试" in published and "仅院内反馈测试" not in published and "另一条反馈" not in published
@@ -156,11 +193,25 @@ def check_reviews(lab, page):
     editor.get_by_text("确认撤下").click()
     expect(row.locator(".tag")).to_have_text("已撤下")
     assert "公开反馈测试" not in str(player(lab)["items"])
+    submit(lab, "连续审核测试")
+    panel.get_by_label("寄语类型").select_option("顾客留言")
     pending = panel.locator('[data-filter="待审核"]')
     pending.click()
+    expect(pending).to_have_text("待审核 2", timeout=12000)
+    panel.locator("tbody tr").filter(has_text="连续审核测试").get_by_text("审核", exact=True).click()
+    editor.get_by_text("通过并发布").click()
+    expect(editor).to_be_hidden()
+    expect(pending).to_have_attribute("aria-pressed", "true")
+    expect(pending).to_have_text("待审核 1")
+    expect(panel.get_by_label("寄语类型")).to_have_value("顾客留言")
+    expect(panel.locator("tbody")).to_contain_text("另一条反馈")
     panel.get_by_text("审核", exact=True).click()
     editor.get_by_text("不通过").click()
     expect(editor).to_be_hidden()
+    expect(pending).to_have_attribute("aria-pressed", "true")
+    expect(pending).to_have_text("待审核 0")
+    expect(panel.get_by_label("寄语类型")).to_have_value("顾客留言")
+    panel.locator('[data-filter="未通过"]').click()
     expect(panel.locator("tbody .tag")).to_have_text("未通过")
     assert not panel.locator("tbody").get_by_text("发布").count()
 
@@ -219,9 +270,10 @@ if __name__ == "__main__":
         page.locator('#nav [data-id="9"]').click()
         check_settings(lab, page)
         check_editor(lab, page)
+        check_create_retry(lab, page)
         check_reviews(lab, page)
         check_mobile_and_access(lab, page)
         assert not errors, errors
-        print("PASS: 寄语设置、四款信封、草稿发布、更新撤下、匿名审核、私密留言、并发保护、移动端与权限")
+        print("PASS: 寄语设置、四款信封、草稿发布、更新撤下、表情计数、丢回包重试、连续审核、私密留言、并发保护、移动端与权限")
     finally:
         lab.close()

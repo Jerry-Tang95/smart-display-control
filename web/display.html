@@ -133,48 +133,61 @@
     <span class="scene-message" role="status" hidden></span>
   </section>
   <dialog id="letterDialog" aria-label="寄语">
-    <section id="letterPaper">
+    <div id="letterShade"></div>
+    <section id="letterPaper" tabindex="-1">
+      <div class="trim"></div>
       <button id="letterClose" type="button" aria-label="关闭寄语"><i class="icon-x"></i></button>
-      <div id="letterReading" hidden>
-        <small id="letterKind"></small>
-        <h2 id="letterTitle"></h2>
-        <div id="letterText"></div>
-        <p id="letterAuthor"></p>
+      <div id="letterReading" class="view" hidden>
+        <div id="letterInk" aria-live="polite">
+          <div class="tag"><i class="icon-mail-open"></i><span id="letterKind"></span></div>
+          <h2 id="letterTitle"></h2>
+          <div id="letterText"></div>
+          <div class="sign">
+            <svg class="sprig" viewBox="0 0 142 58" fill="none" aria-hidden="true"><g stroke="#917041" stroke-width="1.2" stroke-linecap="round"><path d="M3 46Q37 52 78 29T130 16M20 47Q37 39 46 19M57 39Q72 38 95 47M80 29Q91 21 91 7"/><path d="M21 47Q28 43 41 52M65 35Q75 28 76 15M98 20Q113 20 121 28"/></g>
+            <g fill="#557665"><path d="M30 42Q23 25 45 16Q47 30 30 42M45 45Q47 25 65 24Q61 39 45 45M70 33Q60 20 78 7Q81 24 70 33M89 19Q82 7 99 2Q101 13 89 19M96 20Q111 6 133 15Q113 23 96 20"/><path opacity=".57" d="M18 47Q8 37 20 28Q27 37 18 47M27 47Q40 44 52 56Q36 58 27 47M63 40Q82 32 100 49Q78 52 63 40M102 21Q116 17 130 32Q115 33 102 21M79 29Q95 22 105 33Q90 37 79 29"/></g>
+            <g fill="#bc8a4b"><circle cx="52" cy="14" r="3.4"/><circle cx="60" cy="17" r="2"/><circle cx="111" cy="40" r="2.4"/><circle cx="137" cy="9" r="2"/></g></svg>
+            <p id="letterAuthor"></p>
+          </div>
+        </div>
       </div>
-      <div id="letterList" hidden>
+      <div id="letterList" class="view" hidden>
+        <div class="tag"><i class="icon-mails"></i>寄语</div>
         <h2>全部寄语</h2>
         <div id="letterWall"></div>
       </div>
-      <div id="letterActions" hidden>
-        <button id="letterBack">返回轮播</button>
-        <button id="letterAll">全部寄语</button>
-        <button id="letterReply" class="primary">写留言</button>
-        <button id="letterNext">下一封 <i class="icon-arrow-right"></i></button>
-      </div>
-      <form id="letterForm" autocomplete="off" hidden>
-        <small>顾客留言</small>
+      <form id="letterForm" class="view" autocomplete="off" hidden>
+        <div class="tag"><i class="icon-pencil"></i>顾客留言</div>
         <h2>写给广大医院</h2>
         <label for="letterMessage">今天到院，哪件小事让你印象最深？</label>
-        <textarea id="letterMessage" rows="4" maxlength="120" required lang="zh-CN" spellcheck="false"
-          placeholder="写下你的体验或建议，欢迎匿名分享"></textarea>
-        <div id="letterCount">0 / 120</div>
-        <label><input id="letterConsent" type="checkbox" /> 我同意工作人员审核后在大屏匿名展示</label>
-        <p>默认仅供医院查看。请勿填写姓名、联系方式或病情。</p>
+        <div class="pad">
+          <textarea id="letterMessage" rows="4" required lang="zh-CN" spellcheck="false"
+            placeholder="写下你的体验或建议，欢迎匿名分享"></textarea>
+          <output id="letterCount" for="letterMessage">0 / 120</output>
+        </div>
+        <label class="consent"><input id="letterConsent" type="checkbox" /> 我同意工作人员审核后在大屏匿名展示</label>
+        <p class="note">默认仅供医院查看。请勿填写姓名、联系方式或病情。</p>
         <p id="letterError" role="alert" hidden></p>
-        <button type="button" id="letterCancel">取消</button>
-        <button type="submit" id="letterSend" class="primary" disabled>提交留言</button>
       </form>
-      <div id="letterDone" hidden>
+      <div id="letterDone" class="view" hidden>
+        <div class="seal"><i class="icon-check"></i></div>
         <h2>谢谢你的分享</h2>
         <p id="letterResult"></p>
-        <button id="letterFinish" class="primary">返回轮播</button>
       </div>
-      <div id="letterIdle" hidden>
+      <div id="letterIdle" class="view" hidden>
         <h2>还要继续写吗？</h2>
         <p>即将清空输入并返回轮播</p>
+      </div>
+      <footer id="letterActions">
+        <button id="letterBack"><i class="icon-arrow-left"></i> 返回轮播</button>
+        <button id="letterAll"><i class="icon-layout-grid"></i> 全部寄语</button>
+        <button id="letterReply" class="primary"><i class="icon-pencil"></i> 写留言</button>
+        <button id="letterNext">下一封 <i class="icon-arrow-right"></i></button>
+        <button id="letterCancel">取消</button>
+        <button type="submit" form="letterForm" id="letterSend" class="primary" disabled><i class="icon-send"></i> 提交留言</button>
+        <button id="letterFinish" class="primary">返回轮播</button>
         <button id="letterExit">结束留言</button>
         <button id="letterContinue" class="primary">继续写</button>
-      </div>
+      </footer>
     </section>
   </dialog>
   <script src="/assets/hall/catalog.js"></script>
@@ -189,6 +202,7 @@
   <script src="/assets/hall/host.js"></script>
   <script src="/assets/scene-picker.js"></script>
   <script src="/assets/hall/letters/motion.js"></script>
+  <script src="/assets/hall/letters/effects.js"></script>
   <script src="/assets/hall/letters/display.js"></script>
   <script src="/assets/display.js"></script>
 </html>

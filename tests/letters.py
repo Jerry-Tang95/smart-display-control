@@ -99,8 +99,18 @@ def motion(lab, page):
             page.set_viewport_size(dict(width=720, height=1280))
         page.locator(f'#letterSky[data-letter-skin="{skin}"] .mail').first.wait_for()
         page.touchscreen.tap(*moving_target(page))
-        face = page.locator(f'#letterFlight.open[data-letter-skin="{skin}"] .face')
-        assert f"/{skin}.png" in face.evaluate("el => getComputedStyle(el).backgroundImage")
+        # Sample both layers in the same animation frame. A locator can resolve
+        # while the front is already being detached at the end of the lift.
+        page.wait_for_function("""skin => {
+          const flight = document.querySelector('#letterFlight.open');
+          const pocket = document.querySelector('#letterPocket');
+          if (!flight || !pocket || flight.dataset.letterSkin !== String(skin)) return false;
+          const front = getComputedStyle(flight.querySelector('.face'));
+          const layer = getComputedStyle(pocket);
+          return front.backgroundImage.includes('/' + skin + '.png') &&
+            front.backgroundImage === layer.backgroundImage && layer.clipPath !== 'none' &&
+            front.clipPath === layer.clipPath;
+        }""", arg=skin)
         page.locator("#letterText").wait_for()
         assert page.locator("#letterText").inner_text()
         page.wait_for_function("""() => !document.querySelector('#letterPaper').getAnimations().length""")
@@ -136,6 +146,13 @@ def submissions(lab, page):
             page.tap("#letterSend")
             page.locator("#letterError").wait_for()
             assert page.input_value("#letterMessage") == text and page.is_checked("#letterConsent")
+            # Changing consent after a lost receipt cannot silently create a second
+            # message or imply that the first one has been made private.
+            page.uncheck("#letterConsent")
+            page.tap("#letterSend")
+            page.locator("#letterError").filter(has_text="原留言已收到").wait_for()
+            assert page.is_hidden("#letterDone")
+            page.check("#letterConsent")
         page.tap("#letterSend")
         page.tap("#letterFinish")
         page.locator("#letterDialog").wait_for(state="hidden")
@@ -248,7 +265,7 @@ def empty_and_idle(lab, page):
 
 def missing_assets(page):
     # A missing optional script must not prevent the player and exhibit from starting.
-    for script in ("motion", "display"):
+    for script in ("motion", "effects", "display"):
         url = f"**/hall/letters/{script}.js"
         page.route(url, lambda route: route.abort())
         page.reload()
