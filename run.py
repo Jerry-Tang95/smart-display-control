@@ -6,6 +6,7 @@ import ipaddress
 import logging
 import os
 import socket
+import tempfile
 from contextlib import ExitStack
 from logging.handlers import RotatingFileHandler
 
@@ -27,6 +28,20 @@ def listen(address, port):
     return sock
 
 
+def publish_pid(pid):
+    # The portable launcher reads this file as soon as it appears. Publish
+    # complete digits in one operation, without replacing another instance.
+    with tempfile.NamedTemporaryFile(
+        mode="w", encoding="ascii", dir=pid.parent, prefix=".server-", delete_on_close=False
+    ) as marker:
+        marker.write(str(os.getpid()))
+        marker.close()
+        if os.name == "nt":
+            os.rename(marker.name, pid)  # Windows refuses an existing target.
+        else:
+            os.link(marker.name, pid)
+
+
 async def run(args):
     DATA.mkdir(parents=True, exist_ok=True)
     pid = DATA / "server.pid"
@@ -46,8 +61,7 @@ async def run(args):
         # phone login URL from the Host header, an adapter scan or LAN.txt.
         app.state.admin_address = f"http://{addresses[1]}:{args.port}/admin" if args.lan else None
         try:
-            with pid.open("x", encoding="ascii") as marker:
-                marker.write(str(os.getpid()))
+            publish_pid(pid)
         except FileExistsError as exc:
             raise RuntimeError("Existing server.pid. Verify your instance before removing a stale file.") from exc
         stack.callback(pid.unlink, missing_ok=True)

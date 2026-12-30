@@ -19,7 +19,7 @@ from hall_api import item
 from player_update import run
 from scene_media import card
 from support import EDGE, ROOT
-from update import ARCHIVE, digest
+from update import ARCHIVE, check_database, digest
 from offline.build import TARGET, PREVIOUS as SUPPORTED
 
 PORT = 8853
@@ -207,8 +207,10 @@ def check(base, tag, kit_zip, *, simulate_failure=False):
             assert res.ok
             return res.json()["id"]
 
-        run(root, f"Start.cmd --port {PORT}")
         try:
+            # A legacy launcher may fail after starting its service. Always
+            # clean that instance up before the disposable directory is removed.
+            run(root, f"Start.cmd --port {PORT}")
             credentials = dict(name=secrets.token_hex(5), password=secrets.token_hex(18))
             post("login", dict(credentials, code=(data / "setup.txt").read_text()))
             image, movie = upload("0.jpg", "image/jpeg"), upload("guangda/tour.mp4", "video/mp4")
@@ -282,6 +284,10 @@ def check(base, tag, kit_zip, *, simulate_failure=False):
                     assert digest(data / "display.sqlite") == db
                 run(root, f"Start.cmd --port {PORT}")
             post("login", credentials)
+            assert check_database(root) == 4
+            letters = read("letters")
+            assert letters["enabled"] and letters["falling"] and not letters["tapMode"]
+            assert {r["data"][0] for r in letters["records"]} == {"医院寄语", "员工祝福"}
             after = read("catalog")
             for key in ("scenes", "plans", "users", "default", "standby", "music"):
                 assert before[key] == after[key], key

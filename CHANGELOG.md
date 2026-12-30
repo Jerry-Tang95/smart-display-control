@@ -1,5 +1,22 @@
 # 更新日志
 
+## v2.6.0 · 寄语管理与顾客留言
+
+2026-12-30　[Windows x64 免安装包](https://github.com/Jerry-Tang95/smart-display-control/releases/download/v2.6.0/SmartDisplay-Player-Windows-x64.zip) · [GitHub Release](https://github.com/Jerry-Tang95/smart-display-control/releases/tag/v2.6.0) · [对比 v2.5.2](https://github.com/Jerry-Tang95/smart-display-control/compare/v2.5.2...v2.6.0)
+
+- 管理员可在“寄语管理”控制总开关、信封飘落、点击显示及四款信封样式，编辑、预览和发布医院寄语、员工祝福。
+- 顾客可拖动随机飘落的小信封，点开手写寄语或提交留言。默认仅供医院查看，顾客同意匿名展示且经管理员审核通过才会上屏。
+- 寄语默认开启，内置两封医院寄语和一封员工祝福示例。进入展厅、接管、插播、待机或关闭寄语时会清空未提交的留言。改进进程号文件写入，避免重启时读到空值。
+- v2.1.0 至 v2.5.2 可用离线包直接升级。首次启动时数据库升级至版本 4，保留原有配置及资料。回退需从同一份备份恢复旧程序和旧数据。更新后按 `Ctrl+F5` 刷新播控中心。
+
+公开版 `SmartDisplay-Player-Windows-x64.zip` 共 95,729,287 字节。使用 PowerShell 运行 `Get-FileHash .\SmartDisplay-Player-Windows-x64.zip -Algorithm SHA256` 核对。
+
+```text
+935cb2b9bbc2c8a497e6b38525485b8749a44056451e628c01b06388da3ec9eb
+```
+
+[寄语管理](README.md#寄语管理) · [离线更新](README.md#离线更新包) · [验收记录](ACCEPTANCE.md#v260-公开版) · [更新脚本](https://raw.githubusercontent.com/Jerry-Tang95/smart-display-control/v2.6.0/portable/Update.cmd)
+
 ## v2.5.2 · 修复多选素材时预览和按钮被裁切
 
 2026-12-30　[Windows x64 免安装包](https://github.com/Jerry-Tang95/smart-display-control/releases/download/v2.5.2/SmartDisplay-Player-Windows-x64.zip) · [GitHub Release](https://github.com/Jerry-Tang95/smart-display-control/releases/tag/v2.5.2) · [对比 v2.5.1](https://github.com/Jerry-Tang95/smart-display-control/compare/v2.5.1...v2.5.2)

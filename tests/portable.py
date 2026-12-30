@@ -83,6 +83,24 @@ def run_cmd(root, command):
 def test_player(player):
     data = player / "data"
     assert not data.exists()
+    # Check the atomic handoff and refusal to take over another instance's PID.
+    probe = """
+import os, run
+from pathlib import Path
+pid = Path('probe.pid')
+run.publish_pid(pid)
+assert pid.read_text() == str(os.getpid())
+pid.write_text('occupied')
+try:
+    run.publish_pid(pid)
+except FileExistsError:
+    assert pid.read_text() == 'occupied'
+else:
+    raise AssertionError('Overwrote an existing PID')
+assert not list(pid.parent.glob('.server-*'))
+pid.unlink()
+"""
+    subprocess.run([str(player / "runtime/python.exe"), "-B", "-c", probe], cwd=player, check=True)
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=EDGE, headless=True)
         page = browser.new_page(viewport={"width": 1366, "height": 768})
