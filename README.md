@@ -1,8 +1,8 @@
 # 广大医院互动展厅与播控系统
 
-**Smart Display Control · v2.5.1**　[下载 Windows x64 免安装包](https://github.com/Jerry-Tang95/smart-display-control/releases/download/v2.5.1/SmartDisplay-Player-Windows-x64.zip)　·　[版本说明](https://github.com/Jerry-Tang95/smart-display-control/releases/tag/v2.5.1)　·　[更新日志](CHANGELOG.md)
+**Smart Display Control · v2.5.2**　[下载 Windows x64 免安装包](https://github.com/Jerry-Tang95/smart-display-control/releases/download/v2.5.2/SmartDisplay-Player-Windows-x64.zip)　·　[版本说明](https://github.com/Jerry-Tang95/smart-display-control/releases/tag/v2.5.2)　·　[更新日志](CHANGELOG.md)
 
-> **v2.5.1 版本显示修复**　播控中心侧栏、登录页和浏览器标签页现在从播放器的版本说明读取版本号。v2.5.0 用户可直接[一键更新](#一键更新)，用过版本显示补丁也适用。更新后按 `Ctrl+F5` 刷新。展厅的资料发布版次独立计数。
+> **v2.5.2 素材选择窗口修复**　多选图片和视频时，底部缩略图可横向滚动，预览和“加入清单”保持可见。v2.5.1 原版和已装布局补丁的播放器均可直接升级。更新后按 `Ctrl+F5` 刷新。[离线更新步骤](#离线更新包)
 
 > **医生档案**　在“播控中心 → 互动展厅 → 新增医生”中上传形象照、调整构图、编辑特色项目和专业资历。保存草稿并预览，核对后发布到大屏和手机导览。公开包仅有虚构示例。
 
@@ -14,7 +14,7 @@
 
 **一台 Windows 电脑即可运行。** 播放端与本地服务装在同一个包里，配合 Microsoft Edge 使用。支持横竖屏、触摸和鼠标，无需摄像头也能浏览全部四个栏目。手机或办公电脑通过局域网浏览器协助导览，部署后可以离线使用。
 
-> **首次体验**　[下载 ZIP](https://github.com/Jerry-Tang95/smart-display-control/releases/download/v2.5.1/SmartDisplay-Player-Windows-x64.zip)，完整解压后双击 `Start.cmd` 打开全屏展厅，双击 `Open-Admin.cmd` 进入后台。已有播放器请先看[一键更新](#一键更新)或[离线升级](#从旧版升级)。
+> **首次体验**　[下载 ZIP](https://github.com/Jerry-Tang95/smart-display-control/releases/download/v2.5.2/SmartDisplay-Player-Windows-x64.zip)，完整解压后双击 `Start.cmd` 打开全屏展厅，双击 `Open-Admin.cmd` 进入后台。已有播放器请先看[一键更新](#一键更新)或[离线升级](#从旧版升级)。
 
 [互动展厅](#互动展厅) · [手机导览](#手机控制) · [安装与升级](#windows-免安装包) · [源码部署](#首次安装) · [素材与场景](#素材与场景) · [播放计划](#播放计划) · [部署与维护](#部署与维护) · [故障排查](#故障排查) · [验收与开发](#验收与开发)
 
@@ -94,7 +94,7 @@
 
 ## Windows 免安装包
 
-下载 [SmartDisplay-Player-Windows-x64.zip](https://github.com/Jerry-Tang95/smart-display-control/releases/download/v2.5.1/SmartDisplay-Player-Windows-x64.zip)，在连接触屏的电脑上完整解压到可写目录。包内含 Python 3.12.10 和依赖，电脑需有 Microsoft Edge。双击 `Start.cmd` 启动本机服务和全屏播放。GitHub 自动生成的 `Source code` 压缩包用于[源码部署](#首次安装)。
+下载 [SmartDisplay-Player-Windows-x64.zip](https://github.com/Jerry-Tang95/smart-display-control/releases/download/v2.5.2/SmartDisplay-Player-Windows-x64.zip)，在连接触屏的电脑上完整解压到可写目录。包内含 Python 3.12.10 和依赖，电脑需有 Microsoft Edge。双击 `Start.cmd` 启动本机服务和全屏播放。GitHub 自动生成的 `Source code` 压缩包用于[源码部署](#首次安装)。
 
 1. **首次设置**　播放电脑启动后双击 `Open-Admin.cmd`，用本机 `data/setup.txt` 中的一次性初始化码创建管理员。实际素材和数据库都保存在播放电脑。
 2. **允许内网控制**　经企业 IT 批准后，先双击 `Stop.cmd`，再运行 `Start-LAN.cmd` 并填写播放电脑的内网 IPv4。
@@ -107,30 +107,30 @@
 
 ### 一键更新
 
-v2.2.0 至 v2.5.0 的播放器可双击原目录的 `Update.cmd` 获取 GitHub Releases 正式版。已有最新版时直接结束。发现新版后，工具会校验下载、备份并更新程序，保留原数据、院标及自定义启动脚本。使用前请确认电脑能访问 GitHub，且同级目录有足够空间备份整套播放器。详情见[播放端说明](portable/Player.md#一键更新)。首次从 v2.1.0 更新时请[下载最新 Update.cmd](https://raw.githubusercontent.com/Jerry-Tang95/smart-display-control/v2.5.1/portable/Update.cmd)，放到原播放器的 `Start.cmd` 旁边。
+v2.2.0 至 v2.5.1 的播放器可双击原目录的 `Update.cmd` 获取 GitHub Releases 正式版。已有最新版时直接结束。发现新版后，工具会校验下载、备份并更新程序，保留原数据、院标及自定义启动脚本。使用前请确认电脑能访问 GitHub，且同级目录有足够空间备份整套播放器。详情见[播放端说明](portable/Player.md#一键更新)。首次从 v2.1.0 更新时请[下载最新 Update.cmd](https://raw.githubusercontent.com/Jerry-Tang95/smart-display-control/v2.5.2/portable/Update.cmd)，放到原播放器的 `Start.cmd` 旁边。
 
 ### 离线更新包
 
-v2.5.1 离线更新包适用于已初始化的 v2.1.0、v2.2.0、v2.3.0、v2.4.0、v2.5.0 Windows x64 免安装版。带 `-Clinic` 后缀的院内包包含私有医生资料，须单独保管。直接使用院内包，同版或更高版本会跳过更新。
+v2.5.2 离线更新包适用于已初始化的 v2.1.0、v2.2.0、v2.3.0、v2.4.0、v2.5.0、v2.5.1 Windows x64 免安装版。带 `-Clinic` 后缀的院内包包含私有医生资料，须单独保管。直接使用院内包，同版或更高版本会跳过更新。
 
 1. 将离线包拷到播放电脑，在桌面完整解压，保留 `files` 子目录。原播放器保持原位。
 2. 双击 **离线更新.cmd**，选中原播放器目录中的 `Start.cmd`。核对路径、版本和备份位置后确认。不要选择历史备份目录。请预留完整备份的空间，安排在非接待时段操作。
 3. 工具先核对原程序，自动备份并校验，再替换有变化的程序文件。原账号、配对、素材、场景、计划、院标和自定义启动脚本保留。运行中会短暂停播，再恢复原端口和网络设置。原来已停止的播放器保持停止。
-4. 看到“已更新至 v2.5.1”后刷新后台。院内包以原草稿为基础，没有草稿时以已发布内容为基础。新增照片放入独立的“展厅医生”分类，原有同名分类会保留。已发布版本或草稿中的同名医生跳过。导入保留原卡片、原排期与已发布版本，仅在追加资料的草稿中关闭内置虚拟医生。
-5. 打开“互动展厅”，逐位核实肖像授权、身份、学术任职和对外展示范围。**发布会同时发布原草稿中的其他改动**。确认后再发布。发布前可单独预览医生。放弃草稿会一同放弃本次新增的卡片，照片仍在素材库。更新不会改动原有场景中的演示海报或视频。
+4. 看到“已更新至 v2.5.2”后按 `Ctrl+F5` 刷新后台。普通离线包更新程序，保留原资料和草稿。院内包以原草稿为基础，没有草稿时以已发布内容为基础。新增照片放入独立的“展厅医生”分类，原有同名分类会保留。已发布版本或草稿中的同名医生跳过。导入保留原卡片、原排期与已发布版本，仅在追加资料的草稿中关闭内置虚拟医生。
+5. 使用带医生资料的院内包时，打开“互动展厅”，逐位核实肖像授权、身份、学术任职和对外展示范围。**发布会同时发布原草稿中的其他改动**。确认后再发布。发布前可单独预览医生。放弃草稿会一同放弃本次新增的卡片，照片仍在素材库。更新不会改动原有场景中的演示海报或视频。
 
 如原程序有缺失或版本不匹配，请保留原目录，参照下文用完整包迁移。
 
 ### 从旧版升级
 
-**v2.5.1 沿用数据库版本 3。** 从旧版离线升级时，请保留旧版程序和升级前的数据副本。需要回退时，两者一起恢复。
+**v2.5.2 沿用数据库版本 3。** 从旧版离线升级时，请保留旧版程序和升级前的数据副本。需要回退时，两者一起恢复。
 
 1. 旧版先在“系统设置”中备份，记下原来的启动方式，双击旧版 `Stop.cmd`。确认服务和专用 Edge 窗口都已关闭，保留旧目录用于回退。
 2. 把新版解压到**新目录**。首次启动前，将旧版完整的 `data` 复制到新版 `SmartDisplay-Player` 中，与 `Start.cmd` 同级。院内电脑如有获准使用的 `web/hall/wordmark.png`，请另行复制到新版相同位置。公开包不附带该文件。
 3. 按原方式运行 `Start.cmd` 或 `Start-LAN.cmd`。局域网模式需要重新输入获准的内网地址。刷新手机与办公电脑的后台页面，用原账号核对素材、场景、计划和实际播放。
 4. 从 v1.1.0 升级会保留原轮播。管理员核对资料后，在[互动展厅管理](screenshots/page-8.png)勾选“在自动轮播时显示触屏入口”并发布。摄像头另行开启。
 
-[播放端说明](portable/Player.md) · [构建脚本](portable/build.py) · [下载校验与更新日志](CHANGELOG.md) · [免安装包验收记录](ACCEPTANCE.md#v251-公开版)
+[播放端说明](portable/Player.md) · [构建脚本](portable/build.py) · [下载校验与更新日志](CHANGELOG.md) · [免安装包验收记录](ACCEPTANCE.md#v252-公开版)
 
 ## 首次安装
 
@@ -273,7 +273,7 @@ Set-Location .\smart-display-control
 
 ### 看画面选素材
 
-升级到 v2.5.1 后先刷新后台。已上传并启用的图片和视频可直接选择，无需重新导入。
+升级到 v2.5.2 后先刷新后台。多选时可横向滚动底部缩略图，右侧预览和操作按钮保持可见。已上传并启用的图片和视频可直接选择，无需重新导入。
 
 在“场景管理”点击“编辑”或“新建场景”，再点播放清单上方的**从素材库添加**。场景里已有的设置和顺序会保留。
 
@@ -466,7 +466,7 @@ $env:DISPLAY_QUOTA_MB = '20480'
 
 展厅在 8 种视口下验证，包含横屏、竖屏、模拟触控和关闭 WebGL 的情况。连续模拟 40 轮接待，覆盖手机点选、虚拟摄像头、三维观察和退出清理。另测 100 张资料卡、每张 12 份素材的目录。
 
-v2.5.1 核对登录页、侧栏和浏览器标题的版本显示，以及草稿、导览、升级与 Windows 全屏播放。公开版测试使用独立回环端口和虚构资料。[本轮验收记录](ACCEPTANCE.md#v251-公开版) · [v2.5.0 验收记录](ACCEPTANCE.md#v250-公开版)
+v2.5.2 验证多选素材、跨文件夹筛选、预览和加入清单，以及旧版升级、版本显示与 Windows 全屏播放。测试使用独立回环端口和虚构资料。[本轮验收记录](ACCEPTANCE.md#v252-公开版) · [v2.5.1 验收记录](ACCEPTANCE.md#v251-公开版)
 
 **现场仍需验证**　实体触屏的多点手势、摄像头光线和安装角度、真实手机 Wi-Fi、企业网络规则、物理电视和 HDMI 音频、开机自启、断电恢复、大型素材库与跨天运行。当前版本仅支持单台终端。
 
@@ -548,12 +548,12 @@ py -3.14 -X utf8 -u tests/browsers.py edge
 
 构建本轮免安装包后，运行 `py -3.14 -X utf8 -u tests/player_update.py .test-portable/版本目录`。脚本在隔离目录模拟 GitHub 附件校验、备份、更新和再次检查，使用 8846 端口并短暂打开 Edge 全屏。
 
-构建 v2.5.1 离线更新包时，先将 v2.1.0 至 v2.5.1 的六份无私有资料程序 ZIP 分别放在 `.test-portable/对应版本号/`。执行 `py -3.12 portable/offline/build.py --out .test-offline-251`，工具按更新日志核对各版 SHA-256，提取变动文件。仅对授权院内交付可追加 `--doctors 私有资料包路径`。任何私有包都不得提交或对外发布。运行 `py -3.14 -X utf8 -u tests/offline_update.py` 在 8853 回环端口测试离线升级、导入异常回退、数据保留和重复执行。
+构建 v2.5.2 离线更新包时，先将 v2.1.0 至 v2.5.2 的七份无私有资料程序 ZIP 分别放在 `.test-portable/对应版本号/`。执行 `py -3.12 portable/offline/build.py --out .test-offline-252`，工具按更新日志核对各版 SHA-256，提取变动文件。仅对授权院内交付可追加 `--doctors 私有资料包路径`。任何私有包都不得提交或对外发布。运行 `py -3.14 -X utf8 -u tests/offline_update.py` 在 8853 回环端口测试离线升级、导入异常回退、数据保留和重复执行。
 
 `clocktest.py` 等待真实的 5 分钟接管结束。`soak.py` 至少运行 30 分钟，在测试目录写入 `samples.json`。`watchdog.py` 仅在隔离实例上模拟服务崩溃。测试使用随机账号和虚构素材。
 
 `py -3.12 portable/build.py --out .test-portable/guangda-touch` 默认排除院标。制作已获授权的院内包时追加 `--with-local-brand`。用 `py -3.14 -X utf8 -u tests/portable.py .test-portable/guangda-touch` 验证新解压包，再用 `Get-FileHash -Algorithm SHA256` 核对 ZIP。打包测试会短暂打开独立的 Edge 全屏窗口。
 
-复核 v2.5.1 公开包时，在独立的 PowerShell 窗口执行 `$env:SOURCE_DATE_EPOCH = '1798538108'`，再运行构建命令。使用相同的源码文件字节、构建工具和依赖，核对生成的 ZIP 与[更新日志](CHANGELOG.md)中的 SHA-256。
+复核 v2.5.2 公开包时，在独立的 PowerShell 窗口执行 `$env:SOURCE_DATE_EPOCH = '1798592308'`，再运行构建命令。使用相同的源码文件字节、构建工具和依赖，核对生成的 ZIP 与[更新日志](CHANGELOG.md)中的 SHA-256。
 
 修改前请阅读 [AGENTS.md](AGENTS.md)，核对 Git 状态并先提交已有的相关改动。公开仓库只提交程序、演示文件和经过检查的测试资料。

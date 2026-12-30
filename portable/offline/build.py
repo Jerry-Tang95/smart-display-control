@@ -11,7 +11,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 ARCHIVE = "SmartDisplay-Player-Windows-x64.zip"
-PREVIOUS = ("v2.1.0", "v2.2.0", "v2.3.0", "v2.4.0", "v2.5.0")
+PREVIOUS = ("v2.1.0", "v2.2.0", "v2.3.0", "v2.4.0", "v2.5.0", "v2.5.1")
 HEADING = (HERE.parent / "Player.md").read_text(encoding="utf-8-sig").splitlines()[0]
 TARGET, = re.findall(r"\bv\d+\.\d+\.\d+\b", HEADING)
 VERSIONS = (*PREVIOUS, TARGET)

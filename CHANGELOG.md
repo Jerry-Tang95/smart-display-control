@@ -1,5 +1,21 @@
 # 更新日志
 
+## v2.5.2 · 修复多选素材时预览和按钮被裁切
+
+2026-12-30　[Windows x64 免安装包](https://github.com/Jerry-Tang95/smart-display-control/releases/download/v2.5.2/SmartDisplay-Player-Windows-x64.zip) · [GitHub Release](https://github.com/Jerry-Tang95/smart-display-control/releases/tag/v2.5.2) · [对比 v2.5.1](https://github.com/Jerry-Tang95/smart-display-control/compare/v2.5.1...v2.5.2)
+
+- 选择多份素材时，缩略图在底部独立横向滚动。右侧预览、关闭按钮和底部操作区保持在窗口内。切换文件夹或筛选后仍保留已选素材。
+- v2.5.1 原版和已应用素材选择窗口补丁的播放器都可直接升级。先保存编辑内容。联网时双击原目录中的 `Update.cmd`，离线时使用 v2.5.2 离线包中的“离线更新.cmd”。更新后按 `Ctrl+F5` 刷新播控中心。
+- 沿用数据库版本 3，保留原素材、配置、配对、场景、排期、院标与展厅草稿。补充院内轮播素材来源说明，院内素材单独交付。
+
+公开版 `SmartDisplay-Player-Windows-x64.zip` 共 80,893,546 字节。使用 PowerShell 运行 `Get-FileHash .\SmartDisplay-Player-Windows-x64.zip -Algorithm SHA256` 核对。
+
+```text
+b34c92f987a67932c106202b063394fa21784b6f1e75abe1190084a251efe944
+```
+
+[升级说明](README.md#一键更新) · [验收记录](ACCEPTANCE.md#v252-公开版) · [更新脚本](https://raw.githubusercontent.com/Jerry-Tang95/smart-display-control/v2.5.2/portable/Update.cmd)
+
 ## v2.5.1 · 播控中心显示实际程序版本
 
 2026-12-29　[Windows x64 免安装包](https://github.com/Jerry-Tang95/smart-display-control/releases/download/v2.5.1/SmartDisplay-Player-Windows-x64.zip) · [GitHub Release](https://github.com/Jerry-Tang95/smart-display-control/releases/tag/v2.5.1) · [对比 v2.5.0](https://github.com/Jerry-Tang95/smart-display-control/compare/v2.5.0...v2.5.1)
