@@ -109,6 +109,7 @@ def initialize():
             from seed import seed
 
             seed(db, MEDIA)
+        initialize_letters(db)
         if not one(db, "SELECT 1 FROM users") and (
             not setting(db, "setup") or not (DATA / "setup.txt").is_file()
         ):
@@ -369,9 +370,13 @@ def hall_open(state):
 def hall_available(db, state):
     if not hall_open(state):
         return False
+    return not decoder_failed(db, state)
+
+
+def decoder_failed(db, state):
     # Local decoder failure is separate from the scheduled safety scene.
     last = json.loads(one(db, "SELECT report FROM devices WHERE id=?", DEVICE)[0])
-    return not (last.get("fallback") and last.get("cursor") == state["cursor"])
+    return last.get("fallback") and last.get("cursor") == state["cursor"]
 
 
 def guide_detail(live, target, command):
@@ -1054,6 +1059,180 @@ def hall_player(request: Request):
         if not hall_available(db, current(db)[0]):
             fail("当前未开放互动展厅", 403)
         return hall_public(hall_live(db))
+
+
+def initialize_letters(db):
+    if setting(db, "letters"):
+        return
+    config = dict(version=1, public=1, enabled=True, falling=True, tapMode=False, skin=1)
+    put(db, "letters", json.dumps(config))
+    db.executemany(
+        """INSERT INTO letters(kind,title,body,author,status,created)
+           VALUES(?,?,?,?,'已发布',?)""",
+        [
+            ("医院寄语", "给陪伴家人的你", "谢谢你抽出时间陪家人来一趟。等候时也记得喝口水，坐下来歇一会儿。需要帮忙时，请告诉我们。",
+             "广大医院", time.time()),
+            ("员工祝福", "给第一次来院的你", "出门前写下的问题，到了面前一时想不起来也没关系。祝你今天能从容地问完每一个想问的问题。",
+             "导诊员工", time.time()),
+            ("医院寄语", "给今天到院的你", "欢迎来到广大医院。第一次来，如果找不到路，或是有些问题还没想好，随时可以来前台找我们。慢慢来，我们陪你一起走。",
+             "广大医院", time.time()),
+        ],
+    )
+
+
+def letters_available(db):
+    state, _ = current(db)
+    return (
+        state["mode"] in ("默认播放", "定时播放")
+        and not state.get("hall", {}).get("standby")
+        and not decoder_failed(db, state)
+    )
+
+
+def letter_list(db, config, since=None, *, public=False):
+    # Pending messages and private feedback must not invalidate a public screen.
+    version = config["public" if public else "version"]
+    if since == version:
+        return dict(version=version)
+    result = dict(version=version, enabled=config["enabled"], falling=config["falling"],
+                  tapMode=config["tapMode"], skin=config["skin"])
+    if public:
+        entries = result["items"] = []
+        if not config["enabled"]:
+            return result
+        query = """SELECT id,kind,title,body,author FROM letters
+                   WHERE status='已发布' AND (kind<>'顾客留言' OR consent=1) ORDER BY id DESC"""
+    else:
+        entries = result["records"] = []
+        query = "SELECT id,kind,title,body,author,status,created FROM letters ORDER BY id DESC"
+    for row in db.execute(query):
+        entry = dict(id=row["id"], data=[row["kind"], row["title"], row["body"], row["author"]])
+        if not public:
+            entry.update(status=row["status"], created=row["created"])
+        entries.append(entry)
+    return result
+
+
+def letter_text(value, maximum):
+    text = label(value, maximum)
+    if re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff]", text):
+        fail("寄语包含无法显示的字符")
+    return text
+
+
+def save_letter(db, body):
+    status = body.get("status")
+    fields = body.get("data")
+    if not isinstance(fields, list) or len(fields) != 4 or fields[0] not in ("医院寄语", "员工祝福"):
+        fail("请选择医院寄语或员工祝福")
+    if status not in ("草稿", "已发布"):
+        fail("请选择保存草稿或发布")
+    kind, title, text, author = fields
+    values = (kind, letter_text(title, 20), letter_text(text, 120), letter_text(author, 16), status)
+    if body.get("id") is None:
+        return db.execute(
+            "INSERT INTO letters(kind,title,body,author,status,created) VALUES(?,?,?,?,?,?)",
+            (*values, time.time()),
+        ).lastrowid
+    key = number(body["id"], 1, 2**53)
+    result = db.execute(
+        """UPDATE letters SET kind=?,title=?,body=?,author=?,status=?
+           WHERE id=? AND kind<>'顾客留言' AND (status<>'已发布' OR ?='已发布')""",
+        (*values, key, status),
+    )
+    if result.rowcount != 1:
+        fail("仅能编辑院方寄语，已发布的内容请先撤下再转为草稿")
+    return key
+
+
+def moderate_letter(db, body):
+    key = number(body.get("id"), 1, 2**53)
+    current_row = one(db, "SELECT status FROM letters WHERE id=?", key)
+    transitions = {
+        "待审核": ("已发布", "未通过"),
+        "草稿": ("已发布",),
+        "已撤下": ("已发布",),
+        "已发布": ("已撤下",),
+    }
+    status = body.get("status")
+    if not current_row or status not in transitions.get(current_row["status"], ()):
+        fail("当前寄语不能执行此操作")
+    db.execute("UPDATE letters SET status=? WHERE id=?", (status, key))
+    return key
+
+
+@app.get("/api/letters")
+def letters_admin(request: Request, since: int | None = None):
+    with storage.read() as db:
+        user(db, request, True)
+        return letter_list(db, json.loads(setting(db, "letters")), since)
+
+
+@app.post("/api/letters")
+def edit_letters(request: Request, body: dict):
+    with transaction() as db:
+        actor = user(db, request, True)
+        config = json.loads(setting(db, "letters"))
+        if number(body.get("version"), 1, 2**53) != config["version"]:
+            fail("寄语列表已更新，请核对后重新提交", 409)
+        action = body.get("action")
+        if action == "settings":
+            for key in ("enabled", "falling", "tapMode"):
+                if type(body.get(key)) is not bool:
+                    fail("请检查寄语开关")
+                config[key] = body[key]
+            config["skin"] = number(body.get("skin"), 0, 3)
+            log(db, actor["name"], "更新寄语设置")
+        elif action in ("save", "status"):
+            key = save_letter(db, body) if action == "save" else moderate_letter(db, body)
+            log(db, actor["name"], f"寄语 #{key} · {body['status']}")
+        else:
+            fail("未知寄语操作")
+        config["version"] += 1
+        if action == "settings" or body["status"] in ("已发布", "已撤下"):
+            config["public"] += 1
+        put(db, "letters", json.dumps(config))
+        return letter_list(db, config)
+
+
+@app.get("/api/letters/display")
+def letters_display(request: Request, since: int | None = None):
+    with storage.read() as db:
+        device(db, request)
+        if not letters_available(db):
+            return dict(version=0, enabled=False, items=[])
+        return letter_list(db, json.loads(setting(db, "letters")), since, public=True)
+
+
+@app.post("/api/letters/submit")
+def submit_letter(request: Request, body: dict):
+    with transaction() as db:
+        device(db, request)
+        config = json.loads(setting(db, "letters"))
+        if not config["enabled"] or not letters_available(db):
+            fail("当前未开放寄语", 403)
+        request_id, consent = body.get("requestId"), body.get("consent")
+        if (set(body) != {"text", "consent", "requestId"} or type(consent) is not bool
+                or not isinstance(request_id, str) or not re.fullmatch(r"[\w-]{16,80}", request_id, re.ASCII)):
+            fail("请检查留言内容和公开意愿")
+        text = letter_text(body["text"], 120)
+        saved = one(db, "SELECT body,consent FROM letters WHERE request_id=?", request_id)
+        if saved:
+            if (saved["body"], saved["consent"]) != (text, consent):
+                fail("留言编号已使用，请重新提交", 409)
+            return {"ok": True}
+        now = time.time()
+        recent = one(db, "SELECT count(*) FROM letters WHERE kind='顾客留言' AND created>?", now - 60)
+        if recent[0] >= 12:
+            fail("提交过于频繁，请稍后再试", 429)
+        db.execute(
+            """INSERT INTO letters(kind,title,body,author,status,created,request_id,consent)
+               VALUES('顾客留言','写给广大医院',?,'一位到院顾客',?,?,?,?)""",
+            (text, "待审核" if consent else "仅院内查看", now, request_id, consent),
+        )
+        config["version"] += 1
+        put(db, "letters", json.dumps(config))
+    return {"ok": True}
 
 
 @app.get("/api/guide")
@@ -2153,6 +2332,10 @@ def refill_files(request: Request, body: dict):
 def restore_tables(db, saved_version):
     tables = ("users", "media", "music", "scenes", "scene_items", "schedules",
               "devices", "playback_state", "system_settings")
+    if saved_version >= 4:
+        tables += ("letters",)
+    else:
+        db.execute("DELETE FROM letters")
     for table in ("sessions", "upload_receipts", *reversed(tables)):
         db.execute(f"DELETE FROM main.{table}")
     for table in tables:
@@ -2161,6 +2344,7 @@ def restore_tables(db, saved_version):
         columns = ",".join(r["name"] for r in rows(db, f"PRAGMA main.table_info({table})")
                            if saved_version >= 2 or not r["name"].startswith("music_"))
         db.execute(f"INSERT INTO main.{table} ({columns}) SELECT {columns} FROM saved.{table}")
+    initialize_letters(db)
 
 
 @app.post("/api/restore")

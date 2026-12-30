@@ -1,0 +1,47 @@
+@font-face {
+  font-family: Letter;
+  src: url("./LongCang.ttf") format("truetype");
+  font-display: swap;
+}
+
+[data-letter-skin="0"] {
+  --stock: url("./0.png");
+  --shape: 1464 / 887;
+  --offset: 50.00000% 59.12409%;
+  --print-size: 104.91803% 115.44532%;
+  --paper: #f4e5c8;
+  --lining: #b9a67e;
+}
+
+[data-letter-skin="1"] {
+  --stock: url("./1.png");
+  --shape: 1486 / 885;
+  --offset: 50.00000% 47.48201%;
+  --print-size: 103.36474% 115.70621%;
+  --paper: #ffdee0;
+  --lining: #c88789;
+}
+
+[data-letter-skin="2"] {
+  --stock: url("./2.png");
+  --shape: 1462 / 879;
+  --offset: 50.00000% 58.62069%;
+  --print-size: 105.06156% 116.49602%;
+  --paper: #d1e5d4;
+  --lining: #7a9d8c;
+}
+
+[data-letter-skin="3"] {
+  --stock: url("./3.png");
+  --shape: 1493 / 863;
+  --offset: 51.16279% 49.06832%;
+  --print-size: 102.88011% 118.65585%;
+  --paper: #f8f1dc;
+  --lining: #bda98a;
+}
+
+.letter-sample {
+  display: block;
+  aspect-ratio: var(--shape);
+  background: var(--stock) var(--offset) / var(--print-size) no-repeat;
+}

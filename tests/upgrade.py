@@ -1,4 +1,4 @@
-"""Exercise in-place upgrades and old-format restores on disposable version 1 and 2 data."""
+"""Exercise in-place upgrades and old-format restores on disposable earlier databases."""
 
 import hashlib
 import json
@@ -11,7 +11,10 @@ from support import Lab, ROOT
 
 def earlier_version(path, version):
     with closing(sqlite3.connect(path)) as db, db:
-        db.execute("DROP TABLE upload_receipts")
+        db.execute("DROP TABLE letters")
+        db.execute("DELETE FROM system_settings WHERE key='letters'")
+        if version < 3:
+            db.execute("DROP TABLE upload_receipts")
         if version == 1:
             db.execute("ALTER TABLE scene_items DROP COLUMN music_id")
             for name in ("music_id", "music_enabled", "music_volume", "music_loop"):
@@ -54,10 +57,14 @@ def check(lab, version):
         assert before[key] == after[key]
     assert lab.get("hall") == original_hall
     with closing(sqlite3.connect(path)) as db:
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 3
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 4
         assert not db.execute("PRAGMA foreign_key_check").fetchone()
         assert db.execute("SELECT COUNT(*) FROM upload_receipts").fetchone()[0] == 0
     assert lab.post("backup/verify", dict(name=backup))["version"] == version
+    initial_letters = lab.get("letters")
+    assert initial_letters["enabled"] and initial_letters["falling"] and initial_letters["records"]
+    lab.post("letters", dict(action="save", version=initial_letters["version"], status="草稿",
+                             data=["员工祝福", "虚构标题", "虚构正文", "虚构员工"]))
     lab.post("metadata", dict(after["media"][0], name="稍后修改"))
     lab.post("restore", dict(name=backup, confirm=True))
     assert lab.admin.get("/api/status").status == 401
@@ -66,13 +73,14 @@ def check(lab, version):
     assert restored["media"][0]["name"] == before["media"][0]["name"]
     assert restored["scenes"] == before["scenes"] and restored["plans"] == before["plans"]
     assert lab.get("hall") == original_hall
+    assert [r["data"] for r in lab.get("letters")["records"]] == [r["data"] for r in initial_letters["records"]]
     assert lab.get("status")["state"]["manual"] == state["manual"]
     assert lab.get("diagnostics")["broken"] == 0
-    print(f"Schema v{version} to v3, snapshot, draft, active takeover, plans, media, users and legacy restore PASS")
+    print(f"Schema v{version} to v4, snapshot, draft, active takeover, plans, media, users and legacy restore PASS")
 
 
 if __name__ == "__main__":
-    for version in (1, 2):
+    for version in (1, 2, 3):
         test = Lab(8830)
         try:
             check(test, version)

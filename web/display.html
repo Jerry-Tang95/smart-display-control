@@ -14,6 +14,7 @@
   <link rel="stylesheet" href="/assets/scene-picker.css" />
   <link rel="stylesheet" href="/assets/hall/finder.css" />
   <link rel="stylesheet" href="/assets/hall/profile.css" />
+  <link rel="stylesheet" href="/assets/hall/letters/display.css" />
   <style>
     * {
       cursor: none;
@@ -103,7 +104,10 @@
   </style>
   <div id="safe"><span>SMART DISPLAY</span><strong>广大医院</strong><small>欢迎莅临</small></div>
   <div id="welcomeMark" hidden></div>
+  <div id="letterSky" hidden></div>
   <div id="touchActions">
+    <button type="button" id="letterRead" hidden><i class="icon-mail"></i> 寄语</button>
+    <button type="button" id="letterWrite" hidden><i class="icon-pencil"></i> 写留言</button>
     <button type="button" id="moreEntry" hidden><i class="icon-arrow-up-right"></i> 查看详情</button>
     <button type="button" id="touchEntry" hidden><i class="icon-pointer"></i> 轻触探索</button>
   </div>
@@ -128,6 +132,51 @@
     </form>
     <span class="scene-message" role="status" hidden></span>
   </section>
+  <dialog id="letterDialog" aria-label="寄语">
+    <section id="letterPaper">
+      <button id="letterClose" type="button" aria-label="关闭寄语"><i class="icon-x"></i></button>
+      <div id="letterReading" hidden>
+        <small id="letterKind"></small>
+        <h2 id="letterTitle"></h2>
+        <div id="letterText"></div>
+        <p id="letterAuthor"></p>
+      </div>
+      <div id="letterList" hidden>
+        <h2>全部寄语</h2>
+        <div id="letterWall"></div>
+      </div>
+      <div id="letterActions" hidden>
+        <button id="letterBack">返回轮播</button>
+        <button id="letterAll">全部寄语</button>
+        <button id="letterReply" class="primary">写留言</button>
+        <button id="letterNext">下一封 <i class="icon-arrow-right"></i></button>
+      </div>
+      <form id="letterForm" autocomplete="off" hidden>
+        <small>顾客留言</small>
+        <h2>写给广大医院</h2>
+        <label for="letterMessage">今天到院，哪件小事让你印象最深？</label>
+        <textarea id="letterMessage" rows="4" maxlength="120" required lang="zh-CN" spellcheck="false"
+          placeholder="写下你的体验或建议，欢迎匿名分享"></textarea>
+        <div id="letterCount">0 / 120</div>
+        <label><input id="letterConsent" type="checkbox" /> 我同意工作人员审核后在大屏匿名展示</label>
+        <p>默认仅供医院查看。请勿填写姓名、联系方式或病情。</p>
+        <p id="letterError" role="alert" hidden></p>
+        <button type="button" id="letterCancel">取消</button>
+        <button type="submit" id="letterSend" class="primary" disabled>提交留言</button>
+      </form>
+      <div id="letterDone" hidden>
+        <h2>谢谢你的分享</h2>
+        <p id="letterResult"></p>
+        <button id="letterFinish" class="primary">返回轮播</button>
+      </div>
+      <div id="letterIdle" hidden>
+        <h2>还要继续写吗？</h2>
+        <p>即将清空输入并返回轮播</p>
+        <button id="letterExit">结束留言</button>
+        <button id="letterContinue" class="primary">继续写</button>
+      </div>
+    </section>
+  </dialog>
   <script src="/assets/hall/catalog.js"></script>
   <script src="/assets/runtime.js"></script>
   <script src="/assets/hall/brand.js"></script>
@@ -139,5 +188,7 @@
   <script src="/assets/hall/profile.js"></script>
   <script src="/assets/hall/host.js"></script>
   <script src="/assets/scene-picker.js"></script>
+  <script src="/assets/hall/letters/motion.js"></script>
+  <script src="/assets/hall/letters/display.js"></script>
   <script src="/assets/display.js"></script>
 </html>

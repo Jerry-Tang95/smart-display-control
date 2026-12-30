@@ -11,6 +11,7 @@ const pages = [
   ["操作日志", "file-clock"],
   ["背景音乐", "music-2"],
   ["互动展厅", "sparkles"],
+  ["寄语管理", "mail"],
 ];
 let page = 0,
   catalog,
@@ -18,10 +19,11 @@ let page = 0,
   pending,
   toastTimer,
   refreshTimer,
+  refreshLetters,
   navigation = 0,
   sessionEpoch = 0;
 const views = ["dashboard", "media", "scenes", "plans", "devices", "settings", "logs", "music", "hall"];
-const loadCatalog = (id) => api("catalog?view=" + views[id]);
+const loadCatalog = (id) => api(id === 9 ? "letters" : "catalog?view=" + views[id]);
 const icon = (name) => '<i class="icon-' + name + '"></i>';
 const esc = (text) =>
   String(text ?? "").replace(
@@ -167,6 +169,7 @@ async function login() {
   navigation++;
   clearInterval(refreshTimer);
   status = catalog = pending = null;
+  refreshLetters = null;
   modal.close();
   modal.replaceChildren();
   main.replaceChildren();
@@ -239,7 +242,7 @@ async function boot() {
     "</span>" +
     icon("chevron-down");
   // Keep the guest journey and the materials it draws on together.
-  $("#nav").innerHTML = (admin() ? [0, 8, 1, 2, 3, 7, 4, 5, 6] : [0])
+  $("#nav").innerHTML = (admin() ? [0, 8, 9, 1, 2, 3, 7, 4, 5, 6] : [0])
     .map((id) => btn(icon(pages[id][1]) + pages[id][0], "nav", id))
     .join("");
   render(0);
@@ -314,6 +317,10 @@ async function readStatus() {
       refreshScenes();
     }
     if (page === 4) devices();
+    if (page === 9) {
+      if (!admin()) return login();
+      refreshLetters();
+    }
     if (page === 3 && $("#effective"))
       $("#effective").textContent = effective();
   } catch (error) {
@@ -357,6 +364,8 @@ function render(id, filters) {
     .querySelectorAll("nav button")
     .forEach((b) => b.classList.toggle("selected", +b.dataset.id === id));
   main.innerHTML = "";
+  refreshLetters = id === 9 ? renderLetters() : null;
+  if (id === 9) return;
   [dashboard, () => media("", filters), () => scenes(filters), plans, devices, settings, logs, musicLibrary, handle(hallAdmin.edit)][id]();
 }
 const durationOptions = [

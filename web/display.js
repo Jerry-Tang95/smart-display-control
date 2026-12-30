@@ -25,8 +25,13 @@ const picker = window.Guangda.scenePicker({
   refresh: poll,
   exitHall: () => exhibit.close(),
 });
+const letters = window.Guangda.letterPlayer?.(picker.close);
+function syncLetters() {
+  letters?.sync(state, document.hidden ? null : active, exhibit);
+}
 const exhibit = window.Guangda.host(() => {
   picker.close();
+  syncLetters();
   // Keep the automatic timeline moving under the guest UI. Only its audio is suppressed.
   background.muted = !!exhibit.page;
   if (active?.tagName === "VIDEO")
@@ -34,6 +39,10 @@ const exhibit = window.Guangda.host(() => {
   if (startingVideo) videoSettings(startingVideo);
   report();
 }, picker.toggle);
+document.querySelector("#touchActions").addEventListener("click", syncLetters);
+document.addEventListener("visibilitychange", syncLetters);
+window.addEventListener("pagehide", () => letters?.sync(state, null, exhibit));
+window.addEventListener("pageshow", syncLetters);
 let trackId = null, musicError = "", musicAttempt = 0;
 let musicPlaying = false;
 const now = () => performance.now() / 1000;
@@ -403,6 +412,7 @@ async function show(target, failed = new Set()) {
   active.failures = failed;
   exhibit.setFallback(false);
   exhibit.playing(el.item);
+  syncLetters();
   index = target;
   elapsed = started = 0;
   ended = busy = false;
@@ -435,8 +445,11 @@ function receive(value) {
     musicPlaying = false;
   }
   // Finish closing the exhibit before deciding whether to reveal the player controls.
+  const priorCue = exhibit.consumed;
   exhibit.sync(value);
+  if (exhibit.consumed !== priorCue && value.cue?.target === "close") letters?.close();
   picker.sync(value, change);
+  syncLetters();
   if (change) show(value.index);
   else if (startingVideo) videoSettings(startingVideo);
   else if (!busy) {
@@ -499,12 +512,13 @@ async function start(code) {
   setInterval(report, 2000);
 }
 document.addEventListener("click", (event) => {
-  if (event.target.closest("#hall, #touchActions, #sceneEntry, #scenePicker")) return;
+  if (event.target.closest("#hall, #touchActions, #sceneEntry, #scenePicker, #letterSky, #letterDialog")) return;
   if (!document.fullscreenElement)
     document.documentElement.requestFullscreen?.().catch(() => {});
   if (active) {
     fault = "";
     activate();
+    if (document.querySelector("#scenePicker").hidden) letters?.playbackClick();
     picker.playbackClick();
   }
 });

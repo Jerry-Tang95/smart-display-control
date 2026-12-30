@@ -7,6 +7,10 @@
 - 内置案例为光线、角度、表情或取景不同的 AI 观察示意。项目题目是面诊沟通示例，具体服务由医院核实。虚拟人物仅示范科室导航。真实医生的姓名、职称、医师照片、许可范围、出诊及具体项目均须独立核对。图像记录见 [art/ORIGIN.md](art/ORIGIN.md)。
 - 本机版沿用院方提供的「广大医院·口腔颌面外科」组合标识，透明 PNG 按原比例显示。深色背景使用反白样式，浅色背景保留原色。院标不随源码分发，也不属于以下模型或软件许可。院方替换文件时须确认相应展示授权。
 
+## 寄语
+
+- 手写字体 [Long Cang](https://github.com/google/fonts/tree/main/ofl/longcang) 来自 Google Fonts。Copyright 2018 The Long Cang Project Authors。原版 LongCang-Regular.ttf 随程序以 `letters/LongCang.ttf` 提供，采用 [SIL Open Font License 1.1](letters/OFL.txt)。字体和[四款信封](art/ORIGIN.md)均在本机加载。
+
 ## 三维科普模型
 
 “整体轮廓”使用 Blender Studio 发布的独立头部雕塑 [Head (Sculpting) — Realistic by Dan Ulrich](https://commons.wikimedia.org/wiki/File:Head_(Sculpting)_-_Realistic_by_Dan_Ulrich_(CC0).stl)，[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)。原始 84,544,084 字节 STL 由 tools/pack-sculpture.py 核验文件并简化为 69,000 个三角面，前端用程序添加眼球几何、雕塑材质和等高线。这一视图与骨骼视图分别使用独立通用素材，没有配准或测量功能。
