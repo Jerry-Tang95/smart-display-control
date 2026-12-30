@@ -46,6 +46,8 @@
   height: min(880px, 93dvh);
   max-height: 96vh;
   display: grid;
+  /* Keep the selected thumbnails from widening the preview and action buttons. */
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
   padding: 0;
   overflow: hidden;
@@ -184,6 +186,7 @@
 .sm-expanded .sm-note { margin-top: 0; }
 
 .sm-foot { border-top: 1px solid var(--line); gap: 12px; }
+.sm-foot > button { flex: none; }
 .sm-summary { display: grid; gap: 2px; flex: none; }
 .sm-summary strong { font-size: 16px; }
 .sm-strip { min-width: 0; flex: 1; overflow-x: auto; gap: 6px; scrollbar-width: thin; padding: 3px; }

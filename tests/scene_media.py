@@ -165,13 +165,47 @@ def exercise(lab):
     page.close()
 
 
+def many_selections(page, ids):
+    page.set_viewport_size(dict(width=1908, height=944))
+    for index, mid in enumerate(ids, 1):
+        card(page, mid).locator("input").check()
+        if index == 19:
+            page.fill("#choiceFilter", "海报18.jpg")
+            assert page.locator(".sm-card").count() == 1
+            check_picker_bounds(page, index)
+            page.fill("#choiceFilter", "")
+    check_picker_bounds(page, len(ids))
+    for width, height in [(901, 610), (1024, 720), (1366, 768), (1908, 944), (768, 1024), (390, 844)]:
+        page.set_viewport_size(dict(width=width, height=height))
+        check_picker_bounds(page, len(ids))
+    page.set_viewport_size(dict(width=1280, height=768))
+    page.locator(".sm-strip button").last.click()
+    assert not card(page, ids[-1]).locator("input").is_checked()
+    page.click(".sm-clear")
+    assert page.is_disabled(".sm-add")
+    print("19 filtered and 44 selected, preview, footer, horizontal scrolling and removal PASS")
+
+
+def check_picker_bounds(page, count):
+    assert page.locator(".sm-strip button").count() == count
+    assert page.evaluate("""() => {
+        const panel = document.querySelector('.scene-media');
+        const bounds = panel.getBoundingClientRect();
+        const controls = panel.querySelectorAll('.sm-close,.sm-view,.sm-stage,.sm-zoom,.sm-select,.sm-foot,.sm-foot > button');
+        return panel.scrollWidth <= panel.clientWidth + 1 && [...controls].every(el => {
+            if (!el.getClientRects().length) return true;
+            const rect = el.getBoundingClientRect();
+            return rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1;
+        });
+    }"""), (count, page.viewport_size, page.locator(".scene-media").evaluate("el => [el.clientWidth,el.scrollWidth]"))
+
+
 def limits_and_recovery(lab):
     picture = lab.data / "poster.jpg"
     Image.new("RGB", (192, 108), "#006861").save(picture)
     ids = [lab.upload(picture, f"海报{i}.jpg", "image/jpeg") for i in range(44)]
     lab.post("folders", dict(ids=ids, category="一楼海报"))
     scene = lab.get("catalog")["scenes"][1]
-    lab.post("scenes", dict(scene, items=[dict(id=1, seconds=10)] * 499))
     page = lab.browser.new_page(storage_state=lab.admin.storage_state(), viewport=dict(width=1280, height=768))
     errors = []
     page.on("pageerror", lambda exc: errors.append(str(exc)))
@@ -180,6 +214,15 @@ def limits_and_recovery(lab):
     page.route(f"**/thumb/{ids[0]}", lambda r: r.abort())
     page.route(f"**/media/{ids[0]}", lambda r: r.abort(), times=1)
     page.goto(lab.url + "/admin")
+    page.click('nav [data-id="2"]')
+    page.click('[data-action=editScene][data-id="2"]')
+    page.select_option("#folderChoice", label="一楼海报 · 44 份")
+    page.click("[data-action=append]")
+    many_selections(page, ids)
+    page.click(".sm-cancel")
+    page.click("#modal [data-action=close]")
+    lab.post("scenes", dict(scene, items=[dict(id=1, seconds=10)] * 499))
+    page.reload()
     page.click('nav [data-id="2"]')
     page.click('[data-action=editScene][data-id="2"]')
     page.select_option("#folderChoice", label="一楼海报 · 44 份")
