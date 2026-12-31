@@ -134,7 +134,7 @@ def api(lab):
     name = lab.post("backup", {})["name"]
     with closing(sqlite3.connect(lab.data / "backups" / name / "snapshot.db")) as db:
         assert db.execute("SELECT COUNT(*) FROM upload_receipts").fetchone()[0] == 0
-    assert lab.post("backup/verify", dict(name=name))["version"] == 4
+    assert lab.post("backup/verify", dict(name=name))["version"] == 5
     with closing(sqlite3.connect(lab.data / "display.sqlite")) as db, db:
         db.execute("UPDATE upload_receipts SET created=0 WHERE request_id=?", (key,))
     assert lab.post("uploads/receipt", dict(key=key))["saved"] is None

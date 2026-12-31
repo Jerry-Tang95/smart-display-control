@@ -26,23 +26,34 @@ const picker = window.Guangda.scenePicker({
   exitHall: () => exhibit.close(),
 });
 const letters = window.Guangda.letterPlayer?.(picker.close);
-function syncLetters() {
-  letters?.sync(state, document.hidden ? null : active, exhibit);
+const lottery = window.Guangda.lotteryPlayer?.(guestChanged);
+function syncGuests() {
+  const playing = document.hidden ? null : active;
+  lottery?.sync(state, playing, exhibit);
+  letters?.sync(state, lottery?.open ? null : playing, exhibit);
 }
 const exhibit = window.Guangda.host(() => {
   picker.close();
-  syncLetters();
+  syncGuests();
+  guestChanged();
+}, picker.toggle);
+function guestChanged() {
+  if (lottery?.open) picker.close();
+  letters?.sync(state, document.hidden || lottery?.open ? null : active, exhibit);
   // Keep the automatic timeline moving under the guest UI. Only its audio is suppressed.
-  background.muted = !!exhibit.page;
+  background.muted = !!exhibit.page || !!lottery?.open;
   if (active?.tagName === "VIDEO")
-    active.muted = !!exhibit.page || state.muted || active.volume === 0;
+    active.muted = background.muted || state.muted || active.volume === 0;
   if (startingVideo) videoSettings(startingVideo);
   report();
-}, picker.toggle);
-document.querySelector("#touchActions").addEventListener("click", syncLetters);
-document.addEventListener("visibilitychange", syncLetters);
-window.addEventListener("pagehide", () => letters?.sync(state, null, exhibit));
-window.addEventListener("pageshow", syncLetters);
+}
+document.querySelector("#touchActions").addEventListener("click", syncGuests);
+document.addEventListener("visibilitychange", syncGuests);
+window.addEventListener("pagehide", () => {
+  lottery?.stop();
+  letters?.sync(state, null, exhibit);
+});
+window.addEventListener("pageshow", syncGuests);
 let trackId = null, musicError = "", musicAttempt = 0;
 let musicPlaying = false;
 const now = () => performance.now() / 1000;
@@ -74,6 +85,7 @@ function report() {
   send("report", {
     version: applied,
     hall: exhibit.page,
+    lottery: lottery?.report(),
     cue: exhibit.consumed || undefined,
     fallback: exhibit.fallback,
     id: active?.item.id,
@@ -246,7 +258,7 @@ function checkVideo() {
 }
 function videoSettings(el) {
   el.volume = (state.volume * state.master) / 10000;
-  el.muted = !!exhibit.page || state.muted || el.volume === 0 || (el === startingVideo && state.paused);
+  el.muted = !!exhibit.page || !!lottery?.open || state.muted || el.volume === 0 || (el === startingVideo && state.paused);
 }
 async function startVideo(el) {
   const run = generation;
@@ -291,7 +303,7 @@ async function activate(startedVideo = false) {
       if (version !== state.version || el !== active || busy) return;
       if (!ok) return skipFailed(index, el.failures);
     }
-    if (el.muted && !exhibit.page && !state.muted && el.volume > 0)
+    if (el.muted && !exhibit.page && !lottery?.open && !state.muted && el.volume > 0)
       fault = "浏览器限制有声播放，请在播放端点击启用音频";
   } else {
     elapsed = position();
@@ -350,6 +362,7 @@ async function show(target, failed = new Set()) {
     fault = "无可用素材，已启用保底画面";
     ended = false;
     exhibit.setFallback(true);
+    syncGuests();
     applied = state.version;
     busy = false;
     report();
@@ -412,7 +425,7 @@ async function show(target, failed = new Set()) {
   active.failures = failed;
   exhibit.setFallback(false);
   exhibit.playing(el.item);
-  syncLetters();
+  syncGuests();
   index = target;
   elapsed = started = 0;
   ended = busy = false;
@@ -447,9 +460,12 @@ function receive(value) {
   // Finish closing the exhibit before deciding whether to reveal the player controls.
   const priorCue = exhibit.consumed;
   exhibit.sync(value);
-  if (exhibit.consumed !== priorCue && value.cue?.target === "close") letters?.close();
+  if (exhibit.consumed !== priorCue) {
+    lottery?.close();
+    if (value.cue?.target === "close") letters?.close();
+  }
   picker.sync(value, change);
-  syncLetters();
+  syncGuests();
   if (change) show(value.index);
   else if (startingVideo) videoSettings(startingVideo);
   else if (!busy) {
@@ -512,7 +528,7 @@ async function start(code) {
   setInterval(report, 2000);
 }
 document.addEventListener("click", (event) => {
-  if (event.target.closest("#hall, #touchActions, #sceneEntry, #scenePicker, #letterSky, #letterDialog")) return;
+  if (event.target.closest("#hall, #touchActions, #sceneEntry, #scenePicker, #letterSky, #letterDialog, .gd-float, .gd-flowers")) return;
   if (!document.fullscreenElement)
     document.documentElement.requestFullscreen?.().catch(() => {});
   if (active) {

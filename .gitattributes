@@ -5,6 +5,7 @@
 /web/hall/vision/*.wasm binary
 /web/hall/vision/*.task binary
 /web/hall/art/*.webp binary
+/web/hall/lottery/*.webp binary
 /demo/guangda/*.jpg binary
 /demo/guangda/*.mp4 binary
 # The public drop-in must preserve the batch header's CRLF bytes.

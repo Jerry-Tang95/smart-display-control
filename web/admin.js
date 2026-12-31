@@ -12,6 +12,7 @@ const pages = [
   ["背景音乐", "music-2"],
   ["互动展厅", "sparkles"],
   ["寄语管理", "mail"],
+  ["红包抽奖", "gift"],
 ];
 let page = 0,
   catalog,
@@ -20,10 +21,11 @@ let page = 0,
   toastTimer,
   refreshTimer,
   refreshLetters,
+  lotteryPanel,
   navigation = 0,
   sessionEpoch = 0;
 const views = ["dashboard", "media", "scenes", "plans", "devices", "settings", "logs", "music", "hall"];
-const loadCatalog = (id) => api(id === 9 ? "letters" : "catalog?view=" + views[id]);
+const loadCatalog = (id) => api(id === 10 ? "lottery" : id === 9 ? "letters" : "catalog?view=" + views[id]);
 const icon = (name) => '<i class="icon-' + name + '"></i>';
 const esc = (text) =>
   String(text ?? "").replace(
@@ -127,7 +129,7 @@ async function api(path, body, method) {
       headers: { "X-Display": "1", "Content-Type": "application/json" },
       body: JSON.stringify(body),
       signal: window.Guangda.deadline(["backup", "backup/verify", "backup/refill", "restore"].includes(path) ? 600000 :
-        path === "diagnostics" ? 90000 : 10000),
+        path === "diagnostics" ? 90000 : path.startsWith("lottery/records?") || body?.action === "cards" ? 45000 : 10000),
     });
     result = await response.json();
   } catch {
@@ -170,6 +172,8 @@ async function login() {
   clearInterval(refreshTimer);
   status = catalog = pending = null;
   refreshLetters = null;
+  lotteryPanel?.destroy();
+  lotteryPanel = null;
   modal.close();
   modal.replaceChildren();
   main.replaceChildren();
@@ -241,15 +245,17 @@ async function boot() {
     esc(status.account.name) +
     "</span>" +
     icon("chevron-down");
-  // Keep the guest journey and the materials it draws on together.
-  $("#nav").innerHTML = (admin() ? [0, 8, 9, 1, 2, 3, 7, 4, 5, 6] : [0])
-    .map((id) => btn(icon(pages[id][1]) + pages[id][0], "nav", id))
-    .join("");
+  renderNavigation();
   render(0);
   clearInterval(refreshTimer);
   refreshTimer = setInterval(() => {
     if (!document.hidden) refresh();
   }, 1000);
+}
+function renderNavigation() {
+  const ids = admin() ? [0, 8, 9, 10, 1, 2, 3, 7, 4, 5, 6] : status.lottery_staff ? [0, 10] : [0];
+  $("#nav").innerHTML = ids.map(id => btn(icon(pages[id][1]) + pages[id][0], "nav", id,
+    id === page ? "selected" : "")).join("");
 }
 let refreshingScenes = false;
 async function refreshScenes() {
@@ -298,7 +304,16 @@ async function readStatus() {
       if (value.version !== prior.version) return;
       value.state = prior;
     }
+    const accessChanged = status.lottery_staff !== value.lottery_staff;
     status = value;
+    if (accessChanged) renderNavigation();
+    if (page === 10 && !status.lottery_staff) {
+      lotteryPanel?.destroy();
+      lotteryPanel = null;
+      main.replaceChildren();
+      toast("当前账号的放行与核销权限已收回");
+      return actions.nav(0);
+    }
     $("#networkNotice").hidden = true;
     staffBrand();
     $("#clock").textContent = date(status.now) + "  北京时间";
@@ -317,6 +332,7 @@ async function readStatus() {
       refreshScenes();
     }
     if (page === 4) devices();
+    if (page === 10) lotteryPanel?.tick();
     if (page === 9) {
       if (!admin()) return login();
       refreshLetters();
@@ -356,6 +372,8 @@ async function control(action, id, volume, extra = {}) {
   }
 }
 function render(id, filters) {
+  lotteryPanel?.destroy();
+  lotteryPanel = null;
   page = id;
   $("#sidebar").classList.remove("open");
   $("#crumb").innerHTML =
@@ -366,6 +384,10 @@ function render(id, filters) {
   main.innerHTML = "";
   refreshLetters = id === 9 ? renderLetters() : null;
   if (id === 9) return;
+  if (id === 10) {
+    lotteryPanel = renderLottery(catalog);
+    return;
+  }
   [dashboard, () => media("", filters), () => scenes(filters), plans, devices, settings, logs, musicLibrary, handle(hallAdmin.edit)][id]();
 }
 const durationOptions = [
@@ -1123,6 +1145,7 @@ const actions = {
   exhibit: (id) => control("exhibit", undefined, undefined, {target: hallAdmin.routes[id]}),
   guide: hallAdmin.guide,
   nav: async (id) => {
+    if (lotteryPanel && !lotteryPanel.leave()) return;
     if (main.querySelector(".he-board[data-dirty]") &&
         !confirm("互动设置尚未保存。确认放弃本次设置并离开？")) return;
     const serial = ++navigation;

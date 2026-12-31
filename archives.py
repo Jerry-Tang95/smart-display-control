@@ -30,7 +30,7 @@ def checksum(path):
 
 
 def inventory(db, version):
-    if version not in (1, 2, 3, 4) or db.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+    if version not in (1, 2, 3, 4, 5) or db.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
         raise ArchiveError("数据库版本或完整性校验失败")
     if db.execute("PRAGMA foreign_key_check").fetchone():
         raise ArchiveError("数据库关联校验失败")

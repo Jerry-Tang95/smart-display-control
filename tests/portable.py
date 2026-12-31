@@ -13,6 +13,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 from acceptance import wait
+from lottery_api import single
 from music import audio_file
 from support import EDGE, ROOT
 
@@ -45,7 +46,7 @@ def unpack(output, dest):
             assert archive.read("SmartDisplay-Player/licenses/" + name) == (ROOT / "portable/licenses" / name).read_bytes()
         assert archive.read("SmartDisplay-Player/README.md") == (ROOT / "portable/Player.md").read_bytes()
         assert archive.read("SmartDisplay-Player/Update.cmd") == update_script()
-        for name in ("server.py", "run.py", "scheduler.py", "storage.py", "seed.py", "diagnostics.py",
+        for name in ("server.py", "lottery.py", "run.py", "scheduler.py", "storage.py", "seed.py", "diagnostics.py",
                      "archives.py", "covers.py", "sqlite_runtime.py", "requirements.txt"):
             assert archive.read("SmartDisplay-Player/" + name) == (ROOT / name).read_bytes(), name
         for directory in ("web", "demo", "migrations"):
@@ -158,6 +159,20 @@ pid.unlink()
             page.click('nav [data-id="0"]')
             assert status()["version"] == version
             print("Packaged queue preview, full-day plan, clean media check and local-only access PASS")
+            api = BASE + "/api/lottery"
+            def lottery_action(action, **extra):
+                revision = page.request.get(api).json()["revision"]
+                res = page.request.post(api, data=dict(action=action, revision=revision, **extra),
+                                        headers={"X-Display": "1"})
+                assert res.ok
+            assert not page.request.get(api).json()["enabled"]
+            lottery_action("publish", config=single(access="self"), confirm=True)
+            lottery_action("toggle", enabled=1)
+            wait(lambda: status()["screen"]["report"].get("lottery", {}).get("stage") == "entry", 12)
+            lottery_action("toggle", enabled=0)
+            wait(lambda: not status()["screen"]["report"].get("lottery"), 12)
+            assert status()["version"] == version
+            print("Packaged lottery off by default, published entry and removal without a playlist reset PASS")
             page.locator('[data-action="guide"]').click()
             page.locator(".he-guide input").fill("整形外科医生")
             page.locator("[data-guide]").click()

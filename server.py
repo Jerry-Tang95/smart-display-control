@@ -18,6 +18,7 @@ from io import BytesIO
 from pathlib import Path
 
 import av
+import lottery
 from fastapi import FastAPI, Form, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
@@ -117,6 +118,7 @@ def initialize():
         if not setting(db, "pair") or not (DATA / "pair.txt").is_file():
             generate_key(db, "pair")
         db.execute("UPDATE devices SET seen=0")
+        lottery.invalidate(db)
         db.execute("DELETE FROM sessions WHERE expires<?", (time.time(),))
         db.execute("DELETE FROM upload_receipts WHERE created<?", (time.time() - RECEIPT_TTL,))
         db.execute("DELETE FROM operation_logs WHERE id < (SELECT max(id)-10000 FROM operation_logs)")
@@ -696,6 +698,8 @@ def resolve(db, command=None, actor="调度"):
             and old["cue"]["until"] > now):
         state["cue"] = old["cue"]
     if state != old or command:
+        if mode not in ("默认播放", "定时播放") or state["hall"].get("standby") or action == "exhibit":
+            lottery.invalidate(db)
         version += 1
         db.execute(
             "UPDATE playback_state SET version=?,state=?,takeover_until=? WHERE device=?",
@@ -1080,7 +1084,7 @@ def initialize_letters(db):
     )
 
 
-def letters_available(db):
+def guest_playable(db):
     state, _ = current(db)
     return (
         state["mode"] in ("默认播放", "定时播放")
@@ -1161,6 +1165,87 @@ def moderate_letter(db, body):
     return key
 
 
+def lottery_playable(db):
+    if not guest_playable(db):
+        return False
+    state, version = current(db)
+    if (state.get("cue") or {}).get("until", 0) > time.time() and state["cue"].get("target") != "close":
+        return False
+    screen = one(db, "SELECT seen,report FROM devices WHERE id=?", DEVICE)
+    last = json.loads(screen["report"])
+    return not (time.time() - screen["seen"] < 7 and last.get("version") == version and last.get("hall"))
+
+
+@app.get("/api/lottery")
+def lottery_admin(request: Request):
+    with storage.read() as db:
+        return lottery.panel(db, user(db, request), lottery_playable(db))
+
+
+@app.post("/api/lottery")
+def lottery_action(request: Request, body: dict):
+    action = body.get("action")
+    pins = []
+    if action == "cards":
+        with storage.read() as db:
+            _, qty = lottery.card_batch(db, user(db, request, True), body)
+        pins = lottery.prepare_pins(qty)
+    with transaction() as db:
+        actor = user(db, request)
+        if action in ("grant", "revoke", "claim", "correct"):
+            response = lottery.operate(db, actor, body, lottery_playable(db))
+        elif action in ("cards", "void"):
+            response = lottery.issue_cards(db, actor, body, pins)
+        else:
+            response = lottery.edit(db, actor, body, MEDIA)
+        if "error" in response:
+            return JSONResponse(response, 409)
+        log(db, actor["name"], "红包抽奖 · " + response["notice"])
+        return response
+
+
+@app.get("/api/lottery/records")
+def lottery_history(request: Request, event: int, code: int = 0, before: int = 0,
+                    pending: bool = False, export: bool = False):
+    with storage.read() as db:
+        return lottery.receipts(db, user(db, request), event, code, before, pending, export)
+
+
+@app.get("/api/lottery/display")
+def lottery_display(request: Request):
+    with storage.read() as db:
+        device(db, request)
+        return lottery.screen(db, lottery_playable(db))
+
+
+@app.post("/api/lottery/draw")
+def draw_lottery(request: Request, body: dict):
+    with transaction() as db:
+        device(db, request)
+        return lottery.draw(db, body, lottery_playable(db))
+
+
+@app.post("/api/lottery/release")
+def release_lottery(request: Request, body: dict):
+    with transaction() as db:
+        device(db, request)
+        return lottery.release(db, body)
+
+
+@app.get("/api/lottery/art/{event_id}/{item}")
+def lottery_picture(request: Request, event_id: int, item: int):
+    with storage.read() as db:
+        device(db, request)
+        ev = lottery.current_event(db)
+        if not (ev and ev["id"] == event_id and ev["status"] == "live" and lottery_playable(db)
+                and lottery.settings(db)["enabled"] and any(p["art"] == item for p in ev["config"]["prizes"])):
+            fail("本场奖品图片不可用", 403)
+        row = one(db, "SELECT filename FROM media WHERE id=? AND kind='image' AND enabled=1", item)
+        if not row or not (MEDIA / row["filename"]).is_file():
+            fail("奖品图片不可用", 404)
+        return FileResponse(MEDIA / row["filename"])
+
+
 @app.get("/api/letters")
 def letters_admin(request: Request, since: int | None = None):
     with storage.read() as db:
@@ -1217,7 +1302,7 @@ def edit_letters(request: Request, body: dict):
 def letters_display(request: Request, since: int | None = None):
     with storage.read() as db:
         device(db, request)
-        if not letters_available(db):
+        if not guest_playable(db):
             return dict(version=0, enabled=False, items=[])
         return letter_list(db, json.loads(setting(db, "letters")), since, public=True)
 
@@ -1227,7 +1312,7 @@ def submit_letter(request: Request, body: dict):
     with transaction() as db:
         device(db, request)
         config = json.loads(setting(db, "letters"))
-        if not config["enabled"] or not letters_available(db):
+        if not config["enabled"] or not guest_playable(db):
             fail("当前未开放寄语", 403)
         request_id, consent = body.get("requestId"), body.get("consent")
         if (set(body) != {"text", "consent", "requestId"} or type(consent) is not bool
@@ -1276,12 +1361,21 @@ def snapshot(db, account, since=None):
     screen["report"] = json.loads(screen["report"])
     screen["online"] = time.time() - screen["seen"] < 7
     return dict(account=account, state=state, version=version, screen=screen, now=time.time(),
+                lottery_staff=lottery.permitted(db, account),
                 scene_epoch=int(setting(db, "scene_epoch", 0)))
 
 
 def usage_map(db, state, only=None):
     draft = json.loads(setting(db, "hall_draft", "null"))
-    return references(db, state, hall_live(db), draft, only)
+    uses = references(db, state, hall_live(db), draft, only)
+    if not only or only[0] == "media":
+        for row in db.execute("SELECT config FROM lottery_events WHERE status<>'ended'"):
+            config = json.loads(row["config"])
+            for prize in config["prizes"]:
+                key = ("media", prize["art"])
+                if isinstance(prize["art"], int) and (not only or key == only):
+                    uses.setdefault(key, []).append("红包抽奖 · " + config["name"])
+    return uses
 
 
 @app.get("/api/diagnostics")
@@ -1608,6 +1702,13 @@ def report(request: Request, body: dict):
             music=dict(id=music.get("id"), playing=music.get("playing") is True,
                        error=str(music.get("error", ""))[:160]),
         )
+        if (hall and not previous.get("hall")) or (fallback and not previous.get("fallback")):
+            lottery.invalidate(db)
+        packet = body.get("lottery")
+        if isinstance(packet, dict) and not fallback and not hall and packet.get("stage") in (
+                "entry", "choice", "seal", "drawing", "result", "rules", "waiting"):
+            status["lottery"] = dict(stage=packet["stage"], id=number(packet.get("id"), 1, 2**53),
+                                     revision=number(packet.get("revision"), 1, 2**53))
         if state.get("shuffle"):
             order = body.get("order")
             if (not isinstance(order, list) or len(order) != len(items)
@@ -2120,6 +2221,8 @@ def update(resource: str, request: Request, body: dict):
                             "UPDATE users SET password=? WHERE id=?", (password(body["password"]), uid)
                         )
                     db.execute("DELETE FROM sessions WHERE user_id=?", (uid,))
+                    if not body["enabled"] or role != "operator":
+                        db.execute("DELETE FROM lottery_staff WHERE user_id=?", (uid,))
                 else:
                     db.execute(
                         "INSERT INTO users(name,password,role) VALUES(?,?,?)",
@@ -2354,6 +2457,12 @@ def restore_tables(db, saved_version):
         tables += ("letters",)
     else:
         db.execute("DELETE FROM letters")
+    if saved_version >= 5:
+        tables += lottery.TABLES
+    else:
+        for table in reversed(lottery.TABLES):
+            db.execute(f"DELETE FROM main.{table}")
+        db.execute("INSERT INTO lottery_settings(id) VALUES(1)")
     for table in ("sessions", "upload_receipts", *reversed(tables)):
         db.execute(f"DELETE FROM main.{table}")
     for table in tables:
@@ -2363,6 +2472,7 @@ def restore_tables(db, saved_version):
                            if saved_version >= 2 or not r["name"].startswith("music_"))
         db.execute(f"INSERT INTO main.{table} ({columns}) SELECT {columns} FROM saved.{table}")
     initialize_letters(db)
+    lottery.after_restore(db)
 
 
 @app.post("/api/restore")

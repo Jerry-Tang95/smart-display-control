@@ -11,8 +11,11 @@ from support import Lab, ROOT
 
 def earlier_version(path, version):
     with closing(sqlite3.connect(path)) as db, db:
-        db.execute("DROP TABLE letters")
-        db.execute("DELETE FROM system_settings WHERE key='letters'")
+        for name in ("lottery_audit", "lottery_entries", "lottery_events", "lottery_staff", "lottery_settings"):
+            db.execute(f"DROP TABLE {name}")
+        if version < 4:
+            db.execute("DROP TABLE letters")
+            db.execute("DELETE FROM system_settings WHERE key='letters'")
         if version < 3:
             db.execute("DROP TABLE upload_receipts")
         if version == 1:
@@ -57,7 +60,8 @@ def check(lab, version):
         assert before[key] == after[key]
     assert lab.get("hall") == original_hall
     with closing(sqlite3.connect(path)) as db:
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 4
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 5
+        assert db.execute("SELECT enabled FROM lottery_settings").fetchone()[0] == 0
         assert not db.execute("PRAGMA foreign_key_check").fetchone()
         assert db.execute("SELECT COUNT(*) FROM upload_receipts").fetchone()[0] == 0
     assert lab.post("backup/verify", dict(name=backup))["version"] == version
@@ -76,11 +80,11 @@ def check(lab, version):
     assert [r["data"] for r in lab.get("letters")["records"]] == [r["data"] for r in initial_letters["records"]]
     assert lab.get("status")["state"]["manual"] == state["manual"]
     assert lab.get("diagnostics")["broken"] == 0
-    print(f"Schema v{version} to v4, snapshot, draft, active takeover, plans, media, users and legacy restore PASS")
+    print(f"Schema v{version} to v5, snapshot, draft, active takeover, plans, media, users and legacy restore PASS")
 
 
 if __name__ == "__main__":
-    for version in (1, 2, 3):
+    for version in (1, 2, 3, 4):
         test = Lab(8830)
         try:
             check(test, version)

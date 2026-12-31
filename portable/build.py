@@ -83,7 +83,7 @@ def dependencies(cache):
 
 
 def player(folder, archive, wheels, sqlite, with_local_brand=False):
-    for name in ("run.py", "server.py", "scheduler.py", "storage.py", "diagnostics.py",
+    for name in ("run.py", "server.py", "lottery.py", "scheduler.py", "storage.py", "diagnostics.py",
                  "archives.py", "covers.py", "sqlite_runtime.py", "seed.py", "requirements.txt"):
         shutil.copyfile(ROOT / name, folder / name)
     for name in ("web", "demo", "migrations"):

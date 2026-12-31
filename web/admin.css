@@ -215,6 +215,10 @@ nav {
   padding: 0 16px;
   display: grid;
   gap: 5px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  flex-shrink: 1;
+  min-height: 0;
 }
 nav button,
 .sidefoot a {

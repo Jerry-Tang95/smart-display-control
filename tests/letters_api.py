@@ -183,7 +183,7 @@ def persistence(lab, message, create):
     assert edit(lab, snapshot, "save", **create) == snapshot
     assert lab.get("letters") == snapshot
     backup = lab.post("backup", {})["name"]
-    assert lab.post("backup/verify", dict(name=backup))["version"] == 4
+    assert lab.post("backup/verify", dict(name=backup))["version"] == 5
     edit(lab, snapshot, "settings", enabled=False, falling=True, skin=0, tapMode=False)
     lab.post("restore", dict(name=backup, confirm=True))
     lab.post("login", lab.credentials)

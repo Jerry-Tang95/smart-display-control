@@ -111,7 +111,10 @@ const liveConsole = (() => {
     const r = screen.report;
     const section = screen.online && !fallback && hallAdmin.title(r.hall);
     const scene = actual && state.scene;
-    const title = fallback ? "正在显示保底画面" : section || (screen.online ? r.scene || "等待电视回报" : "电视离线");
+    const packet = screen.online && !fallback && !section && r.lottery && r.lottery.stage !== "entry"
+      && lotteryStageName(r.lottery.stage);
+    const title = fallback ? "正在显示保底画面" : section || (packet ? "红包抽奖 · " + packet :
+      screen.online ? r.scene || "等待电视回报" : "电视离线");
     const mode = fallback ? "故障保底" : screen.online ? r.mode || "同步中" : "待连接";
     text("#screenName", screen.name);
     const marker = online() + tag(mode);
@@ -119,7 +122,8 @@ const liveConsole = (() => {
       $("#mode").dataset.last = marker;
       $("#mode").innerHTML = marker;
     }
-    const picture = section ? '<img src="/assets/hall/art/cover.webp" alt="展厅封面">' :
+    const picture = packet ? '<img src="/assets/hall/lottery/river.webp" alt="抽奖背景示意">' :
+      section ? '<img src="/assets/hall/art/cover.webp" alt="展厅封面">' :
       screen.online && !fallback && r.id ? thumb(r.id) : '<div class="monitor-off">' + icon("monitor-off") + '</div>';
     if ($("#monitorImage").dataset.last !== picture) {
       $("#monitorImage").dataset.last = picture;
@@ -127,7 +131,8 @@ const liveConsole = (() => {
     }
     text("#nowTitle", title);
     text("#nowItem", !screen.online ? "等待终端连接" : r.error ||
-      (fallback ? "等待恢复播放" : section ? "AI 示意封面 · 不回传现场画面" : scene?.items?.[r.index]?.name) || "正在同步画面");
+      (fallback ? "等待恢复播放" : packet ? "原轮播继续计时 · 不回传顾客画面" :
+        section ? "AI 示意封面 · 不回传现场画面" : scene?.items?.[r.index]?.name) || "正在同步画面");
     const pos = screen.online && !fallback && !r.hall ? r.position || 0 : 0;
     text("#times", fallback ? "" : screen.online && r.hall ? "互动中" : time(pos) + " / " + time(screen.online ? r.duration || 0 : 0));
     $("#progress").style.width = (r.duration ? Math.min(100, pos / r.duration * 100) : 0) + "%";

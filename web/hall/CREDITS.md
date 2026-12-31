@@ -11,6 +11,10 @@
 
 - 手写字体 [Long Cang](https://github.com/google/fonts/tree/main/ofl/longcang) 来自 Google Fonts。Copyright 2018 The Long Cang Project Authors。原版 LongCang-Regular.ttf 随程序以 `letters/LongCang.ttf` 提供，采用 [SIL Open Font License 1.1](letters/OFL.txt)。字体和[四款信封](art/ORIGIN.md)均在本机加载。
 
+## 红包抽奖
+
+- 「今日花开」使用本项目的[原创活动插图](art/ORIGIN.md)和系统字体。`lottery/silk.js` 与 `lottery/motion.js` 分别使用 WebGL 2 和 Canvas 2D 实时绘制绸面与木棉，纸声和铃声由 Web Audio 合成，无外部模型、音频或字体下载。礼盒、杯垫和书签为虚构示例，活动方须核对自选图片和实际奖品后再发布。
+
 ## 三维科普模型
 
 “整体轮廓”使用 Blender Studio 发布的独立头部雕塑 [Head (Sculpting) — Realistic by Dan Ulrich](https://commons.wikimedia.org/wiki/File:Head_(Sculpting)_-_Realistic_by_Dan_Ulrich_(CC0).stl)，[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)。原始 84,544,084 字节 STL 由 tools/pack-sculpture.py 核验文件并简化为 69,000 个三角面，前端用程序添加眼球几何、雕塑材质和等高线。这一视图与骨骼视图分别使用独立通用素材，没有配准或测量功能。
