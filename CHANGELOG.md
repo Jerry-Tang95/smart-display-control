@@ -1,5 +1,25 @@
 # 更新日志
 
+## v2.7.0 · 今日花开与红包抽奖
+
+2026-12-31　[Windows x64 免安装包](https://github.com/Jerry-Tang95/smart-display-control/releases/download/v2.7.0/SmartDisplay-Player-Windows-x64.zip) · [GitHub Release](https://github.com/Jerry-Tang95/smart-display-control/releases/tag/v2.7.0) · [对比 v2.6.1](https://github.com/Jerry-Tang95/smart-display-control/compare/v2.6.1...v2.7.0)
+
+本版在「寄语管理」下方新增独立的「红包抽奖」。升级后总开关默认关闭，轮播、寄语和展厅设置保留。
+
+- **直接试拆**　用管理员账号打开「红包抽奖 → 预览演练」，选择一个中奖或未中奖结果。无需发布，不消耗名额，也不生成核销记录。
+- **今日花开**　活动开启时，正常轮播上悬浮一封红包。轻触后进入「今日花开」，可选木棉金印、云锦丝带、西关花窗或珠江映月。换封面不计次。支持拖动、跳过动画、横竖屏、减少动态效果和无 WebGL 降级。
+- **奖池管理**　总中奖率和分档比例可精确到 0.01%。固定总份数按整份不放回抽取，每次固定概率模式独立抽取，任一奖项耗尽即停止。奖品图片、库存、价值和祝福语可配置，发布时锁定奖池和规则。
+- **现场接待**　支持一次性活动卡、工作人员逐次放行和自助参与。新增核销、更正、记录导出和恢复备份后对账。自助模式无法限制每人一次，限次活动建议使用活动卡。
+- **播控衔接**　互动期间轮播继续计时并静音。接管、插播、特殊活动、待机、保底及展厅导览优先。未开封返回轮播时会收回资格，原卡可再次放行。
+
+更新前请完整备份播放器和数据。首次启动会把旧数据库迁移至版本 5。电脑按 `Ctrl+F5` 刷新，手机重新打开播控中心。内置礼品和活动数字是虚构示例，正式发布前请核对。详见[使用说明](README.md#红包抽奖)和[升级步骤](README.md#从旧版升级)。
+
+公开版 `SmartDisplay-Player-Windows-x64.zip` 共 97,486,520 字节。使用 PowerShell 运行 `Get-FileHash .\SmartDisplay-Player-Windows-x64.zip -Algorithm SHA256` 核对。
+
+```text
+6e6737bde80344e6d11769facb523614896230f33dd53b74aaccd07ee015f812
+```
+
 ## v2.6.1 · 寄语动效与触控优化
 
 2026-12-30　[Windows x64 免安装包](https://github.com/Jerry-Tang95/smart-display-control/releases/download/v2.6.1/SmartDisplay-Player-Windows-x64.zip) · [GitHub Release](https://github.com/Jerry-Tang95/smart-display-control/releases/tag/v2.6.1) · [对比 v2.6.0](https://github.com/Jerry-Tang95/smart-display-control/compare/v2.6.0...v2.6.1)

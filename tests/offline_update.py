@@ -229,8 +229,8 @@ def check(base, tag, kit_zip, *, simulate_failure=False):
             before, original = read("catalog"), read("hall")
             wait(lambda: read("status")["screen"]["online"], 30)
             old_letters = None
-            if tag == "v2.6.0":
-                # The first release with guest messages must preserve non-default
+            if tag in ("v2.6.0", "v2.6.1"):
+                # Existing installations with guest messages must preserve non-default
                 # choices and unapproved records even when the module is off.
                 post("pair", dict(code=(data / "pair.txt").read_text()))
                 for consent in (True, False):
@@ -298,7 +298,9 @@ def check(base, tag, kit_zip, *, simulate_failure=False):
                     assert digest(data / "display.sqlite") == db
                 run(root, f"Start.cmd --port {PORT}")
             post("login", credentials)
-            assert check_database(root) == 4
+            assert check_database(root) == 5
+            lottery = read("lottery")
+            assert not lottery["enabled"] and not lottery["events"] and not lottery["frozen"]
             letters = read("letters")
             if old_letters:
                 assert letters == old_letters and not read("letters/display")["items"]
