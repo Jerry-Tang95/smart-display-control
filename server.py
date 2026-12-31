@@ -754,11 +754,15 @@ def scheduled():
 
 def queue_covers():
     # Upgrade existing libraries without re-uploading photos or republishing the hall.
-    with storage.read() as db:
-        for key in ("hall_live", "hall_draft"):
-            config = json.loads(setting(db, key, "null"))
-            if config:
-                covers.doctors(config["cards"])
+    try:
+        with storage.read() as db:
+            for key in ("hall_live", "hall_draft"):
+                config = json.loads(setting(db, key, "null"))
+                if config:
+                    covers.doctors(config["cards"])
+    except (AttributeError, IndexError, KeyError, TypeError, ValueError, sqlite3.Error):
+        # An unreadable old draft must not stop the player or an otherwise valid restore.
+        logger.warning("Could not schedule doctor previews")
     covers.pending.put(None)
 
 

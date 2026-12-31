@@ -58,7 +58,7 @@ def render(path, kind):
 
 
 def doctor_views(path, sizes):
-    """Decode once. Preserve cutouts, including indexed PNGs and colour-key transparency."""
+    """Render the requested views from one decode, preserving transparency and orientation."""
     with Image.open(path) as source:
         if getattr(source, "is_animated", False):
             return
@@ -69,20 +69,33 @@ def doctor_views(path, sizes):
         edge = MAX_EDGE if "detail" in sizes else CARD_EDGE
         image.thumbnail((edge, edge), Image.Resampling.LANCZOS)
         ImageOps.exif_transpose(image, in_place=True)
-        for size in ("card", "detail"):
+        for size in ("detail", "card"):
             if size not in sizes:
                 continue
-            view = image
-            if size == "card" and max(image.size) > CARD_EDGE:
-                view = image.copy()
-                view.thumbnail((CARD_EDGE, CARD_EDGE), Image.Resampling.LANCZOS)
+            if size == "card":
+                image.thumbnail((CARD_EDGE, CARD_EDGE), Image.Resampling.LANCZOS)
             output = BytesIO()
-            view.save(output, "WEBP", quality=90, method=2)
+            # Keep the studio's RGB colour profile, without copying EXIF or GPS data.
+            icc = source.info.get("icc_profile") if source.mode in ("RGB", "RGBA") else None
+            image.save(output, "WEBP", quality=90, method=2, icc_profile=icc or b"")
             yield PORTRAITS[size], output.getvalue()
 
 
 def available(path):
-    return path.is_file() and path.stat().st_size > 0
+    try:
+        if not path.is_file():
+            return False
+        size = path.stat().st_size
+        if path.suffix != ".webp":
+            return size > 0
+        # Reject incomplete WebP previews without decoding any image on the request thread.
+        with path.open("rb") as stream:
+            header = stream.read(16)
+        return (size >= 20 and header[:4] == b"RIFF" and header[8:12] == b"WEBP"
+                and header[12:] in (b"VP8 ", b"VP8L", b"VP8X")
+                and int.from_bytes(header[4:8], "little") + 8 == size)
+    except OSError:
+        return False
 
 
 class CoverWorker:
@@ -97,14 +110,14 @@ class CoverWorker:
 
     def doctors(self, cards):
         # The first photo appears on the wall. Only details need the remaining images.
-        photos = [card["media"] for card in cards if card["kind"] == "doctors" and not card.get("hidden")]
-        sizes = {items[0]["id"]: ("card", "detail") for items in photos if items and items[0]["kind"] == "image"}
+        photos = [c["media"] for c in cards if c["kind"] == "doctors" and not c.get("hidden")]
+        sizes = {items[0]["id"]: ("card", "detail") for items in photos if items and items[0].get("kind") == "image"}
         if len(sizes) > 1:
             # Finish the first row before spending time encoding the larger views.
             self.pending.put(dict.fromkeys(list(sizes)[:4], ("card",)))
         for items in photos:
             for entry in items[1:]:
-                if entry["kind"] == "image":
+                if entry.get("kind") == "image":
                     sizes.setdefault(entry["id"], ("detail",))
         if sizes:
             self.pending.put(sizes)
@@ -141,7 +154,7 @@ class CoverWorker:
         source = self.folder / row["filename"]
         if sizes:
             # A small, already compressed original needs no lossy second copy.
-            edge = max(row["width"], row["height"])
+            edge = max(row["width"] or 0, row["height"] or 0)
             if row["bytes"] <= 128 * 1024:
                 sizes = [s for s in sizes if edge > (CARD_EDGE if s == "card" else MAX_EDGE)]
             sizes = [s for s in sizes if not available(source.with_name(source.name + PORTRAITS[s]))]

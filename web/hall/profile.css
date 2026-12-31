@@ -58,7 +58,11 @@
 }
 #hall .p-special p { color:#d9ebdf; margin-top:1em; line-height:1.85; }
 #hall .p-choices:has(> :only-child) { grid-template-columns:minmax(0,1fr); }
-#hall .p-choices:has(> :nth-child(2):last-child) { grid-template-columns:repeat(2,minmax(0,1fr)); }
+#hall .p-choices:has(> :nth-child(2):last-child),
+#hall .p-choices:has(> :nth-child(4):last-child) { grid-template-columns:repeat(2,minmax(0,1fr)); }
+@media (min-aspect-ratio:6/5) {
+  #hall .p-choices:has(> :nth-child(4):last-child) { grid-template-columns:repeat(4,minmax(0,1fr)); }
+}
 #hall .p-topic :is(strong,small) {
   overflow-wrap:anywhere; text-wrap:balance; max-width:100%; padding:0 .36em;
 }
@@ -71,7 +75,8 @@
 #hall .p-bar { display:flex; align-items:center; justify-content:space-between; gap:.4em; }
 #hall .p-kicker { display:flex; align-items:center; gap:.8em; color:var(--gold); font-size:.93em; letter-spacing:.08em; }
 #hall .p-kicker:before {content:""; height:1px; width:2.5em; background:currentColor;}
-#hall .p-kicker span {width:.23em; height:.23em; transform:rotate(45deg); background:currentColor;}
+#hall .p-kicker b {white-space:nowrap; font-weight:inherit;}
+#hall .p-kicker span {flex:none; width:.23em; height:.23em; transform:rotate(45deg); background:currentColor;}
 #hall .p-save {
   min-height:max(44px,2.4em); white-space:nowrap; color:#e4e8d9; letter-spacing:.05em;
   font-size:.85em; border-radius:99px; padding:.3em .7em; flex:none;
@@ -154,6 +159,9 @@
   #hall .p-caps {display:none;}
   #hall .p-id {padding-left:.65em;}
   #hall .p-id .p-bar {display:contents;}
+  #hall .p-id .p-kicker {display:block; max-width:100%; text-wrap:pretty;}
+  #hall .p-id .p-kicker b {display:block; margin-bottom:.24em;}
+  #hall .p-id .p-kicker span {display:none;}
   #hall .p-id {display:flex; flex-direction:column; align-items:start; gap:1.15em;}
   #hall .p-id .p-save {order:4; background:#e8e7bc0a; border:1px solid #efddbd50; padding:.45em 1.1em; font-size:.92em;}
   #hall .p-heading {align-items:start;flex-direction:column;gap:.8em;margin-top:0;}
@@ -186,6 +194,7 @@
   #hall .p-topic {padding:.6em .2em .81em;}
   #hall .p-topic .gp-art {width:4.1em;height:4.1em;margin-bottom:.35em;}
   #hall .p-topic strong {font-size:clamp(12px,3vw,16px); letter-spacing:0;line-height:1.45; padding:0; min-height:2.9em; display:grid;align-content:center;}
+  #hall .p-choices:has(> :nth-child(4):last-child) strong {min-height:1.45em;}
   #hall .p-topic i.icon-arrow-up-right {top:.5em;right:.4em;font-size:.76em;}
   #hall .p-topic small {display:none;}
   #hall .p-academic li {font-size:clamp(12px,3.5vw,16px);letter-spacing:0; gap:.35em;}

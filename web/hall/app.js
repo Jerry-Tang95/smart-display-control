@@ -16,11 +16,14 @@
   const pad = (n) => String(n).padStart(2, "0");
   const src = (m, thumb = false) =>
     m.art ? base + "art/" + m.art + ".webp" : thumb ? "/thumb/" + m.id + "?cover=1" : "/media/" + m.id;
-  function imageSource(m, thumb, visible = false) {
+  function imageSource(m, thumb) {
     if (m.doctor) {
       const original = "/media/" + Number(m.id);
-      return `decoding="async" ${thumb && !visible ? 'loading="lazy"' : 'fetchpriority="high"'}
-        data-original="${original}" src="${original}?doctor=${thumb ? "card" : "detail"}"`;
+      // A four-card wall can exceed the small preview's pixels on a UHD display.
+      const wall = thumb === "wall";
+      const largeWall = wall && Math.max(innerWidth, innerHeight) * devicePixelRatio >= 3000;
+      return `decoding="async" ${thumb && !wall ? 'loading="lazy"' : 'fetchpriority="high"'}
+        data-original="${original}" src="${original}?doctor=${thumb && !largeWall ? "card" : "detail"}"`;
     }
     return `${thumb ? 'loading="lazy" decoding="async"' : ""} src="${src(m, thumb)}"`;
   }
@@ -30,11 +33,11 @@
       delete image.dataset.original;
     }
   }
-  function photo(m, cls = "", alt = "", thumb = false, visible = false) {
+  function photo(m, cls = "", alt = "", thumb = false) {
     if (m.diagram) return `<span class="g-photo gp-diagram ${cls}">${G.profile.diagram(m.diagram)}</span>`;
-    if (m.portrait && thumb) return G.profile.portrait(m, cls, alt, true, visible);
+    if (m.portrait && thumb) return G.profile.portrait(m, cls, alt, thumb);
     const split = m.side !== undefined;
-    return `<span class="g-photo ${cls} ${split ? "half side" + m.side : ""}"><img alt="${h(alt)}" draggable="false" ${imageSource(m, thumb, visible)}></span>`;
+    return `<span class="g-photo ${cls} ${split ? "half side" + m.side : ""}"><img alt="${h(alt)}" draggable="false" ${imageSource(m, thumb)}></span>`;
   }
   const badge = (c) =>
     c.sample
@@ -85,6 +88,7 @@
     }
     let view = { page: entry, ...guidedEntry(entry, host.detail, host.jawGroup) },
       cleanup,
+      pendingPortrait,
       timer,
       last = performance.now(),
       priorFocus,
@@ -136,6 +140,8 @@
       openView(history.pop() || { page: "home" });
     }
     function stopMedia() {
+      pendingPortrait?.removeAttribute("src");
+      pendingPortrait = null;
       cleanup?.();
       cleanup = null;
       main.querySelectorAll("video").forEach((video) => {
@@ -278,7 +284,7 @@
     function tiles(shown, preview = false) {
       const cards = shown.map((c) => {
         const line = c.kind === "doctors" ? [c.profile?.role, c.subtitle].filter(Boolean).join(" · ") : departmentName(c);
-        const content = `${photo(c.media[0], "", c.title, true, !preview)}
+        const content = `${photo(c.media[0], "", c.title, "wall")}
           ${badge(c)}<div class="g-card-copy">
           <small>${h(line)}</small>
           <h2>${h(c.title)}</h2>
@@ -683,10 +689,17 @@
       main.innerHTML = current() ? detail() : pages[view.page]?.() || "";
       if (tile?.naturalWidth && tile.dataset.original) {
         const portrait = q(".p-sitter img");
-        if (portrait && portrait.dataset.original === tile.dataset.original) {
+        if (portrait && portrait.dataset.original === tile.dataset.original && portrait.src !== tile.src) {
           tile.alt = portrait.alt;
           portrait.replaceWith(tile);
-          tile.src = portrait.getAttribute("src");
+          // Reassigning a detached image's src can blank it in Edge. Decode the new
+          // element separately and discard a late response after navigation.
+          pendingPortrait = portrait;
+          portrait.decode().then(() => {
+            if (pendingPortrait === portrait && tile.isConnected) tile.replaceWith(portrait);
+          }, () => { /* Keep the matching card on failure. */ }).finally(() => {
+            if (pendingPortrait === portrait) pendingPortrait = null;
+          });
         }
       }
       host.setAudio?.(q(".g-media video"));

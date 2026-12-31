@@ -139,10 +139,23 @@ def editor(lab):
     field("subtitle").fill("示例方向")
     field("body").fill("虚构资料")
     field("doctor_role").fill("示例职称")
+    # A corrupt derivative in the editor must fall back to the same authorized source, once.
+    previews = []
+
+    def corrupt(route):
+        previews.append(route.request.url)
+        route.fulfill(content_type="image/webp", body=b"bad")
+
+    preview = lab.url + "/media/*?doctor=card"
+    page.route(preview, corrupt)
     field("portrait_upload").set_input_files(ROOT / "demo/1.jpg")
     page.wait_for_function("""()=>!document.querySelector('#he-card').inert &&
         +document.querySelector('[name="doctor_photo"]').value > 0""")
     photo = int(field("doctor_photo").input_value())
+    page.wait_for_function("url=>document.querySelector('.he-photo img').src===url", arg=f"{lab.url}/media/{photo}")
+    page.locator(".he-photo img").evaluate("img=>img.decode()")
+    assert previews == [f"{lab.url}/media/{photo}?doctor=card"]
+    page.unroute(preview)
     field("photo-scale").fill("87")
     for i in (1, 2):
         action("topic-add")

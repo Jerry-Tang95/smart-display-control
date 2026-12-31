@@ -465,7 +465,7 @@ const hallAdmin = (() => {
         <div class="fields">${optional("doctor_role", "职称", p.role, 32)}
           ${optional("doctor_position", "院内职务", p.position, 48)}</div>
         <div class="he-portrait">
-          <div class="he-photo"><span>请添加形象照</span><img hidden alt="形象照预览"></div>
+          <div class="he-photo"><span>请添加形象照</span><img hidden decoding="async" alt="形象照预览"></div>
           <div class="he-sliders">
             <div><b>照片构图</b>${press("resetPhoto", "还原", "flat compact")}</div>
             ${slider("x", "水平焦点", 50)}${slider("y", "垂直焦点", 0)}${slider("scale", "缩放", 100, 70, 150)}
@@ -521,6 +521,10 @@ const hallAdmin = (() => {
     updateLayout();
     const sliders = form.querySelectorAll(".he-sliders input");
     const photo = form.querySelector(".he-photo img");
+    photo.onerror = () => {
+      const src = photo.getAttribute("src");
+      if (src?.endsWith("?doctor=card")) photo.src = src.split("?")[0];
+    };
     function adjust() {
       for (const slider of sliders) slider.previousElementSibling.textContent = slider.value + "%";
       const focus = fields["photo-x"].value + "% " + fields["photo-y"].value + "%";
@@ -753,8 +757,8 @@ const hallAdmin = (() => {
         photo.previousElementSibling.hidden = !!current;
         if (!current) photo.removeAttribute("src");
         else {
-          const src = `/media/${current}?doctor=card`;
-          if (photo.getAttribute("src") !== src) photo.src = src;
+          const original = `/media/${current}`;
+          if (photo.getAttribute("src")?.split("?")[0] !== original) photo.src = original + "?doctor=card";
         }
       }
       form.querySelector("#he-count").textContent = media.length + " / 12";
