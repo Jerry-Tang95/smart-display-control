@@ -96,17 +96,28 @@ def check(lab, p):
     tab("pool")
     expect(field("rate")).to_be_disabled()
     tab("look")
+    tv = lab.tv
+    tv.click(".gd-float")
+    expect(tv.locator(".gd-pick")).to_have_count(4)
     p.click('[data-to="window"]')
     task("appearance").click()
     expect(p.locator("#lt-validation")).to_have_text("奖池与规则已锁定")
-    assert display(lab)["config"]["style"] == "window"
+    # Saving in the admin precedes the device poll. A changed set of covers
+    # dismisses the old choices without consuming a draw.
+    current = display(lab)
+    assert current["config"]["style"] == "window"
+    expect(tv.locator(".gd-flowers")).to_have_count(0)
+    tv.wait_for_function("rev => lottery.report()?.revision === rev && lottery.report().stage === 'entry'",
+                         arg=current["revision"], timeout=8000)
+    assert display(lab)["total"] == 0
     p.set_viewport_size(dict(width=390,height=844))
     tab("desk")
     p.click("#lt-grant button")
     expect(task("revoke")).to_be_visible()
-    tv = lab.tv
     tv.click(".gd-float")
+    expect(tv.locator(".gd-pick")).to_have_count(1)
     tv.click('.gd-pick[data-k="window"]')
+    expect(tv.locator(".gd-open")).to_have_attribute("aria-disabled", "false")
     tv.click(".gd-open")
     tv.wait_for_selector(".gd-done")
     tv.click(".gd-done")
