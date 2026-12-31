@@ -752,7 +752,10 @@ const hallAdmin = (() => {
         photo.hidden = !current;
         photo.previousElementSibling.hidden = !!current;
         if (!current) photo.removeAttribute("src");
-        else if (photo.getAttribute("src") !== "/media/" + current) photo.src = "/media/" + current;
+        else {
+          const src = `/media/${current}?doctor=card`;
+          if (photo.getAttribute("src") !== src) photo.src = src;
+        }
       }
       form.querySelector("#he-count").textContent = media.length + " / 12";
       form.querySelector("#he-attached").innerHTML = media

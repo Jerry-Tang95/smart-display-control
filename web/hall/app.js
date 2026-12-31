@@ -16,11 +16,25 @@
   const pad = (n) => String(n).padStart(2, "0");
   const src = (m, thumb = false) =>
     m.art ? base + "art/" + m.art + ".webp" : thumb ? "/thumb/" + m.id + "?cover=1" : "/media/" + m.id;
-  function photo(m, cls = "", alt = "", thumb = false) {
+  function imageSource(m, thumb, visible = false) {
+    if (m.doctor) {
+      const original = "/media/" + Number(m.id);
+      return `decoding="async" ${thumb && !visible ? 'loading="lazy"' : 'fetchpriority="high"'}
+        data-original="${original}" src="${original}?doctor=${thumb ? "card" : "detail"}"`;
+    }
+    return `${thumb ? 'loading="lazy" decoding="async"' : ""} src="${src(m, thumb)}"`;
+  }
+  function originals(container) {
+    for (const image of container.querySelectorAll("img[data-original]")) {
+      image.src = image.dataset.original;
+      delete image.dataset.original;
+    }
+  }
+  function photo(m, cls = "", alt = "", thumb = false, visible = false) {
     if (m.diagram) return `<span class="g-photo gp-diagram ${cls}">${G.profile.diagram(m.diagram)}</span>`;
-    if (m.portrait && thumb) return G.profile.portrait(m, cls, alt, true);
+    if (m.portrait && thumb) return G.profile.portrait(m, cls, alt, true, visible);
     const split = m.side !== undefined;
-    return `<span class="g-photo ${cls} ${split ? "half side" + m.side : ""}"><img alt="${h(alt)}" draggable="false" ${thumb ? 'loading="lazy" decoding="async"' : ""} src="${src(m, thumb)}"></span>`;
+    return `<span class="g-photo ${cls} ${split ? "half side" + m.side : ""}"><img alt="${h(alt)}" draggable="false" ${imageSource(m, thumb, visible)}></span>`;
   }
   const badge = (c) =>
     c.sample
@@ -34,7 +48,7 @@
   };
   const routes = Object.keys(sections);
   const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
-  G.ui = { h, icon, b, pill, circle, photo, clamp };
+  G.ui = { h, icon, b, pill, circle, photo, imageSource, originals, clamp };
   G.mount = function (root, config, host = {}, entry = "home") {
     const catalog = G.build(config);
     const brand = document.createElement("span");
@@ -264,7 +278,7 @@
     function tiles(shown, preview = false) {
       const cards = shown.map((c) => {
         const line = c.kind === "doctors" ? [c.profile?.role, c.subtitle].filter(Boolean).join(" · ") : departmentName(c);
-        const content = `${photo(c.media[0], "", c.title, true)}
+        const content = `${photo(c.media[0], "", c.title, true, !preview)}
           ${badge(c)}<div class="g-card-copy">
           <small>${h(line)}</small>
           <h2>${h(c.title)}</h2>
@@ -606,6 +620,7 @@
         frame.classList.toggle("zoom", enlarged);
         image.style.transform = `translate(${view.x * 100}%,${view.y * 100}%) scale(${view.zoom})`;
         if (button.dataset.zoomed !== String(enlarged)) {
+          if (enlarged) originals(image);
           button.innerHTML = icon(enlarged ? "zoom-out" : "zoom-in");
           button.dataset.zoomed = String(enlarged);
           button.setAttribute("aria-label", enlarged ? "还原大小" : "放大观察");
@@ -662,7 +677,18 @@
         recent.unshift(viewed);
         if (recent.length > 12) recent.pop();
       }
+      // Keep the already decoded card visible while the same doctor's detail downloads.
+      const tile = viewed?.profile && !view.bio
+        ? q(`[data-g="detail:${viewed.id}"] .gp-portrait img`) : null;
       main.innerHTML = current() ? detail() : pages[view.page]?.() || "";
+      if (tile?.naturalWidth && tile.dataset.original) {
+        const portrait = q(".p-sitter img");
+        if (portrait && portrait.dataset.original === tile.dataset.original) {
+          tile.alt = portrait.alt;
+          portrait.replaceWith(tile);
+          tile.src = portrait.getAttribute("src");
+        }
+      }
       host.setAudio?.(q(".g-media video"));
       nav.inert = header.inert = !!view.full;
       const article = q(".g-detail article");
@@ -702,6 +728,7 @@
       if (input) input.oninput = () => input.parentElement.style.setProperty("--cut", input.value + "%");
       const frame = q(".g-one .g-frame");
       if (frame) enableZoom(frame);
+      if (view.full) originals(main);
       const picked = q('.g-picks button[aria-pressed="true"]');
       if (picked) {
         const row = picked.parentElement;
@@ -834,6 +861,7 @@
         root.classList.toggle("is-expanded", view.full);
         const media = q(".g-media");
         media.classList.toggle("is-full", view.full);
+        if (view.full) originals(media);
         const toggle = media.querySelector('[data-g="expand"]');
         toggle.innerHTML = icon(view.full ? "minimize-2" : "expand");
         toggle.setAttribute("aria-label", view.full ? "收起画面" : "放大画面");
@@ -915,6 +943,12 @@
       (e) => {
         const el = e.target;
         if (el.tagName === "IMG") {
+          if (el.dataset.original) {
+            // Retry a damaged preview once, through the same protected media endpoint.
+            el.src = el.dataset.original;
+            delete el.dataset.original;
+            return;
+          }
           el.parentElement.classList.add("unavailable");
           el.hidden = true;
         } else if (el.tagName === "VIDEO" && !el.srcObject && el.hasAttribute("src")) {

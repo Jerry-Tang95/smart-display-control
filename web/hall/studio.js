@@ -689,6 +689,7 @@
         lens.className = "air-lens";
         lens.setAttribute("aria-hidden", "true");
         const photo = original.cloneNode(true);
+        G.ui.originals(photo);
         lens.append(photo);
         frame.append(lens);
         lenses.push({ frame, lens, photo });

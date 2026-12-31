@@ -685,6 +685,7 @@
       };
       frame.onpointerdown = (e) => {
         if (e.button !== 0) return;
+        G.ui.originals(pair);
         frame.setPointerCapture(e.pointerId);
         move(e);
       };

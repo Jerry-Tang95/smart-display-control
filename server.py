@@ -27,7 +27,7 @@ from PIL import Image, ImageOps
 from starlette.exceptions import HTTPException
 
 from archives import ArchiveError, Archives
-from covers import CoverWorker, SUFFIX, available, render as render_cover
+from covers import CoverWorker, MEDIA_SUFFIXES, PORTRAITS, SUFFIX, available, render as render_cover
 from diagnostics import file_issues, preflight, references
 from scheduler import CST, annotate_conflicts, day_schedule, eligible
 from sqlite_runtime import sqlite3
@@ -752,13 +752,23 @@ def scheduled():
         return resolve(db)
 
 
+def queue_covers():
+    # Upgrade existing libraries without re-uploading photos or republishing the hall.
+    with storage.read() as db:
+        for key in ("hall_live", "hall_draft"):
+            config = json.loads(setting(db, key, "null"))
+            if config:
+                covers.doctors(config["cards"])
+    covers.pending.put(None)
+
+
 @asynccontextmanager
 async def lifespan(app):
     initialize()
     with storage.online():
         task = asyncio.create_task(tick())
         covers.stop.clear()
-        covers.pending.put(None)
+        queue_covers()
         worker = threading.Thread(target=covers.run, name="hall-covers")
         worker.start()
         try:
@@ -1027,7 +1037,8 @@ def save_hall(request: Request, body: dict):
             fail("另一位管理员已更新展厅，请重新载入", 409)
         action = body.get("action")
         if action == "draft":
-            put(db, "hall_draft", json.dumps(hall_document(db, body.get("config")), ensure_ascii=False))
+            config = hall_document(db, body.get("config"))
+            put(db, "hall_draft", json.dumps(config, ensure_ascii=False))
             message = "保存互动展厅草稿"
         elif action == "discard":
             db.execute("DELETE FROM system_settings WHERE key='hall_draft'")
@@ -1053,7 +1064,9 @@ def save_hall(request: Request, body: dict):
             fail("无效的展厅操作")
         put(db, "hall_edit", edit + 1)
         log(db, account["name"], message)
-        return dict(edit=edit + 1)
+    if action != "discard":
+        covers.doctors(config["cards"])
+    return dict(edit=edit + 1)
 
 
 @app.get("/api/exhibit")
@@ -1774,6 +1787,13 @@ def content(item: int, request: Request):
                 file = cover
         if not file.is_file():
             fail("文件缺失", 404)
+        # Same authorization as the source, including hidden drafts and takeover.
+        # Never block playback on a conversion during the first background scan.
+        suffix = PORTRAITS.get(request.query_params.get("doctor"))
+        if not thumb and suffix:
+            view = MEDIA / (row["filename"] + suffix)
+            if available(view):
+                return FileResponse(view, media_type="image/webp")
     return FileResponse(file, media_type="image/jpeg" if thumb else None)
 
 
@@ -2056,6 +2076,8 @@ def upload(request: Request, file: UploadFile, category: str = Form("")):
                 db.execute("INSERT INTO upload_receipts VALUES(?,?,?,?,?,?)",
                            (actor["id"], key, resource, item, signature.hexdigest(), time.time()))
         if not is_music:
+            if kind == "image" and category == "医生形象照":
+                covers.pending.put({item: ("card", "detail")})
             covers.pending.put(item)
         return {"id": item}
     except BaseException:
@@ -2291,7 +2313,7 @@ def check_reference(db, mid):
 
 def remove_media_files(filename):
     complete = True
-    for suffix in ("", ".thumb.jpg", SUFFIX):
+    for suffix in MEDIA_SUFFIXES:
         try:
             (MEDIA / (filename + suffix)).unlink(missing_ok=True)
         except OSError:
@@ -2446,7 +2468,7 @@ def refill_files(request: Request, body: dict):
             actor = user(db, request, True)
             log(db, actor["name"], f"从备份 {info['name']} 补回 {len(missing)} 个缺失文件")
         rollback.pop_all()
-    covers.pending.put(None)
+    queue_covers()
     return {"count": len(missing)}
 
 
@@ -2522,12 +2544,12 @@ def restore(request: Request, body: dict):
         except (OSError, sqlite3.Error, ValueError, TypeError):
             fail("恢复失败，请检查备份和磁盘空间")
         for row in prior:
-            for suffix in ("", ".thumb.jpg", SUFFIX) if row["thumb"] else ("",):
+            for suffix in MEDIA_SUFFIXES if row["thumb"] else ("",):
                 try:
                     (MEDIA / (row["filename"] + suffix)).unlink(missing_ok=True)
                 except OSError:
                     logger.warning("A retired media file is still in use after restore")
-    covers.pending.put(None)
+    queue_covers()
     return {"backup": before}
 
 

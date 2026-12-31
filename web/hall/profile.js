@@ -59,13 +59,12 @@
       <path fill="#fbde9e" d="M126.4 180 Q127 194 140 194.8 Q127 196 126.4 210 Q125 196 112 194.8 Q125 194 126.4 180"/>
       </svg>`;
 
-  function portrait(media, cls, alt, lazy = false) {
+  function portrait(media, cls, alt, thumb = false, visible = false) {
     const { x, y, scale } = media.portrait;
     const focus = `${Number(x ?? 50)}% ${Number(y ?? 0)}%`;
     return `<span class="g-photo gp-portrait ${cls}">
-      <img alt="${h(alt)}" draggable="false" ${lazy ? 'loading="lazy" decoding="async"' : ""}
-        style="object-position:${focus};transform-origin:${focus};transform:scale(${Number(scale ?? 100) / 100})"
-        src="/media/${Number(media.id)}"></span>`;
+      <img alt="${h(alt)}" draggable="false" ${G.ui.imageSource(media, thumb, visible)}
+        style="object-position:${focus};transform-origin:${focus};transform:scale(${Number(scale ?? 100) / 100})"></span>`;
   }
 
   function bookmark(saved) {

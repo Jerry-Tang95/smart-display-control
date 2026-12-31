@@ -300,9 +300,12 @@
     // Display labels on the expanded project directory follow their owning doctor.
     // The phone already receives a reduced directory with those labels included.
     const doctors = new Map(result.doctors.filter((c) => c.profile).map((c) => [c.ref, c]));
-    for (const c of doctors.values()) {
-      // Only cover views use the framing; the full gallery keeps the original pixels.
-      c.media = [{ ...c.media[0], portrait: c.profile }, ...c.media.slice(1)];
+    for (const c of result.doctors) {
+      if (c.sample || !c.media) continue; // The phone guide receives labels only.
+      // A shared file can also be a case or a project. Only doctor views use these previews.
+      c.media = c.media.map((m, i) => m.kind === "image"
+        ? { ...m, doctor: true, portrait: i === 0 ? c.profile : undefined }
+        : m);
     }
     for (const c of result.projects) {
       if (c.feature) c.specialist = doctors.get(c.feature.doctor)?.title;
