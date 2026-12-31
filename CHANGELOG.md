@@ -1,5 +1,23 @@
 # 更新日志
 
+## v2.8.1 · 医生团队照片加载提速
+
+2026-12-31　[Windows x64 免安装包](https://github.com/Jerry-Tang95/smart-display-control/releases/download/v2.8.1/SmartDisplay-Player-Windows-x64.zip) · [GitHub Release](https://github.com/Jerry-Tang95/smart-display-control/releases/tag/v2.8.1) · [对比 v2.8.0](https://github.com/Jerry-Tang95/smart-display-control/compare/v2.8.0...v2.8.1)
+
+打开「医生团队」时，普通屏幕优先显示卡片预览，4K 屏幕和单人介绍使用更清晰的预览。原有照片、透明背景、取景位置和缩放比例保留。需要看细节时，在「医生介绍」或「简介图集」里放大即可读取原图。
+
+- **减少等待**　点开卡片时先保留同一位医生已显示的照片，等详情图解码完再替换。连续切换、退出或接管时，迟到的图片不会盖住新页面。
+- **已有档案自动提速**　首次启动后在后台分批准备预览，无需重新上传或重新发布。预览尚未就绪时仍可读取原图。恢复备份后自动补图，删除未引用的素材时一并清理预览。
+- **横竖屏布局**　四个特色项目在宽屏并排展示，在竖屏分成两行。优化了窄屏下科室和医生方向的排版。
+
+本版沿用数据库版本 6。更新后按 `Ctrl+F5` 刷新电脑端，手机重新打开播控中心。草稿和已发布内容继续分开管理，公开包只含虚构示例。[医生照片说明](README.md#医生形象照的显示与原图) · [升级步骤](README.md#从旧版升级) · [验收记录](ACCEPTANCE.md#v281-公开版)
+
+公开版 `SmartDisplay-Player-Windows-x64.zip` 共 104,527,136 字节。使用 PowerShell 运行 `Get-FileHash .\SmartDisplay-Player-Windows-x64.zip -Algorithm SHA256` 核对。
+
+```text
+17f73d3f25a26e6305e397603e098a9d94fcfab4b2a8cee827d0bad8487197fa
+```
+
 ## v2.8.0 · 红包活动管理与奖品图库
 
 2026-12-31　[Windows x64 免安装包](https://github.com/Jerry-Tang95/smart-display-control/releases/download/v2.8.0/SmartDisplay-Player-Windows-x64.zip) · [GitHub Release](https://github.com/Jerry-Tang95/smart-display-control/releases/tag/v2.8.0) · [对比 v2.7.0](https://github.com/Jerry-Tang95/smart-display-control/compare/v2.7.0...v2.8.0)

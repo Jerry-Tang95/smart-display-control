@@ -219,10 +219,14 @@ def check(base, tag, kit_zip, *, simulate_failure=False):
             config = dict(hall["live"], cards=[dict(item(image), kind="projects", title="演示项目"),
                                                dict(item(movie), kind="cases", title="示例短片")])
             post("hall", dict(edit=hall["edit"], config=config, action="publish", approved=True))
-            if photos:
+            previous_profile = tag == "v2.8.0" and not photos
+            if photos or previous_profile:
                 prior = read("hall")
                 draft = prior["live"]
                 draft["cards"][0]["title"] = "原有草稿项目"
+                if previous_profile:
+                    photo_id = upload("1.jpg", "image/jpeg")
+                    draft["cards"].append(dict(item(photo_id), profile=dict(position="示意职务", x=45, y=8)))
                 post("hall", dict(edit=prior["edit"], config=draft, action="draft"))
             post("schedules", dict(name="未来排期", scene=2, priority=1, first="2038-01-01", last="2038-01-01",
                                    start="12:00", end="13:00", days="0123456", enabled=1, special=0))
@@ -230,7 +234,7 @@ def check(base, tag, kit_zip, *, simulate_failure=False):
             before, original = read("catalog"), read("hall")
             wait(lambda: read("status")["screen"]["online"], 30)
             old_letters = None
-            if tag in ("v2.6.0", "v2.6.1", "v2.7.0"):
+            if tag in ("v2.6.0", "v2.6.1", "v2.7.0", "v2.8.0"):
                 # Existing installations with guest messages must preserve non-default
                 # choices and unapproved records even when the module is off.
                 post("pair", dict(code=(data / "pair.txt").read_text()))
@@ -243,13 +247,15 @@ def check(base, tag, kit_zip, *, simulate_failure=False):
                                      enabled=False, falling=False, tapMode=True, skin=3))
                 old_letters = read("letters")
                 assert {"草稿", "待审核", "仅院内查看"} <= {row["status"] for row in old_letters["records"]}
-            if tag == "v2.7.0":
+            if tag in ("v2.7.0", "v2.8.0"):
                 def configure(action, **fields):
                     post("lottery", dict(action=action, revision=read("lottery")["revision"], **fields))
 
                 configure("publish", config=single(), confirm=True)
                 configure("toggle", enabled=1)
                 eid = read("lottery")["events"][0]["id"]
+                if tag == "v2.8.0":
+                    configure("rules", id=eid, enabled=1)
                 configure("grant", id=eid, total=0)
                 offer = read("lottery/display")
                 post("lottery/draw", dict(id=eid, ticket=offer["ticket"], revision=offer["revision"],
@@ -314,16 +320,17 @@ def check(base, tag, kit_zip, *, simulate_failure=False):
             assert check_database(root) == 6
             lottery = read("lottery")
             assert not lottery["frozen"] and not lottery["deleted"]
-            if tag == "v2.7.0":
+            if tag in ("v2.7.0", "v2.8.0"):
                 event = lottery["events"][0]
-                assert lottery["enabled"] and event["id"] == eid and not event["config"]["show_rules"]
+                assert lottery["enabled"] and event["id"] == eid
+                assert event["config"]["show_rules"] == int(tag == "v2.8.0")
                 assert event["stats"]["pending"] == 1
                 event["config"]["prizes"][0].update(name="醒狮玩偶", art="lion", stock=2)
                 configure("revise", id=eid, confirm=True, total=1, printed=0, config=dict(event["config"], capacity=2))
                 assert read(f"lottery/records?event={eid}")["records"][0]["name"] == "小花"
                 assert read("lottery")["events"][0]["stats"]["left"] == [1]
                 configure("toggle", enabled=0)
-                print("Published lottery, old prize and pending redemption preserved after actual v5 upgrade PASS")
+                print(tag, "published lottery, rule setting, old prize and pending redemption preserved PASS")
             else:
                 assert not lottery["enabled"] and not lottery["events"]
             letters = read("letters")
@@ -337,6 +344,17 @@ def check(base, tag, kit_zip, *, simulate_failure=False):
             for key in ("scenes", "plans", "users", "default", "standby", "music"):
                 assert before[key] == after[key], key
             updated = read("hall")
+            if previous_profile:
+                assert updated == original and all(c["kind"] != "doctors" for c in read("guide")["cards"])
+                filename = next(m["filename"] for m in before["media"] if m["id"] == photo_id)
+                for size in ("card", "detail"):
+                    view = data / "media" / (filename + f".doctor-{size}-v1.webp")
+                    wait(lambda: view.is_file(), 30)
+                    response = api.get(f"/media/{photo_id}?doctor={size}")
+                    assert response.ok and response.headers["content-type"] == "image/webp"
+                    assert response.body() == view.read_bytes()
+                assert digest(data / "media" / filename) == digest(ROOT / "demo/1.jpg")
+                print("Existing draft photo, automatic card and detail previews, original and live hall preserved PASS")
             if photos:
                 verify_draft(original, updated, before, after, data, photos)
                 assert all(c["kind"] != "doctors" for c in read("guide")["cards"])
