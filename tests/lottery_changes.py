@@ -5,7 +5,7 @@ from contextlib import closing
 from copy import deepcopy
 from time import time
 
-from lottery_api import Lab, display, draw, grant, manage, publish, selection, single
+from lottery_api import Lab, concurrent_posts, display, draw, grant, manage, publish, selection, single
 from upgrade import earlier_version
 
 
@@ -26,6 +26,46 @@ def migrate_v5(lab, eid):
     lab.start()
     lab.post("login", lab.credentials)
     lab.tv.reload()
+
+
+def concurrent_changes(lab):
+    manage(lab, "toggle", enabled=1)
+    wins = revisions = 0
+    for action in ["revise", "delete"] * 6:
+        config = single(capacity=4, prizes=[dict(name="原奖品", rate=10000, stock=4, price=0, art="tea")])
+        eid = publish(lab, config)
+        grant(lab, eid)
+        before = lab.get("lottery")
+        payload = selection(lab)
+        new = before["events"][0]["config"]
+        new["rate"] = 5000
+        new["prizes"][0].update(name="新奖品", art="lamp", rate=5000)
+        mutation = dict(action=action, revision=before["revision"], id=eid,
+                        total=0, printed=0, config=new, confirm=True)
+        # A committed draw must make the stale event confirmation fail.
+        # A committed edit or deletion must make the old grant unusable.
+        admin_status, draw_status = concurrent_posts(lab, [
+            (lab.admin, "", mutation), (lab.tv.request, "/draw", payload)])
+        assert sorted([admin_status, draw_status]) == [200, 409]
+        rows = lab.get(f"lottery/records?event={eid}")["records"]
+        panel = lab.get("lottery")
+        if draw_status == 200:
+            wins += 1
+            assert len(rows) == 1 and rows[0]["name"] == "原奖品"
+            assert draw(lab, payload)["id"] == rows[0]["id"]
+            assert panel["events"][0]["stats"]["left"] == [3]
+        else:
+            revisions += 1
+            assert not rows
+            draw(lab, payload, 409)
+            if action == "delete":
+                assert not panel["events"] and panel["deleted"][0]["id"] == eid
+                continue
+            assert panel["events"][0]["stats"]["left"] == [2]
+            assert panel["events"][0]["config"]["prizes"][0]["name"] == "新奖品"
+        manage(lab, "delete", id=eid, total=len(rows), printed=0, confirm=True)
+    assert wins + revisions == 12
+    print("Concurrent reveal vs edit/delete, consistent outcomes and stocks PASS", wins, revisions)
 
 
 def expired_prize(lab):
@@ -193,7 +233,7 @@ def check(lab):
 
 
 if __name__ == "__main__":
-    for scenario in (expired_prize, check):
+    for scenario in (expired_prize, check, concurrent_changes):
         lab = Lab(8899)
         try:
             scenario(lab)

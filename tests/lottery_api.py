@@ -5,6 +5,7 @@ from copy import deepcopy
 from http.client import HTTPConnection
 from json import dumps
 from secrets import token_hex
+from threading import Barrier
 from time import time
 
 from support import Lab, ROOT
@@ -65,19 +66,32 @@ def publish(lab, config):
 
 
 def race(lab, client, path, bodies):
-    cookies = client.storage_state()["cookies"]
-    cookie = "; ".join(c["name"] + "=" + c["value"] for c in cookies)
+    return sorted(concurrent_posts(lab, [(client, path, body) for body in bodies]))
 
-    def send(body):
+
+def concurrent_posts(lab, requests):
+    # Playwright contexts stay on their owner thread. Separate sockets carry
+    # the admin and device cookies only to the disposable loopback service.
+    def prepare(client, path, body):
+        cookie = "; ".join(c["name"] + "=" + c["value"] for c in client.storage_state()["cookies"])
+        return path, dumps(body), cookie
+
+    batch = [prepare(*req) for req in requests]
+    start = Barrier(len(batch), timeout=10)
+
+    def send(args):
+        path, body, cookie = args
         with closing(HTTPConnection("127.0.0.1", lab.port, timeout=12)) as conn:
-            conn.request("POST", "/api/lottery" + path, body=dumps(body),
+            conn.connect()
+            start.wait()
+            conn.request("POST", "/api/lottery" + path, body=body,
                          headers=dict(HEAD, Cookie=cookie, **{"Content-Type": "application/json"}))
             res = conn.getresponse()
             res.read()
             return res.status
 
-    with ThreadPoolExecutor(max_workers=6) as pool:
-        return sorted(pool.map(send, bodies))
+    with ThreadPoolExecutor(max_workers=len(batch)) as pool:
+        return list(pool.map(send, batch))
 
 
 def check(lab):

@@ -4,12 +4,37 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 from portable import ROOT, unpack
 from build import update_script
-from update import ARCHIVE, REPO, digest, installed_version
+from update import ARCHIVE, REPO, digest, installed_version, stop
 
 PORT = 8846
+
+
+def delayed_exit():
+    with tempfile.TemporaryDirectory(prefix=".test-kiosk-stop-", dir=ROOT) as base:
+        data = Path(base)
+        marker = data / "player.pid"
+        marker.write_text("1", encoding="ascii")
+        launcher = SimpleNamespace(DATA=data, PLAYER=marker, edge_path=lambda: Path("msedge.exe"),
+                                   stop=Mock(side_effect=[ValueError(), None, None]),
+                                   running=Mock(side_effect=[1, None]))
+        with patch("update.time.sleep"):
+            stop(launcher)
+            assert launcher.running.call_count == 2 and marker.is_file()
+            launcher.running = Mock(return_value=1)
+            with patch("update.time.monotonic", side_effect=[0, 1, 31]):
+                try:
+                    stop(launcher)
+                except RuntimeError as error:
+                    assert "仍在运行" in str(error)
+                else:
+                    raise AssertionError("Upgrade allowed with a live kiosk")
+        assert launcher.running.call_count == 1 and marker.is_file()
+    print("Delayed Edge shutdown tolerated, live kiosk still blocks replacement PASS")
 
 
 def run(root, command, expected=0):
@@ -93,4 +118,5 @@ def check(package_dir):
 
 
 if __name__ == "__main__":
+    delayed_exit()
     check(Path(sys.argv[1]).resolve())

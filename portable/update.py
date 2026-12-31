@@ -204,12 +204,24 @@ def service_state(launcher):
 
 
 def stop(launcher):
-    launcher.stop()
-    for _ in range(50):
-        if not any((launcher.DATA / f).exists() for f in ("server.pid", "server.port", "player.pid", "server.stop")):
-            return
-        time.sleep(.1)
-    raise RuntimeError("服务或播放窗口尚未关闭")
+    # A just-spawned service can still be writing the PID marker during rollback.
+    for attempt in range(30):
+        try:
+            launcher.stop()
+            break
+        except ValueError:
+            if attempt == 29:
+                raise
+            time.sleep(.1)
+    # Edge can take longer to release its profile than the launcher's wait.
+    # Check the recorded process without deleting markers or killing windows.
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline:
+        if not any((launcher.DATA / name).exists() for name in ("server.pid", "server.port", "server.stop")):
+            if not launcher.PLAYER.exists() or not launcher.running(launcher.PLAYER, launcher.edge_path()):
+                return
+        time.sleep(.25)
+    raise RuntimeError("原服务或专用播放窗口仍在运行，请先正常关闭播放器再试。")
 
 
 def restart(launcher, state):
@@ -242,10 +254,10 @@ def apply(root, staged, backup, launcher):
     try:
         if state[0]:
             print("短暂暂停播放，准备更新。", flush=True)
-            stop(launcher)
             stopped = True
+            stop(launcher)
         snapshot(root, backup)
-        require(not launcher.SERVER.exists(), "备份期间服务已重新启动")
+        require(service_state(launcher) == (None, None, False), "备份期间播放器已重启")
         for rel, source in pending.items():
             dest = root / rel
             require(dest.resolve() == dest and dest.is_relative_to(root), "安装路径异常")

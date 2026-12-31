@@ -22,7 +22,7 @@ from types import SimpleNamespace
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from update import (DATABASE, MARK, check_database, digest, files, installed_version, require,
-                    restart as restore_player, service_state, version)
+                    restart as restore_player, service_state, stop, version)
 
 PATCH = HERE / "patch.zip"
 PATCH_SHA = "@PAYLOAD_SHA256@"
@@ -82,27 +82,6 @@ def preflight(root, manifest):
             require(path.is_file() and digest(path) == expected,
                     f"原播放器缺少或修改了 {name}。请核对所选目录或使用完整免安装包迁移。")
     require((root / "launcher.py").is_file(), "未找到播放器启动器")
-
-
-def stop(launcher):
-    # A just-spawned service can still be writing the PID marker during rollback.
-    for attempt in range(30):
-        try:
-            launcher.stop()
-            break
-        except ValueError:
-            if attempt == 29:
-                raise
-            time.sleep(.1)
-    # The launcher can return just before a slow Edge process releases its
-    # profile. A leftover player.pid alone is not evidence of a live window.
-    deadline = time.monotonic() + 30
-    while time.monotonic() < deadline:
-        if not any((launcher.DATA / name).exists() for name in ("server.pid", "server.port", "server.stop")):
-            if not launcher.PLAYER.exists() or not launcher.running(launcher.PLAYER, launcher.edge_path()):
-                return
-        time.sleep(.25)
-    raise RuntimeError("原服务或专用播放窗口仍在运行，请先正常关闭播放器再试。")
 
 
 def restart(launcher, state):
