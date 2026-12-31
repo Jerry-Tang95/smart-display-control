@@ -59,6 +59,7 @@ class Archives:
         self.data = data
         self.root = data / "backups"
         self.lock = threading.Lock()
+        self._pending_name = None
 
     @contextmanager
     def exclusive(self):
@@ -67,13 +68,20 @@ class Archives:
         if not self.lock.acquire(blocking=False):
             raise ArchiveError("正在备份、校验、恢复或删除素材，请稍后重试")
         try:
+            self._pending_name = None
             yield
         finally:
             self.lock.release()
 
     def names(self):
-        return sorted((p.name for p in self.root.glob("*")
-                       if NAME.fullmatch(p.name) and (p / "manifest.json").is_file()), reverse=True)
+        names = [p.name for p in self.root.glob("*")
+                 if NAME.fullmatch(p.name) and (p / "manifest.json").is_file()]
+        # The directory rename precedes the audit commit. Do not offer the
+        # new backup for verification while its creator still holds the lock.
+        pending = self._pending_name
+        if pending in names and self.lock.locked():
+            names.remove(pending)
+        return sorted(names, reverse=True)
 
     def create(self):
         self.root.mkdir(exist_ok=True)
@@ -100,6 +108,7 @@ class Archives:
                 check_size(target, length)
                 manifest[entry] = checksum(target)
             (folder / "manifest.json").write_text(json.dumps(manifest), encoding="utf8")
+            self._pending_name = name
             folder.rename(self.root / name)
         except BaseException:
             shutil.rmtree(folder, ignore_errors=True)

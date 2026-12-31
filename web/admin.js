@@ -1186,13 +1186,14 @@ const actions = {
   },
   backup: async () => {
     const button = $('[data-action="backup"]');
-    button.disabled = true;
+    const actions = button.closest(".actions").querySelectorAll("button");
+    actions.forEach(el => el.disabled = true);
     button.textContent = "正在备份…";
     try {
       const result = await api("backup", {});
       toast("备份完成 · " + result.name);
     } finally {
-      button.disabled = false;
+      actions.forEach(el => el.disabled = false);
       button.textContent = "创建备份";
     }
   },

@@ -16,6 +16,18 @@ import server
 base = server.DATA
 assert base.name.startswith(".test-8829-")
 copy_file, copy_stream, key = shutil.copyfile, shutil.copyfileobj, server.generate_key
+create = server.archives.create
+
+def hold_after_rename():
+    name = create()
+    if (base / "hold-audit").exists():
+        (base / "renamed").touch()
+        end = time.monotonic() + 20
+        while (base / "hold-audit").exists() and time.monotonic() < end:
+            time.sleep(.05)
+    return name
+
+server.archives.create = hold_after_rename
 
 def delay(source, target, *args, **kwargs):
     if Path(target).parent.name.endswith(".part") and (base / "hold").exists():
@@ -65,7 +77,9 @@ def run(lab):
     page.goto(lab.url + "/admin")
     page.click('nav [data-id="5"]')
     hold = lab.data / "hold"
+    audit = lab.data / "hold-audit"
     hold.touch()
+    audit.touch()
     try:
         page.click('[data-action=backup]')
         wait(lambda: (lab.data / "copy-started").exists())
@@ -80,8 +94,14 @@ def run(lab):
         later = lab.upload(ROOT / "demo/0.jpg", "此后上传.jpg", "image/jpeg")
         assert not lab.get("backups")
         print(f"Backup held in file copy, live pause acknowledged in {delay:.2f} s, upload allowed, delete guarded PASS")
+        hold.unlink()
+        wait(lambda: (lab.data / "renamed").exists())
+        assert not lab.get("backups")
+        assert all(page.is_disabled(f'[data-action={action}]') for action in ("backup", "verifyArchive", "restore"))
+        print("Renamed backup stays out of the list until the operation finishes PASS")
     finally:
         hold.unlink(missing_ok=True)
+        audit.unlink(missing_ok=True)
 
     wait(lambda: bool(lab.get("backups")))
     name = lab.get("backups")[0]

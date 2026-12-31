@@ -555,6 +555,7 @@ py -3.14 -X utf8 -u tests/lottery_api.py
 py -3.14 -X utf8 -u tests/lottery_admin.py
 py -3.14 -X utf8 -u tests/lottery_changes.py
 py -3.14 -X utf8 -u tests/lottery_controls.py
+py -3.14 -X utf8 -u tests/lottery_capacity.py
 py -3.14 -X utf8 -u tests/lottery_screen.py
 py -3.14 -X utf8 -u tests/lottery_motion.py
 py -3.14 -X utf8 -u tests/lottery_sessions.py

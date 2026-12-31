@@ -9,7 +9,7 @@ from lottery_api import Lab, concurrent_posts, display, draw, grant, manage, pub
 from upgrade import earlier_version
 
 
-def migrate_v5(lab, eid):
+def migrate_v5(lab, eid, seed=None):
     """Roll only the isolated fixture back to the layout of a published v2.7.0 event."""
     lab.stop()
     assert lab.data.name.startswith(".test-")
@@ -23,6 +23,8 @@ def migrate_v5(lab, eid):
         for prize in config["prizes"]:
             prize.pop("slot", None)
         db.execute("UPDATE lottery_events SET config=? WHERE id=?", (json.dumps(config), eid))
+        if seed:
+            seed(db, eid)
     lab.start()
     lab.post("login", lab.credentials)
     lab.tv.reload()
