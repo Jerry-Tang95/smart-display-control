@@ -10,7 +10,7 @@ function renderLottery(initial) {
   const labels = {draft: "草稿", live: "已发布", paused: "已暂停", ended: "已结束"};
   const methods = {staff: "工作人员放行", card: "一次性活动卡", self: "自助参与"};
   const modes = {pool: "固定总份数", fixed: "每次固定概率"};
-  const arts = {gift: "限定礼盒", coaster: "花窗杯垫", bookmark: "木棉书签", flower: "木棉花"};
+  const arts = Object.assign({}, ...Object.values(G.prizeGroups));
   const tabs = {overview: "活动概览", look: "红包样式", pool: "奖池设置", desk: "现场核销", list: "抽奖记录"};
   const fmt = n => n == null ? "" : (n / 100).toFixed(2);
   const percent = n => fmt(n) + "%";
@@ -26,7 +26,7 @@ function renderLottery(initial) {
       name: "花开见礼", organizer: "", contact: "", location: "礼宾台",
       rules: "请在现场按工作人员指引参与。中奖后请向工作人员出示结果并核销领取。", miss: "愿你途经的每一座城，都有一树花开。",
       mode: "pool", access: "card", style: "choice", visibility: "always", x: 93, y: 69, size: 100,
-      seconds: 15, sound: 0, fast: 0, capacity: 200, rate: 2000, starts: 0, ends: 0, claim_by: 0,
+      seconds: 15, sound: 0, fast: 0, show_rules: 0, capacity: 200, rate: 2000, starts: 0, ends: 0, claim_by: 0,
       prizes: [
         {name: "限定礼盒", art: "gift", price: 0, stock: 2, rate: 100, message: "这一份心意，等你亲手打开。"},
         {name: "花窗杯垫", art: "coaster", price: 0, stock: 8, rate: 400, message: "把岭南的一扇窗，留在茶香里。"},
@@ -41,15 +41,26 @@ function renderLottery(initial) {
   const get = s => root.querySelector(s);
   let data = initial, selected, cfg, dirty = false, changedElsewhere = false, tab, busy = false, closed = false;
   let box, preview, pageBefore = [], receipts, serial = 0, fetching = false, syncAt = 0, lastKey;
-  let query = "", pendingOnly = false, cardNumber = "";
+  let query = "", pendingOnly = false, cardNumber = "", editing = false;
   const isDraft = () => !selected || selected.status === "draft";
-  const editable = () => data.admin && !data.frozen && (isDraft() || (tab === "look" && active(selected)));
+  const archived = () => !!selected?.deleted_at;
+  const collection = (state = data) => archived() ? state.deleted : state.events;
+  const editable = () => data.admin && !data.frozen && (isDraft() || (active(selected) && (editing || tab === "look")));
   const live = () => data.events.find(active);
-  const statusTag = e => labels[e?.status] || "新草稿";
+  const statusTag = e => e?.deleted_at ? "已删除" : labels[e?.status] || "新草稿";
+  const progress = () => active(selected) ? selected.reason || "进行中" : statusTag(selected);
+  const totals = () => ({total:selected.stats.total, printed:selected.printed});
+  const availableCards = () => cfg.capacity - selected.stats.total - selected.unused;
   const stage = () => {
     const screen = status.screen, item = screen.report.lottery;
-    return !screen.online ? "播放端离线" : !data.playable ? "当前播控优先" :
-      item && item.id === selected?.id ? lotteryStageName(item.stage) : "播放端未显示红包";
+    if (!active(selected)) return "";
+    if (!screen.online) return "播放端离线";
+    if (!data.playable) return "当前播控或展厅优先，请先恢复普通轮播";
+    if (item && item.id === selected.id) return lotteryStageName(item.stage);
+    if (selected.reason) return "红包入口未开放";
+    if (!selected.gate && selected.config.visibility === "grant") return "放行后显示，请在「现场核销」放行一位";
+    if (!selected.gate && selected.config.visibility === "periodic") return "间歇显示，每 30 秒出现约 13 秒";
+    return "等待播放端显示红包，若长时间未出现请检查播放页";
   };
   const dirtyCheck = () => !dirty || confirm("当前抽奖设置尚未保存，确认放弃修改？");
   const leave = () => !busy && dirtyCheck();
@@ -71,6 +82,7 @@ function renderLottery(initial) {
   }
   function choose(item, target, seed) {
     selected = item;
+    editing = false;
     cfg = copy(seed || item?.config || example());
     tab = target || (data.admin ? "overview" : "desk");
     dirty = false;
@@ -107,19 +119,20 @@ function renderLottery(initial) {
   const segment = (key, map) => `<div class="lt-segment">${Object.entries(map).map(([v,label]) => button("set", label, "",
     `data-key="${key}" data-to="${v}" aria-pressed="${cfg[key] === v}" ${off(!editable())}`)).join("")}</div>`;
   function nav() {
-    const eventOptions = data.events.map(e => [e.id, e.config.name + " · " + statusTag(e) + " #" + e.id]);
+    const eventOptions = collection().map(e => [e.id, e.config.name + " · " + statusTag(e) + " #" + e.id]);
     if (!selected) eventOptions.unshift([0, data.admin ? "新建活动 · 草稿" : "暂无活动"]);
     const list = Object.keys(tabs).filter(k => data.admin || ["desk", "list"].includes(k));
     return `<div class="bar"><h1>红包抽奖</h1>
       <select id="lt-event" aria-label="切换活动">${options(eventOptions,selected?.id || 0)}</select>
       ${data.admin ? button("new", icon("plus") + "新建活动", "lt-new",off(!!data.frozen)) : ""}
+      ${archived() ? button("back","返回活动列表") : data.deleted.length ? button("trash",`已删除 (${data.deleted.length})`,"lt-link") : ""}
       <span class="gap"></span>
       ${data.admin ? button("toggle", `总开关<span></span>`, "lt-toggle",
-        `role="switch" aria-checked="${!!data.enabled}" ${off(!!data.frozen)}`) :
+        `role="switch" aria-checked="${!!data.enabled}" ${off(data.frozen || editing || changedElsewhere)}`) :
         tag(data.enabled ? "总开关已开" : "总开关已关")}
       </div>
       <div class="lt-tabs">${list.map(key => button("tab",tabs[key],"",
-        `data-tab="${key}" aria-pressed="${tab === key}"`)).join("")}</div>
+        `data-tab="${key}" aria-pressed="${tab === key}" ${off(editing && ["desk","list"].includes(key))}`)).join("")}</div>
       <div class="lt-warning" id="lt-stale" ${changedElsewhere ? "" : "hidden"}>活动在另一台设备上有更新，刷新前请先保留未保存的内容。${button("reload", "刷新")}</div>
       ${data.frozen ? `<div class="lt-warning">备份已恢复。为防重复发奖，抽奖和核销已冻结。请先和现场流水核对。
         ${data.admin ? button("review", "确认已对账") : ""}</div>` : ""}`;
@@ -127,11 +140,14 @@ function renderLottery(initial) {
   function stats() {
     if (!selected) return "";
     const s = selected.stats;
-    return `<div class="lt-metrics">${[["已抽",s.total],["中奖",s.won],["待核销",s.won - s.claimed],["已核销",s.claimed]]
-      .map(([label, n]) => `<div>${label}<b>${n}</b></div>`).join("")}</div>`;
+    return `<div class="lt-metrics">${[["已抽",s.total],["中奖",s.won],["待核销",s.pending],["已核销",s.claimed]]
+      .map(([label, n]) => `<div>${label}<b>${n}</b></div>`).join("")}
+      ${s.expired ? `<small>另有 ${s.expired} 份已过兑奖期限，未计入待核销。</small>` : ""}</div>`;
   }
   function overview() {
     const exists = !!selected && !isDraft();
+    const locked = data.frozen || editing || dirty || changedElsewhere;
+    const future = active(selected) && selected.config.starts > data.now;
     return `<div class="lt-overview">
       <section class="lt-card">
         <div class="lt-lead"><div class="lt-poster"><span>今日花开</span>
@@ -139,18 +155,29 @@ function renderLottery(initial) {
           <div><div class="lt-caption">${statusTag(selected)}　·　${methods[cfg.access]}</div>
           <h2 id="lt-name">${esc(cfg.name)}</h2>
           <p>${modes[cfg.mode]}　${cfg.capacity} 次　·　中奖率 ${percent(cfg.rate)}</p>
-          ${exists ? `<p><b id="lt-progress">${esc(selected.reason || "进行中")}</b>　<span id="lt-screen">${stage()}</span></p>` :
-            `<p>${!selected ? "预填的是虚构奖品。请核对内容，补全主办方与咨询方式。" : "草稿不影响大屏，确认发布后锁定奖池和参与规则。"}</p>`}
+          ${exists ? `<p><b id="lt-progress">${esc(progress())}</b>　${active(selected) ? `<span id="lt-screen">${stage()}</span>` : ""}</p>` :
+            `<p>${data.enabled && !live() ? "总开关已开，请先发布活动。草稿不会在大屏显示。" :
+              !selected ? "预填的是虚构奖品。请核对内容，补全主办方与咨询方式。" : "草稿仅用于预览，确认发布后才会在大屏生效。"}</p>`}
+          ${future ? `<p id="lt-start">当前安排在北京时间 ${date(selected.config.starts)} 开始。要提前开放，请修改活动并清空开始时间。</p>` : ""}
+          ${archived() ? "<p>已停止抽奖。记录保留，未过期的奖品仍可核销。</p>" : ""}
           <div class="lt-line">
-          ${button("tab","查看奖池","",'data-tab="pool"')}
-          ${active(selected) ? button(selected.status === "live" ? "pause" : "resume",
-            selected.status === "live" ? "暂停活动" : "恢复活动","",off(data.frozen)) + button("end","结束活动","lt-danger",off(data.frozen)) : ""}
-          ${exists ? button("clone","复制为草稿","",off(data.frozen)) : ""}</div></div>
+          ${button("tab",editing ? "修改奖池" : "查看奖池","",'data-tab="pool"')}
+          ${active(selected) && !editing ? button(selected.status === "live" ? "pause" : "resume",
+            selected.status === "live" ? "暂停活动" : "恢复活动","",off(locked)) + button("end","结束活动","lt-danger",off(locked)) : ""}
+          ${exists && !editing ? button("clone","复制为草稿","",off(locked)) +
+            (archived() ? button("restore_event","还原至已结束","",off(locked)) : button("delete","删除活动","lt-danger",off(locked))) : ""}</div></div>
         </div>
         ${exists ? stats() : ""}
+        <div class="lt-rules">
+          ${button("rules","大屏显示活动规则<span></span>","lt-toggle",
+            `role="switch" aria-checked="${!!cfg.show_rules}" ${off(data.frozen || changedElsewhere || (!isDraft() && (!active(selected) || (dirty && !editing))))}`)}
+          <p>${cfg.show_rules ? "顾客可在「今日花开」查看活动说明、奖品及中奖率。" : "隐藏规则入口，抽奖与核销不受影响。"}
+            ${active(selected) && !editing ? "切换后立即生效。" : editing ? "保存修改后生效。" : isDraft() ? "发布后生效。" : ""}</p>
+        </div>
       </section>
       <section class="lt-card">
-        <div class="lt-line"><h2>活动信息</h2><span class="gap"></span>${button("access",icon("users")+"员工权限","",off(data.frozen))}</div>
+        <div class="lt-line"><h2>${editing ? "正在修改活动" : "活动信息"}</h2><span class="gap"></span>${button("access",icon("users")+"员工权限","",off(data.frozen || editing || changedElsewhere))}</div>
+        ${editing ? "<p>保存前，大屏继续按原设置运行。修改仅影响后续抽奖，已中奖的顾客按原记录领奖。</p>" : ""}
         <div class="lt-fields">
           ${textBox("name", "活动名称", 24)}
           <label>参与方式${dropdown("access",methods)}</label>
@@ -161,8 +188,9 @@ function renderLottery(initial) {
           <label>结束时间（北京时间）${input("ends","date")}</label>
         </div>
         <p id="lt-access">${accessHint()}</p>
-        ${textBox("rules", "活动说明 · 展示给顾客的规则与领取条件",800,true)}
-        <p>时间留空时，开启后即可抽奖，手动结束。设置兑奖截止时间需要同时填写活动结束时间。</p>
+        <p>开始时间留空，活动发布并开启总开关后即可开始。设置兑奖截止时间需填写结束时间。
+          ${editable() ? button("clearStart","清空开始时间","lt-link") : ""}</p>
+        ${textBox("rules", "活动说明与领取条件",800,true)}
       </section></div>`;
   }
   function accessHint() {
@@ -198,6 +226,11 @@ function renderLottery(initial) {
       </section>`;
   }
 
+  function awarded(p) {
+    if (!editing || p.slot == null) return 0;
+    const index = selected.config.prizes.findIndex(old => old.slot === p.slot);
+    return selected.stats.counts[index] || 0;
+  }
   function pool() {
     const fixed = cfg.mode === "fixed";
     return `<section class="lt-card">
@@ -210,7 +243,7 @@ function renderLottery(initial) {
         <span id="lt-sum"></span><span class="gap"></span><b id="lt-amount"></b></div>
       <div class="lt-pool">
         <div class="lt-prize lt-head"><span>奖项</span><span>红包内容</span><span>占全部抽奖</span>
-        <span>${fixed ? "预期份数" : "对应份数"}</span><span>实际库存</span><span>${isDraft() ? "库存校验" : "剩余可抽"}</span></div>
+        <span>${fixed ? "预期份数" : "对应份数"}</span><span>实际库存</span><span>${isDraft() ? "库存校验" : editing ? "已中 / 可再发" : "剩余可抽"}</span></div>
         ${cfg.prizes.map((p,i) => `<div class="lt-prize">
           <button type="button" class="lt-art lt-link" data-lt="details" data-index="${i}" aria-label="查看奖品 ${i+1} 的图片与详情">
             ${G.packetArt(p.art)}<small>${String(i+1).padStart(2,"0")}</small>
@@ -221,13 +254,14 @@ function renderLottery(initial) {
           <span><small>${fixed ? "预计" : "对应"}份数</small><b data-count="${i}"></b></span>
           <label><small>实际库存</small>${input("prizes."+i+".stock","integer",0,"奖品 "+(i+1)+" 的库存")}</label>
           <span data-supply="${i}"></span>
-          ${editable() ? button("remove",icon("minus"),"lt-remove",`aria-label="移除奖项 ${i+1}" data-index="${i}" ${off(cfg.prizes.length===1)}`) : ""}
+          ${editable() ? button("remove",icon("minus"),"lt-remove",`aria-label="移除奖项 ${i+1}" data-index="${i}" ${off(cfg.prizes.length===1 || awarded(p))}`) : ""}
         </div>`).join("")}
         <div class="lt-prize lt-blank">
           <span>未中奖</span><label><small>祝福语</small>${input("miss","text",80,"未中奖祝福语")}</label>
           <span id="lt-blank"></span><span id="lt-blanks"></span><span>无需库存</span>
         </div>
       </div>
+      ${editing ? "<p>份数按整场累计。已中奖档位可改内容，不能移除。已发份数会从各档名额中扣除。</p>" : ""}
       ${editable() ? `<div class="lt-line lt-add">${button("add",icon("plus")+"添加奖项","",off(cfg.prizes.length>=12))}
         ${button("balance","将剩余比例分给末档","lt-link")}<span class="gap"></span><small>最多 12 项，概率精确至 0.01%</small></div>` : ""}
       </section>`;
@@ -251,19 +285,30 @@ function renderLottery(initial) {
     let issue = outside(cfg.capacity,1,100000) ? "总次数需在 1 到 100000 之间" :
       outside(cfg.rate,1,10000) ? "总中奖率需在 0.01% 到 100% 之间" :
       total !== cfg.rate ? `已分配与总中奖率相差 ${percent(Math.abs(cfg.rate-total))}，请核对各档比例` : "";
+    if (!issue && editing) {
+      const s = selected.stats, min = s.total + selected.unused;
+      if (cfg.capacity < min) issue = `已抽 ${s.total} 次，另有 ${selected.unused} 张未使用卡，总次数至少为 ${min}`;
+      else if (pool && cfg.capacity-expected < s.total-s.won) issue = `未中奖名额不能少于已有的 ${s.total-s.won} 次`;
+      else if (selected.unused && cfg.access !== "card") issue = "切换参与方式前，请先处理未使用的活动卡";
+      else if (selected.config.prizes.some(old => awarded(old) && !cfg.prizes.some(p=>p.slot === old.slot)))
+        issue = "移除的奖项已有顾客中奖，请取消修改并重新核对";
+    }
     const names = new Set();
     cfg.prizes.forEach((p,i) => {
       const n = count(p.rate * cfg.capacity), negative = p.stock < n, minor = pool && !Number.isInteger(n);
-      const name = p.name.trim();
+      const name = p.name.trim(), won = awarded(p), left = (pool ? n : p.stock) - won;
       const error = !name || names.has(name) ? "请填写不同的奖品名称" :
         outside(p.rate,1,10000) ? "概率需在 0.01% 到 100% 之间" :
         outside(p.stock,1,100000) ? "库存需在 1 到 100000 之间" :
-        minor ? "无法换算为整份，请调整比例或次数" : pool && negative ? `库存不足，需 ${n} 份` : "";
+        minor ? "无法换算为整份，请调整比例或次数" : pool && negative ? `库存不足，需 ${n} 份` :
+        left < 0 ? `已中奖 ${won} 份，名额不能再少` : "";
       if (!issue && error) issue = `第 ${i+1} 项 · ${error}`;
       show(`[data-count="${i}"]`, n, minor);
-      show(`[data-supply="${i}"]`, isDraft() ?
+      show(`[data-supply="${i}"]`, editing ? `已中 ${won} / 余 ${left}` : isDraft() ?
         (minor ? "非整份" : negative ? (pool ? "库存不足" : "低于预期") : "充足") :
-        selected.stats.left[i] + " 份", minor || negative || !p.stock);
+        selected.stats.left[i] + " 份", minor || negative || !p.stock || left < 0);
+      const remove = get(`[data-lt="remove"][data-index="${i}"]`);
+      if (remove) remove.disabled = cfg.prizes.length===1 || won > 0;
       names.add(name);
     });
     return issue;
@@ -276,11 +321,12 @@ function renderLottery(initial) {
     const info = get("#lt-validation");
     if (info) {
       info.classList.toggle("lt-bad", !!problem);
-      info.textContent = problem || (!isDraft() ? (dirty ? "仅更新展示设置" : "奖池与规则已锁定") :
+      info.textContent = problem || (editing ? "保存后仅影响后续抽奖" :
+        !isDraft() ? (dirty ? "仅更新展示设置" : active(selected) ? "修改活动可调整时间、奖品和中奖率" : "历史活动可复制为草稿") :
         (dirty ? "有未保存的修改" : tab === "pool" ? "各档合计与总中奖率一致" : "演练不消耗名额"));
     }
     const publish = get('[data-lt="publish"]');
-    if (publish) publish.disabled = !!problem || changedElsewhere || !!live();
+    if (publish) publish.disabled = !!problem || changedElsewhere || (editing ? !dirty : !!live());
     return problem;
   }
   function footer() {
@@ -289,8 +335,10 @@ function renderLottery(initial) {
     return `<div class="lt-foot"><span id="lt-validation" role="status"></span>
       ${draft && selected && editable() ? button("discard","删除草稿","lt-link lt-danger") : ""}
       <span class="gap"></span>${button("preview",icon("play")+"预览演练")}
-      ${editable() ? (draft ? button("save","保存草稿") + button("publish","确认发布","primary",live() ? 'disabled title="请先结束上一场活动"' : "") :
-        button("appearance","更新外观","primary")) : ""}
+      ${editing ? button("cancel","取消修改") + button("publish","保存修改","primary") :
+        draft && editable() ? button("save","保存草稿") + button("publish","确认发布","primary",live() ? 'disabled title="请先结束上一场活动"' : "") :
+        active(selected) && !data.frozen ? button("edit","修改活动",tab==="look" ? "" : "primary") +
+          (tab==="look" ? button("appearance","更新外观","primary",off(changedElsewhere)) : "") : ""}
       </div>`;
   }
 
@@ -300,7 +348,8 @@ function renderLottery(initial) {
     return `<section class="lt-card">
       <div class="lt-line"><h2>${esc(cfg.name)}</h2>${tag(methods[cfg.access])}<span class="gap"></span><span id="lt-screen">${stage()}</span></div>
       ${stats()}
-      ${tab === "desk" ? `<div class="lt-desk">
+      ${!active(selected) ? `<p>${statusTag(selected)} · 仅可查阅记录和办理核销，兑奖期限以每条记录为准。</p>` :
+        tab === "desk" ? `<div class="lt-desk">
         <div><strong>${esc(block || (open ? number(open.id)+" 号已放行" : self ? "自助参与中" : "准备放行"))}</strong>
         <p id="lt-timer">${open ? "等待顾客开封" : card ? "输入卡号放行，核销时才使用核销码。未开封就退出，原卡可重新放行。" :
           self ? "自助模式无需放行。请当面核对结果，避免仅凭截图交付。" : "每次放行一位，120 秒内有效，开封后自动收回。"}</p></div>
@@ -308,9 +357,9 @@ function renderLottery(initial) {
           `<form id="lt-grant">${card ? `<input aria-label="活动卡号" name="code" inputmode="numeric" placeholder="活动卡号" pattern="[0-9]+" required maxlength="15" value="${esc(cardNumber)}">` : ""}
              <button class="primary" type="submit" ${off(!!block)}>${icon("ticket-check")}放行一位</button></form>`}
         </div>
-        ${card && data.admin && active(selected) ? `<div class="lt-line"><span>已制卡 ${selected.printed} / ${cfg.capacity} 张</span>
-          ${button("cards","生成活动卡","",off(data.frozen || cfg.capacity<=selected.printed))}
-          ${selected.printed ? button("void","作废未使用卡","lt-link lt-danger",off(data.frozen)) : ""}</div>` : ""}` : ""}
+        ${card && data.admin ? `<div class="lt-line"><span>已制卡 ${selected.printed} 张 · 还可制 ${availableCards()} 张</span>
+          ${button("cards","生成活动卡","",off(data.frozen || availableCards()<=0))}
+          ${selected.unused ? button("void","作废未使用卡","lt-link lt-danger",off(data.frozen)) : ""}</div>` : ""}` : ""}
       </section>`;
   }
   function records() {
@@ -325,8 +374,8 @@ function renderLottery(initial) {
   function paintRecords() {
     if (!get("#lt-items") || !receipts) return;
     const {records: rows, history} = receipts, page = pageBefore.length;
-    const expired = cfg.claim_by && cfg.claim_by <= data.now;
     get("#lt-items").innerHTML = (rows.length ? rows.map(r => {
+      const expired = r.claim_by && r.claim_by <= data.now;
       const won = r.outcome >= 0, used = !!r.claimed;
       const label = used ? "已核销" : expired ? "已过期" : "待核销";
       const staff = data.admin ? `<small>${esc(r.issued_by)}${r.claimed_by ? " · "+esc(r.claimed_by)+" 核销" : ""}</small>` : "";
@@ -405,7 +454,8 @@ function renderLottery(initial) {
     const next = await api("lottery");
     if (closed) return;
     data = next;
-    const item = next.events.find(e => e.id === (result.selected ?? selected?.id));
+    const item = action === "delete" ? null : (action === "restore_event" ? next.events : collection())
+      .find(e => e.id === (result.selected ?? selected?.id));
     if (keep || ["grant","revoke","claim","correct","cards","void"].includes(action)) {
       selected = item;
       if (action === "grant") cardNumber = "";
@@ -427,28 +477,62 @@ function renderLottery(initial) {
     const p = cfg.prizes[i], locked = !editable();
     const media = locked ? [] : (await api("catalog?view=hall")).media.filter(m=>m.kind==="image" && m.enabled);
     if (closed) return;
+    const groups = Object.entries(G.prizeGroups);
     const choices = [...Object.entries(arts), ...media.map(m=>[m.id, m.name])];
     if (typeof p.art === "number" && !media.some(m=>m.id===p.art)) choices.push([p.art,"素材 #"+p.art]);
+    const gallery = locked ? "" : `<div class="lt-gallery">
+      <div class="lt-collections" role="group" aria-label="奖品图片分类">
+        ${groups.map(([name],i)=>`<button type="button" data-group="${i}">${name}</button>`).join("")}
+      </div><div class="lt-thumbs" role="group" aria-label="选择内置奖品图"></div>
+      <label class="check"><input type="checkbox" name="useName">同时使用图片名称作为奖品名</label>
+      </div>`;
     const content = `<div class="lt-art-editor">
       <div id="lt-image">${G.packetArt(p.art)}</div>
       <div><label>奖品图片<select name="art" ${off(locked)}>${options(choices,p.art)}</select></label>
-      <p>支持内置插图或素材管理中已启用的图片。请使用与奖品相符、可公开展示的图片。</p></div></div>
+      <p>内置图片仅作示意，也可从上方选择素材库中已启用的实物图。</p></div></div>${gallery}
       <label>价值（元，填 0 隐藏）<input name="price" inputmode="decimal" required maxlength="8" type="number" min="0" max="50000" step="0.01"
         value="${fmt(p.price)}" ${off(locked)}></label>
       <label>中奖祝福语<textarea rows="3" name="message" maxlength="80" ${off(locked)}>${esc(p.message)}</textarea></label>`;
     const value = key => /^\d+$/.test(key) ? Number(key) : key;
     const v = await form(p.name || "奖品详情",content,locked ? "" : "应用", f => {
-      f.elements.art.onchange = e => { f.querySelector("#lt-image").innerHTML = G.packetArt(value(e.target.value)); };
-    });
+      if (locked) return;
+      const field = f.elements.art, useName = f.elements.useName;
+      const tiles = f.querySelector(".lt-thumbs");
+      function showGroup(group) {
+        f.querySelectorAll("[data-group]").forEach((btn,i)=>btn.setAttribute("aria-pressed",i===group));
+        tiles.innerHTML = Object.entries(groups[group][1]).map(([key,title]) =>
+          `<button type="button" data-pic="${key}" aria-pressed="${key===field.value}">
+             ${G.packetArt(key)}<span>${title}</span></button>`).join("");
+      }
+      function selectArt() {
+        const art = value(field.value);
+        f.querySelector("#lt-image").innerHTML = G.packetArt(art);
+        useName.disabled = !Object.hasOwn(arts,art);
+        if (useName.disabled) useName.checked = false;
+        tiles.querySelectorAll("[data-pic]").forEach(btn=>btn.setAttribute("aria-pressed",btn.dataset.pic===art));
+      }
+      f.querySelector(".lt-gallery").onclick = e => {
+        const btn = e.target.closest("button");
+        if (!btn) return;
+        if (btn.hasAttribute("data-group")) showGroup(+btn.dataset.group);
+        else { field.value = btn.dataset.pic; selectArt(); }
+      };
+      field.onchange = () => {
+        showGroup(Math.max(0,groups.findIndex(([,items])=>Object.hasOwn(items,field.value))));
+        selectArt();
+      };
+      field.onchange();
+    },"lt-prize-modal");
     if (!v || locked) return;
     p.art = value(v.get("art"));
+    if (v.has("useName") && Object.hasOwn(arts,p.art)) p.name = arts[p.art];
     p.price = Math.round(Number(v.get("price")) * 100);
     p.message = v.get("message").trim();
     markDirty();
     render();
   }
   async function cards() {
-    const left = Math.min(100,cfg.capacity - selected.printed);
+    const left = Math.min(100,availableCards());
     const v = await form("生成一次性活动卡", `<p>请使用可打印的设备。核销码仅展示一次，打印后妥善保管，工作人员放行时只输入卡号。</p>
       <label>本批数量（最多 ${left} 张）<input name="count" type="number" min="1" max="${left}" value="1" required></label>`, "生成活动卡");
     if (!v) return;
@@ -469,7 +553,8 @@ function renderLottery(initial) {
       r.card ? '<label>原卡上的 8 位核销码<input name="pin" type="password" autocomplete="new-password" inputmode="numeric" maxlength="8" pattern="[0-9]{8}" required></label>' :
       "<p>请当面核对编号和奖品。确认核销后再交付，不要仅凭截图发奖。</p>";
     const v = await form(correction ? "撤销本次核销" : "确认核销",
-      `<p>${number(code)} 号　${esc(r.name)}<br>${date(r.drawn)}</p>${extra}`, correction ? "确认更正" : "确认并核销");
+      `<p>${esc(r.event_name)} · ${number(code)} 号　${esc(r.name)}<br>${date(r.drawn)}<br>${esc(r.location)}
+      ${r.claim_by ? " · 兑奖截止 "+date(r.claim_by) : ""}</p>${extra}`, correction ? "确认更正" : "确认并核销");
     if (v) await change(action,{code, confirm:true, claimed:r.claimed, ...Object.fromEntries(v)});
   }
   async function exportRecords() {
@@ -479,8 +564,9 @@ function renderLottery(initial) {
       const text = String(val ?? "");
       return '"' + (/^\s*[=+\-@]/.test(text) ? "'" : "") + text.replaceAll('"','""') + '"';
     };
-    const csv = [["活动","编号","开封时间（北京）","封面","抽奖结果","放行人","核销时间（北京）","核销人"],
-      ...records.map(r => [cfg.name, r.id, date(r.drawn), G.packetCovers[r.style][0], r.name,
+    const csv = [["活动","编号","开封时间（北京）","封面","抽奖结果","价值（元）","领奖地点","兑奖截止（北京）","放行人","核销时间（北京）","核销人"],
+      ...records.map(r => [r.event_name, r.id, date(r.drawn), G.packetCovers[r.style][0], r.name, r.price ? fmt(r.price) : "",
+        r.location, r.claim_by ? date(r.claim_by) : "",
         r.issued_by, r.claimed ? date(r.claimed) : "", r.claimed_by])].map(row => row.map(quote).join(",")).join("\r\n");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob(["\ufeff",csv], {type:"text/csv;charset=utf-8"}));
@@ -489,6 +575,10 @@ function renderLottery(initial) {
     setTimeout(()=>URL.revokeObjectURL(a.href),5000);
   }
   async function publish() {
+    if (editing && cfg.show_rules !== selected.config.show_rules &&
+        JSON.stringify({...cfg,show_rules:selected.config.show_rules}) === JSON.stringify(selected.config)) {
+      return change("rules",{enabled:cfg.show_rules},"overview");
+    }
     const issue = validate();
     if (issue) return toast(issue);
     const missing = ["organizer","location","contact","rules"].find(k=>!cfg[k].trim());
@@ -498,13 +588,16 @@ function renderLottery(initial) {
       get(`[data-field="${missing}"]`).focus();
       return toast("请补全主办方、咨询方式、领奖地点和活动说明");
     }
-    const v = await form("发布并锁定本场奖池",`<p><b>${esc(cfg.name)}</b>　${methods[cfg.access]}<br>
+    const counts = editing ? totals() : {};
+    const v = await form(editing ? "确认修改本场活动" : "确认发布本场活动",`<p><b>${esc(cfg.name)}</b>　${methods[cfg.access]}<br>
+      ${cfg.starts ? date(cfg.starts)+" 起" : "不限开始时间"}　${cfg.ends ? date(cfg.ends)+" 结束" : "手动结束"}<br>
+      大屏活动规则 · ${cfg.show_rules ? "显示" : "隐藏"}<br>
       ${modes[cfg.mode]}　${cfg.capacity} 次　中奖率 ${percent(cfg.rate)}<br>
-      ${cfg.prizes.map(p => `${esc(p.name)} · ${percent(p.rate)} · 库存 ${p.stock} 份`).join("<br>")}</p>
-      <p>${data.enabled ? "总开关已开启，到开始时间后会开放抽奖。" : "总开关已关闭，发布后需另行开启。"}
-      如需调整奖池或规则，请结束本场并复制新活动。</p>
-      <label class="check"><input type="checkbox" required>已核对真实奖品、库存、活动时间和领取条件</label>`, "确认发布");
-    if (v) await change("publish",{config:cfg, confirm:true},"overview");
+      ${cfg.prizes.map(p => `${esc(p.name)} · ${percent(p.rate)} · 库存 ${p.stock} 份${editing ? " · 已中 "+awarded(p)+" 份" : ""}`).join("<br>")}</p>
+      ${editing ? `<p>已抽 ${counts.total} 次，未使用活动卡 ${selected.unused} 张。保留历史结果、原兑奖条件及活动卡。保存后大屏会退出本轮，未开封的资格需重新放行。</p>` : ""}
+      <p>${selected?.status==="paused" ? "本场仍保持暂停，恢复后才会开放。" : data.enabled ? "总开关已开启，按活动时间和红包出现方式展示。" : "总开关已关闭，需另行开启。"}</p>
+      <label class="check"><input type="checkbox" required>已核对真实奖品、库存、活动时间和领取条件</label>`, editing ? "确认修改" : "确认发布");
+    if (v) await change(editing ? "revise" : "publish",{config:cfg, confirm:true, ...counts},"overview");
   }
 
   function position() {
@@ -563,16 +656,43 @@ function renderLottery(initial) {
     const el = e.target;
     if (el.id !== "lt-event") return;
     if (!leave()) { el.value = selected?.id || 0; return; }
-    choose(data.events.find(ev=>ev.id === +el.value));
+    choose(collection().find(ev=>ev.id === +el.value));
   };
   const tasks = {
     tab(el) { tab = el.dataset.tab; render(); },
     set(el) { cfg[el.dataset.key] = el.dataset.to; markDirty(); render(); },
     new() { if (dirtyCheck()) choose(null); },
     current() { if (dirtyCheck()) choose(live()); },
+    trash() { if (dirtyCheck()) choose(data.deleted[0]); },
+    back() { if (dirtyCheck()) choose(live() || data.events[0]); },
+    edit() { editing = true; render(); },
+    cancel() { if (dirtyCheck()) choose(selected,tab); },
+    clearStart() {
+      cfg.starts = 0;
+      get('[data-field="starts"]').value = "";
+      markDirty();
+    },
+    async rules() {
+      const enabled = +!cfg.show_rules;
+      if (isDraft() || editing) {
+        cfg.show_rules = enabled;
+        markDirty();
+        render();
+      } else await change("rules",{enabled});
+    },
+    async delete() {
+      const counts = totals(), pending = selected.stats.pending;
+      const note = `「${cfg.name}」已抽 ${counts.total} 次，待核销 ${pending} 份，未使用卡 ${selected.unused} 张。删除会停止本场抽奖，未使用卡不再可用。可在「已删除」继续核销、查记录或还原为已结束活动。`;
+      if (await confirmAction("删除活动",note,"确认删除"))
+        await change("delete",{...counts,confirm:true},"overview");
+    },
+    async restore_event() {
+      if (await confirmAction("还原活动",`将「${cfg.name}」还原至已结束列表，不会重新开放抽奖。`,"确认还原"))
+        await change("restore_event",{confirm:true},"overview");
+    },
     clone() {
       if (!dirtyCheck()) return;
-      choose(null,"overview",{...cfg, name:cfg.name.slice(0,20)+" · 副本", starts:0, ends:0, claim_by:0});
+      choose(null,"overview",{...cfg, name:cfg.name.slice(0,20)+" · 副本", starts:0, ends:0, claim_by:0, show_rules:0});
       markDirty();
     },
     async reload() {
@@ -580,7 +700,7 @@ function renderLottery(initial) {
       const next = await api("lottery");
       if (closed) return;
       data = next;
-      choose(data.events.find(e=>e.id===selected?.id) || live() || data.events[0]);
+      choose(collection().find(e=>e.id===selected?.id) || live() || data.events[0]);
     },
     async access() {
       if (!data.staff.length) return toast("尚无启用的播控员，可在系统设置中添加");
@@ -590,7 +710,11 @@ function renderLottery(initial) {
     },
     async toggle() {
       const enabled = data.enabled ? 0 : 1;
-      const note = enabled ? (live() ? "将按发布后的活动时间和参与规则显示红包。" : "还没有已发布活动。发布后将按活动时间显示红包。") :
+      const event = live();
+      const note = enabled ? (!event ? "还没有已发布活动。发布后将按活动时间显示红包。" :
+        event.status==="paused" ? "当前活动已暂停，请恢复活动后再查看红包。" :
+        event.config.starts > data.now ? `活动将于北京时间 ${date(event.config.starts)} 开始。若需提前展示，请修改活动并清空开始时间。` :
+        event.config.visibility==="grant" ? "本场设置为放行后显示，需工作人员先放行一位。" : "将在普通轮播时按活动时间和出现方式显示红包。") :
         "将退出当前抽奖、收回未开封资格。已中奖记录仍可正常核销。";
       if (await confirmAction(enabled ? "开启红包抽奖" : "关闭红包抽奖",note,enabled ? "开启" : "关闭入口"))
         await change("toggle",{enabled},tab,true);
@@ -715,13 +839,13 @@ function renderLottery(initial) {
     try {
       const next = await api("lottery");
       if (closed || prior !== data || id !== selected?.id || (!force && busy)) return;
-      if (next.revision !== data.revision && dirty) {
+      if (next.revision !== data.revision && (dirty || editing)) {
         changedElsewhere = true;
         get("#lt-stale").hidden = false;
         validate();
         return;
       }
-      const item = next.events.find(e=>e.id === id);
+      const item = collection(next).find(e=>e.id === id);
       if (next.revision !== data.revision) {
         data = next;
         return choose(item || live() || next.events[0],tab);
@@ -743,9 +867,11 @@ function renderLottery(initial) {
           }
           statusLine();
           await readRecords();
-        } else if (!dirty && tab === "overview" && !isDraft()) {
+        } else if (tab === "overview" && !isDraft()) {
           get(".lt-metrics").outerHTML = stats();
-          get("#lt-progress").textContent = item.reason || "进行中";
+          get("#lt-progress").textContent = progress();
+          if (item.config.starts <= data.now) get("#lt-start")?.remove();
+          validate();
         } else if (tab === "pool") validate();
       }
     } catch (e) {

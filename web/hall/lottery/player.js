@@ -57,7 +57,8 @@ window.Guangda.lotteryPlayer = function (changed) {
       // A final result belongs to the visitor even though the *next* draw
       // has just become unavailable. An explicit stop still has priority.
       if (session && !(session.pending && data.depleted === round.id)) {
-        if (!offer || offer.id !== round.id || (!session.pending && round.config.style !== offer.config.style))
+        if (!offer || offer.id !== round.id || (!session.pending &&
+            (round.config.style !== offer.config.style || round.config.edition !== offer.config.edition)))
           session.close();
         else session.update(offer);
       }
@@ -130,7 +131,7 @@ window.Guangda.lotteryPlayer = function (changed) {
     session.start();
   }
   function report() {
-    const active = round || offer;
+    const active = session?.pending ? round : offer || round;
     if (!active || (!session && (!entry.node.getClientRects().length || entry.node.hidden))) return;
     return {id: active.id, revision: active.revision, stage: session ? session.stage() : "entry"};
   }

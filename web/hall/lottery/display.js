@@ -28,7 +28,16 @@
       img.decode?.().catch(()=>{});
     }
   };
-  const artNames = ["gift", "coaster", "bookmark", "flower"];
+  const classic = {gift:"限定礼盒",coaster:"花窗杯垫",bookmark:"木棉书签",flower:"木棉花"};
+  G.prizeGroups = {
+    香氛美妆: {perfume:"山茶香水",cream:"凝玉面霜",handcream:"花香护手霜",skincare:"旅行护肤套装"},
+    数码好物: {camera:"即拍相机",earbuds:"无线耳机",speaker:"蓝牙音箱",watch:"智能手表"},
+    居家生活: {flask:"随行保温杯",candle:"琥珀香薰蜡烛",tea:"青瓷茶具",lamp:"月兔小夜灯"},
+    岭南文创: {lion:"醒狮玩偶",fan:"广绣团扇",sachet:"锦缎香囊",scarf:"木棉丝巾"},
+    节日礼遇: {voucher:"花礼代金券",pass:"星光体验卡",bouquet:"春日花束",chocolate:"巧克力礼盒"},
+    经典图案: classic,
+  };
+  const illustrations = Object.assign({}, ...Object.values(G.prizeGroups));
   const seams = {
     kapok: ["M161 226C157 142 13 150 3 4","M164 226C179 14 320 85 321 5","M164 235C145 285 12 234 2 381","M166 240C180 282 310 247 323 172"],
     silk: ["M171 227C113 277 16 240 0 302","M187 226C220 134 322 143 324 55","M168 238C116 292 70 346 41 507","M179 243L179 332"],
@@ -37,9 +46,10 @@
   };
   G.packetArt = function (art, eid) {
     const pic = Number.isSafeInteger(art) && art > 0;
-    const src = eid ? `/api/lottery/art/${eid}/${art}` : `/media/${art}`;
-    return `<span class="gd-prize" data-art="${pic ? "custom" : artNames.includes(art) ? art : "flower"}">${
-      pic ? `<img alt="" src="${src}">` : ""}</span>`;
+    if (!pic && (typeof art !== "string" || !Object.hasOwn(illustrations, art))) art = "flower";
+    const src = pic ? (eid ? `/api/lottery/art/${eid}/${art}` : `/media/${art}`) :
+      Object.hasOwn(classic, art) ? "" : new URL(`prizes/${art}.webp`,folder).href;
+    return `<span class="gd-prize" data-art="${pic ? "custom" : art}">${src ? `<img alt="" src="${src}">` : ""}</span>`;
   };
 
   // A very short paper rustle and three harmonics. This creates no media
@@ -131,11 +141,7 @@
       <div class="gd-award" hidden><div class="gd-slip" aria-live="polite"></div>
         <button type="button" class="gd-extend" aria-label="延长停留"></button></div>
       <button type="button" class="gd-back">返回</button>
-      <button type="button" class="gd-terms">活动规则</button>
       <button type="button" class="gd-skip" hidden>跳过动画</button>
-      <div class="gd-veil" hidden><div class="gd-page" role="dialog" aria-label="活动规则" aria-modal="true">
-        <h2>活动规则</h2><button type="button" class="gd-quit">关闭</button>
-        <div class="gd-conditions" tabindex="0">${rules(c)}</div></div></div>
       <div class="gd-expiring" hidden></div>
     </div><canvas hidden aria-hidden="true"></canvas>
     ${preview ? '<div class="gd-rehearsal">演练 · 不兑奖</div>' : ""}`;
@@ -148,15 +154,17 @@
     const cfg = offer.config, reduce = matchMedia("(prefers-reduced-motion: reduce)");
     const dialog = build(cfg, preview), $ = (sel, root = dialog) => root.querySelector(sel);
     const page = $(".gd-film"), garden = $(".gd-garden"), velvet = $(".gd-velvet"), award = $(".gd-award");
-    const gate = $(".gd-open"), cue = $(".gd-cue"), back = $(".gd-back"), terms = $(".gd-terms");
-    const sheet = $(".gd-veil"), skip = $(".gd-skip"), extend = $(".gd-extend");
+    const gate = $(".gd-open"), cue = $(".gd-cue"), back = $(".gd-back");
+    const skip = $(".gd-skip"), extend = $(".gd-extend");
+    let sheet, terms;
+    const reading = () => !!sheet && !sheet.hidden;
     const fx = G.packetMotion($("canvas"), !!cfg.fast || reduce.matches), clock = () => performance.now();
     const audio = chimes(() => cfg.sound ? volume() : 0);
     let step = "choice", ticket = offer.ticket, freeAt = clock() + offer.available_in * 1000;
     let selected, deadline, ticker, pointer, lastWait, seen = !!ticket;
     let fallback, chime, outcome, failed = false, pull;
     const fast = () => !!cfg.fast || reduce.matches;
-    const stage = () => !sheet.hidden ? "rules" : step === "seal" && !ready() ? "waiting" : step;
+    const stage = () => reading() ? "rules" : step === "seal" && !ready() ? "waiting" : step;
     const ready = () => ticket && clock() >= freeAt && !failed;
     const focus = el => el?.focus({preventScroll: true});
     const defaultTTL = () => step === "result" ? cfg.seconds : 75;
@@ -167,7 +175,8 @@
     function state(next) {
       dialog.dataset.step = step = next;
       const interactive = next === "choice" || next === "seal";
-      back.hidden = terms.hidden = !interactive;
+      back.hidden = !interactive;
+      if (terms) terms.hidden = !interactive;
       skip.hidden = next !== "drawing" || fast();
       garden.inert = next !== "choice";
       velvet.inert = next !== "seal";
@@ -252,7 +261,7 @@
       ], {duration: 680, easing: "cubic-bezier(.16,.84,.2,1.05)"});
     }
     function select(el) {
-      if (step !== "choice" || !sheet.hidden) return;
+      if (step !== "choice" || reading()) return;
       cancelEffects();
       delete page.dataset.arrival;
       selected = el.dataset.k;
@@ -276,7 +285,7 @@
       focus(gate);
     }
     function goBack() {
-      if (!sheet.hidden) {
+      if (reading()) {
         sheet.hidden = true;
         garden.inert = step !== "choice";
         velvet.inert = step !== "seal";
@@ -296,10 +305,10 @@
     }
     function reveal(result) {
       outcome = result;
-      const {won, name, art, message, id, claim_by, location} = result;
+      const {won, name, art, price, message, id, claim_by, location} = result;
       const size = name.length <= 7 ? "" : name.length <= 14 ? 'data-long="yes"' : 'data-long="extra"';
       const card = cfg.access === "card";
-      $(".gd-slip").innerHTML = `<p class="gd-kicker">${won ? "恭喜中奖" : "送你一朵木棉"}</p>
+      $(".gd-slip").innerHTML = `<p class="gd-kicker">${won ? "恭喜中奖" : "送你一朵木棉"}${won && price ? `<span class="gd-value">价值 ¥${(price / 100).toFixed(2)}</span>` : ""}</p>
         <h2 ${size}>${esc(name)}</h2>${G.packetArt(art, preview ? 0 : offer.id)}
         <div class="gd-detail" tabindex="0">
           ${message ? `<p class="gd-dedication">${esc(message)}</p>` : ""}
@@ -325,7 +334,7 @@
       fx.bloom(selected, showResult, pull, landing);
     }
     async function draw() {
-      if (step !== "seal" || !sheet.hidden) return;
+      if (step !== "seal" || reading()) return;
       if (!ready()) {
         if (!fast()) cue.animate([{opacity: .3}, {opacity: 1}], {duration: 400});
         return;
@@ -386,15 +395,34 @@
     dialog.onpointerdown = dialog.onkeydown = dialog.onwheel = refresh;
     dialog.onclick = e => e.stopPropagation();
     for (const el of dialog.querySelectorAll(".gd-pick")) el.onclick = () => select(el);
-    terms.onclick = () => {
-      cancelEffects();
-      sheet.hidden = false;
-      terms.inert = back.inert = garden.inert = velvet.inert = true;
-      $(".gd-conditions").scrollTop = 0;
-      focus($(".gd-quit"));
-      change();
-    };
-    $(".gd-quit").onclick = back.onclick = goBack;
+    function syncRules(config) {
+      if (!!config.show_rules === !!terms) return;
+      if (!config.show_rules) {
+        if (reading()) goBack();
+        if (document.activeElement === terms) focus(step === "seal" ? gate : back);
+        terms.remove();
+        sheet.remove();
+        terms = sheet = null;
+        return;
+      }
+      page.insertAdjacentHTML("beforeend", `<button type="button" class="gd-terms">活动规则</button>
+        <div class="gd-veil" hidden><div class="gd-page" role="dialog" aria-label="活动规则" aria-modal="true">
+          <h2>活动规则</h2><button type="button" class="gd-quit">关闭</button>
+          <div class="gd-conditions" tabindex="0">${rules(config)}</div></div></div>`);
+      sheet = $(".gd-veil");
+      terms = $(".gd-terms");
+      terms.onclick = () => {
+        cancelEffects();
+        sheet.hidden = false;
+        terms.inert = back.inert = garden.inert = velvet.inert = true;
+        $(".gd-conditions").scrollTop = 0;
+        focus($(".gd-quit"));
+        change();
+      };
+      $(".gd-quit").onclick = goBack;
+    }
+    syncRules(cfg);
+    back.onclick = goBack;
     skip.onclick = showResult;
     extend.onclick = () => { refresh(); tick(); };
     function start() {
@@ -427,6 +455,7 @@
       audio.update();
       if (["request", "drawing", "result"].includes(step)) return;
       if (!next || next.id !== offer.id || (ticket && ticket !== next.ticket)) return close();
+      syncRules(next.config);
       ticket = next.ticket;
       freeAt = clock() + next.available_in * 1000;
       if (!seen && ticket) {
@@ -473,7 +502,7 @@
       change() {}, exit: done,
       async submit() {
         return {won: !!p, name: p ? p.name : "本次未中奖", message: p ? p.message : config.miss,
-          art: p ? p.art : "flower", location: config.location, claim_by: config.claim_by};
+          art: p ? p.art : "flower", price: p ? p.price : 0, location: config.location, claim_by: config.claim_by};
       },
     });
     session.start();

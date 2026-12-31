@@ -89,6 +89,19 @@
 .lt input:focus, .lt textarea:focus { border-color: var(--blue) }
 .lt-content, .lt-overview, .lt-settings { display: grid; gap: 17px; grid-template-columns: minmax(0,1fr) }
 .lt-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 22px; margin: 16px 0 }
+.lt-rules {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  padding: 10px 15px;
+  margin-top: 16px;
+  background: #f1f6f3;
+  border-radius: 10px;
+}
+.lt-rules p { flex: 1 1 250px; margin: 0; font-size: 13px }
+.lt .lt-rules .lt-toggle { padding-left: 0; color: var(--deep) }
+.lt-metrics > small { grid-column: 1 / -1; margin-top: 9px; text-align: center }
 .lt-lead { display: grid; gap: 4%; align-items: center; grid-template-columns: minmax(260px, 38%) minmax(0,1fr) }
 .lt-lead h2 { font: 700 clamp(24px,3cqw,40px)/1.35 var(--serif); margin: 4px 0; overflow-wrap: anywhere }
 .lt-caption { color: var(--tan); font-size: 13px; letter-spacing: .08em }
@@ -224,6 +237,56 @@
 .lt-modal-buttons { justify-content: flex-end; margin-top: 6px }
 .lt-art-editor { display: grid; grid-template-columns: 30% minmax(0,1fr); align-items: center; gap: 18px }
 .lt-art-editor p { font-size: 13px; margin-top: 6px }
+.lt-prize-modal { width: min(660px, 96vw); padding: clamp(14px, 3vw, 24px) }
+.lt-prize-modal form { grid-template-columns: minmax(0,1fr); gap: 12px }
+.lt-prize-modal .lt-art-editor { grid-template-columns: min(25%, 104px) minmax(0,1fr) }
+.lt-prize-modal #lt-image {
+  padding: 6px;
+  background: radial-gradient(ellipse at center, #fffef9, #f8e9d1);
+  border-radius: 12px;
+}
+.lt-prize-modal .gd-prize { filter: drop-shadow(0 4px 4px #7826001c) }
+.lt-prize-modal .lt-modal-buttons { position: sticky; bottom: 0; padding-top: 10px; margin-top: 0; background: white }
+.lt-gallery { display: grid; gap: 11px; border-block: 1px solid var(--line); padding-block: 12px }
+.lt-collections, .lt-thumbs { display: grid; gap: 6px; grid-template-columns: repeat(6,minmax(0,1fr)) }
+.lt-collections button { padding: 6px 1px; font-size: 13px; border-color: transparent; min-height: 35px }
+.lt-collections button[aria-pressed=true] { background: var(--blue); color: white; font-weight: 600 }
+.lt-thumbs { grid-template-columns: repeat(4,minmax(0,1fr)); gap: 10px }
+.lt-thumbs button {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  padding: 10px 3px 8px;
+  border-radius: 11px;
+  background: #fffaf3;
+  font-size: 13px;
+  white-space: normal;
+  border: 1px solid #efe4d3;
+}
+.lt-thumbs button[aria-pressed=true] { border-color: var(--blue); box-shadow: inset 0 0 0 1px var(--blue); color: var(--deep); font-weight: 600 }
+.lt-thumbs button[aria-pressed=true]::after {
+  content: "✓";
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 19px;
+  border-radius: 50%;
+  line-height: 19px;
+  color: white;
+  background: var(--blue);
+}
+.lt-thumbs .gd-prize { width: min(100%, 90px); transition: transform .25s ease-out }
+@media (hover:hover) and (prefers-reduced-motion:no-preference) {
+  .lt-thumbs button:hover .gd-prize { transform: translateY(-2px) scale(1.05) }
+}
+@media (max-width: 570px) {
+  .lt-collections { grid-template-columns: repeat(3,minmax(0,1fr)) }
+  .lt-thumbs { gap: 6px }
+  .lt-thumbs button { font-size: 12px; justify-content: flex-start }
+  .lt-thumbs button[aria-pressed=true]::after { top: -4px; right: -3px }
+  .lt-prize-modal .lt-art-editor { gap: 10px }
+  .lt-prize-modal .lt-art-editor p { font-size: 12px }
+}
 .lt-cards { display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0,1fr)) }
 .lt-cards > div { display: grid; gap: 6px; padding: 14px; border: 1px dashed #a37b43; break-inside: avoid; color: #50150b; font-size: 15px }
 @media print {

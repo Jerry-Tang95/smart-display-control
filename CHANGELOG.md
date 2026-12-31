@@ -1,5 +1,25 @@
 # 更新日志
 
+## v2.8.0 · 红包活动管理与奖品图库
+
+2026-12-31　[Windows x64 免安装包](https://github.com/Jerry-Tang95/smart-display-control/releases/download/v2.8.0/SmartDisplay-Player-Windows-x64.zip) · [GitHub Release](https://github.com/Jerry-Tang95/smart-display-control/releases/tag/v2.8.0) · [对比 v2.7.0](https://github.com/Jerry-Tang95/smart-display-control/compare/v2.7.0...v2.8.0)
+
+「红包抽奖」支持发布后修改、删除与还原。升级后电脑按 `Ctrl+F5` 刷新，手机重新打开管理页。已有活动、总开关、活动卡及历史记录会保留。
+
+- **修改活动**　打开已发布或已暂停的活动，点「修改活动」。可以调整开始时间、参与方式、中奖率、各档奖品、库存、封面及规则。保存前会检查历史用量和未使用卡。已中奖的顾客保留原奖品及领奖条件。
+- **删除活动**　确认后停止抽奖，移入「已删除」。工作人员仍可查记录、办理有效期内的核销。管理员可导出或还原至已结束，重新举办可复制为草稿。
+- **规则开关**　「活动概览」中的「大屏显示活动规则」默认关闭。可随时打开或收起，切换时保留当前顾客的抽奖资格。关闭时播放页不接收活动规则正文、奖池清单与咨询方式。
+- **奖品图库**　点「奖池设置」的奖品缩略图，新增香氛美妆、数码好物、居家生活、岭南文创、节日礼遇 20 张透明底图片，保留原有 4 款和自有素材。中奖页显示所填价值，填 0 隐藏。内置商品均为虚构示意。
+- **现场操作**　概览会提示开始时间和入口状态。需要提前开放时，可在修改活动时清空开始时间。抽奖记录区分已过期和待核销，CSV 保留每笔抽奖时的奖名、价值、地点和期限。
+
+首次启用新版程序会把旧数据库迁移到版本 6。升级前请完整备份程序及数据。修改奖池会退出未开封的选择，请在两位顾客之间操作。详情见[使用说明](README.md#红包抽奖)与[升级步骤](README.md#从旧版升级)。
+
+公开版 `SmartDisplay-Player-Windows-x64.zip` 共 104,523,821 字节。使用 PowerShell 运行 `Get-FileHash .\SmartDisplay-Player-Windows-x64.zip -Algorithm SHA256` 核对。
+
+```text
+4ffc51ac037b8a326269bf6b0fadcf1b394bd83955da1684a7306edab288252c
+```
+
 ## v2.7.0 · 今日花开与红包抽奖
 
 2026-12-31　[Windows x64 免安装包](https://github.com/Jerry-Tang95/smart-display-control/releases/download/v2.7.0/SmartDisplay-Player-Windows-x64.zip) · [GitHub Release](https://github.com/Jerry-Tang95/smart-display-control/releases/tag/v2.7.0) · [对比 v2.6.1](https://github.com/Jerry-Tang95/smart-display-control/compare/v2.6.1...v2.7.0)

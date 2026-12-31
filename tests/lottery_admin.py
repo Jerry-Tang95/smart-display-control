@@ -101,7 +101,7 @@ def check(lab, p):
     expect(tv.locator(".gd-pick")).to_have_count(4)
     p.click('[data-to="window"]')
     task("appearance").click()
-    expect(p.locator("#lt-validation")).to_have_text("奖池与规则已锁定")
+    expect(p.locator("#lt-validation")).to_have_text("修改活动可调整时间、奖品和中奖率")
     # Saving in the admin precedes the device poll. A changed set of covers
     # dismisses the old choices without consuming a draw.
     current = display(lab)
@@ -146,7 +146,7 @@ def check(lab, p):
     expect(field("name")).to_be_enabled()
     expect(field("name")).to_have_value("花开见礼 · 演练 · 副本")
     assert lab.get("lottery")["events"][0]["stats"]["claimed"]==1
-    print("Save, publication lock, switch, appearance, phone grant/claim/correct, CSV and clone PASS")
+    print("Save, publication, switch, appearance, phone grant/claim/correct, CSV and clone PASS")
     assert not errors, errors
 
 

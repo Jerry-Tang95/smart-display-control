@@ -19,7 +19,7 @@ def verify(lab):
     expect(p.locator("#letterRead")).to_be_visible()
     original = lab.get("letters")
     photo = lab.upload(ROOT / "demo/1.jpg", "虚构奖品.jpg", "image/jpeg")
-    cfg = single(capacity=8, seconds=6, name="木棉之约", prizes=[
+    cfg = single(capacity=8, seconds=6, name="木棉之约", show_rules=1, prizes=[
         dict(art=photo, stock=8, price=3600, rate=10000, name="木棉礼卡", message="春日开花。")])
     event = publish(lab, cfg)
     manage(lab, "toggle", enabled=1)

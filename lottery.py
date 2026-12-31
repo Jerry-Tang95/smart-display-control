@@ -10,6 +10,12 @@ from starlette.exceptions import HTTPException
 
 TABLES = ("lottery_settings", "lottery_staff", "lottery_events", "lottery_entries", "lottery_audit")
 STYLES = ("kapok", "silk", "window", "moon")
+ARTS = (
+    "gift", "coaster", "bookmark", "flower",
+    "perfume", "cream", "handcream", "skincare", "camera", "earbuds", "speaker", "watch",
+    "flask", "candle", "tea", "lamp", "lion", "fan", "sachet", "scarf",
+    "voucher", "pass", "bouquet", "chocolate",
+)
 BASIS = 10_000  # 100.00 percent, exact integers throughout.
 MAX_ID = 2**53 - 1
 MAX_ENTRIES = 100_000
@@ -59,6 +65,7 @@ def validate(db, raw, folder, publish):
         contact=text(raw.get("contact"), 100, publish),
         location=text(raw.get("location"), 80, publish),
         rules=text(raw.get("rules"), 800, publish),
+        show_rules=integer(raw.get("show_rules", 0), 0, 1),
         miss=text(raw.get("miss"), 80),
         access=choice(raw.get("access"), ("staff", "card", "self")),
         mode=choice(raw.get("mode"), ("pool", "fixed")),
@@ -77,7 +84,7 @@ def validate(db, raw, folder, publish):
     for i, item in enumerate(prizes, 1):
         check(isinstance(item, dict), "奖项无效")
         art = item.get("art")
-        if art not in ("gift", "coaster", "bookmark", "flower"):
+        if art not in ARTS:
             mid = integer(art, 1)
             row = db.execute("SELECT filename,enabled FROM media WHERE id=? AND kind='image'", (mid,)).fetchone()
             check(row and row["enabled"] and (Path(folder) / row["filename"]).is_file(),
@@ -114,7 +121,13 @@ def permitted(db, account):
 
 def unpack(row):
     if row:
-        return dict(row, config=json.loads(row["config"]))
+        config = json.loads(row["config"])
+        config.setdefault("show_rules", 0)
+        config.setdefault("edition", 0)
+        # A slot identifies a tier, not its position in a later version of the form.
+        for index, prize in enumerate(config["prizes"]):
+            prize.setdefault("slot", index)
+        return dict(row, config=config)
 
 
 def event(db, event_id):
@@ -128,7 +141,8 @@ def current_event(db):
 
 
 def summary(db, ev):
-    counts = [0] * len(ev["config"]["prizes"])
+    positions = {p["slot"]: i for i, p in enumerate(ev["config"]["prizes"])}
+    counts = [0] * len(positions)
     total = won = claimed = 0
     latest = 0
     for r in db.execute("""SELECT outcome,count(*) n,count(claimed) claimed,max(drawn) latest
@@ -136,7 +150,7 @@ def summary(db, ev):
         total += r["n"]
         latest = max(latest, r["latest"])
         if r["outcome"] >= 0:
-            counts[r["outcome"]] = r["n"]
+            counts[positions[r["outcome"]]] = r["n"]
             won += r["n"]
             claimed += r["claimed"]
     return dict(counts=counts, total=total, won=won, claimed=claimed, latest=latest)
@@ -196,24 +210,38 @@ def screen(db, playable):
     grant = granted(db, ev["id"], now)
     free = config["access"] == "self"
     ticket = f'{ev["id"]}:{stats["total"]}' if free else (grant["token"] if grant else "")
-    counts = remaining(config, stats)
-    public = dict(config)
-    public["prizes"] = [
-        dict(name=p["name"], price=p["price"], rate=p["rate"], sold=counts[i] <= 0)
-        for i, p in enumerate(config["prizes"])
-    ]
+    public = presentation(config, config["access"])
+    public.update(access=config["access"], show_rules=config["show_rules"], edition=config["edition"])
+    if config["show_rules"]:
+        # Only the public rules dialog needs the schedule, rates or organizer's contact.
+        public.update({k: config[k] for k in ("name", "mode", "capacity", "rate", "starts", "ends",
+                                               "rules", "location", "claim_by", "organizer", "contact")})
+        counts = remaining(config, stats)
+        public["prizes"] = [
+            dict(name=p["name"], price=p["price"], rate=p["rate"], sold=counts[i] <= 0)
+            for i, p in enumerate(config["prizes"])
+        ]
     return dict(enabled=True, revision=meta["screen_revision"], id=ev["id"], config=public,
                 ticket=ticket, total=stats["total"], available_in=max(0, stats["latest"] + 8 - now) if free else 0)
 
 
-def result(entry, config):
-    idx = entry["outcome"]
-    prize = config["prizes"][idx] if idx >= 0 else None
-    return dict(id=entry["id"], style=entry["style"], won=prize is not None,
-                name=prize["name"] if prize else "本次未中奖",
-                art=prize["art"] if prize else "flower",
+def award_for(config, slot):
+    prize = next((p for p in config["prizes"] if p["slot"] == slot), None)
+    return dict(event_name=config["name"], name=prize["name"] if prize else "本次未中奖",
+                price=prize["price"] if prize else 0, art=prize["art"] if prize else "flower",
                 message=prize["message"] if prize else config["miss"],
                 location=config["location"] if prize else "", claim_by=config["claim_by"] if prize else 0)
+
+
+def original_award(entry, config):
+    # Version 5 receipts use their original, still unedited event until its first revision.
+    return json.loads(entry["award"]) if entry["award"] else award_for(config, entry["outcome"])
+
+
+def result(entry, config):
+    award = original_award(entry, config)
+    return dict(id=entry["id"], style=entry["style"], won=entry["outcome"] >= 0,
+                **{key: award[key] for key in ("name", "art", "price", "message", "location", "claim_by")})
 
 
 def pick(config, stats):
@@ -257,11 +285,18 @@ def draw(db, body, playable):
         grant = granted(db, ev["id"], now)
         check(grant and grant["token"] == ticket, "本轮未放行或已超时，请工作人员重新放行", 409)
         eid = grant["id"]
-    outcome = pick(config, stats)
-    changed = db.execute("""UPDATE lottery_entries SET request=?,style=?,outcome=?,drawn=?
-                            WHERE id=? AND drawn IS NULL""", (request, style, outcome, now, eid))
+    index = pick(config, stats)
+    outcome = config["prizes"][index]["slot"] if index >= 0 else -1
+    award = json.dumps(award_for(config, outcome), ensure_ascii=False)
+    changed = db.execute("""UPDATE lottery_entries SET request=?,style=?,outcome=?,drawn=?,award=?
+                            WHERE id=? AND drawn IS NULL""", (request, style, outcome, now, award, eid))
     check(changed.rowcount == 1, "本轮已完成", 409)
     return result(db.execute("SELECT * FROM lottery_entries WHERE id=?", (eid,)).fetchone(), config)
+
+
+def cards(db, eid):
+    return db.execute("""SELECT count(*) AS printed, count(*) - count(drawn) AS unused, max(id) AS last
+                         FROM lottery_entries WHERE event=? AND pin_hash IS NOT NULL""", (eid,)).fetchone()
 
 
 def panel(db, actor, playable):
@@ -269,7 +304,7 @@ def panel(db, actor, playable):
     admin = actor["role"] == "admin"
     meta = settings(db)
     where = "" if admin else "WHERE status<>'draft'"
-    events = []
+    events, deleted = [], []
     now = time.time()
     for row in db.execute(f"SELECT * FROM lottery_events {where} ORDER BY id DESC"):
         ev = unpack(row)
@@ -277,14 +312,26 @@ def panel(db, actor, playable):
         stats = summary(db, ev)
         gate = granted(db, ev["id"], now)
         stats["left"] = remaining(config, stats)
-        printed, last_card = db.execute("""SELECT count(*),max(id) FROM lottery_entries
-            WHERE event=? AND pin_hash IS NOT NULL""", (ev["id"],)).fetchone()
-        ev.update(stats=stats, printed=printed, last_card=last_card, reason=reason(meta, ev, stats, now),
+        unclaimed = stats["won"] - stats["claimed"]
+        # Before the first edit all prizes have the same deadline. This also
+        # covers legacy draws which do not have a per-draw snapshot yet.
+        expired = unclaimed if 0 < config["claim_by"] <= now else 0
+        if unclaimed and config["edition"]:
+            expired = db.execute("""SELECT count(*) FROM lottery_entries
+                WHERE event=? AND outcome>=0 AND claimed IS NULL
+                  AND json_extract(award, '$.claim_by') BETWEEN 1 AND ?""", (ev["id"], now)).fetchone()[0]
+        stats.update(expired=expired, pending=unclaimed - expired)
+        batch = cards(db, ev["id"])
+        ev.update(stats=stats, printed=batch["printed"], last_card=batch["last"], unused=batch["unused"],
+                  reason=reason(meta, ev, stats, now),
                   gate=dict(id=gate["id"], expires=gate["expires"]) if gate else None)
         if not admin:
-            ev["config"] = {k: config[k] for k in ("name", "access", "starts", "ends", "claim_by", "location")}
-        events.append(ev)
-    payload = dict(events=events, now=now, admin=admin, playable=playable, **meta)
+            ev["config"] = {k: config[k] for k in ("name", "access", "visibility", "starts", "ends", "claim_by", "location")}
+        if not ev["deleted_at"]:
+            events.append(ev)
+        elif admin or stats["total"]:
+            deleted.append(ev)
+    payload = dict(events=events, deleted=deleted, now=now, admin=admin, playable=playable, **meta)
     if admin:
         payload["staff"] = [dict(r) for r in db.execute("""SELECT id,name,user_id IS NOT NULL AS allowed
             FROM users LEFT JOIN lottery_staff ON id=user_id WHERE role='operator' AND enabled=1 ORDER BY id""")]
@@ -306,7 +353,9 @@ def receipts(db, actor, eid, code=0, before=0, pending=False, export=False):
         args.extend([eid, integer(before, 1)])
     if pending:
         where.append("outcome>=0 AND claimed IS NULL")
-    sql = """SELECT id,outcome,style,drawn,claimed,issued_by,claimed_by,pin_hash IS NOT NULL AS card
+        where.append("coalesce(json_extract(award, '$.claim_by'), ?) NOT BETWEEN 1 AND ?")
+        args.extend([ev["config"]["claim_by"], time.time()])
+    sql = """SELECT id,outcome,award,style,drawn,claimed,issued_by,claimed_by,pin_hash IS NOT NULL AS card
              FROM lottery_entries WHERE """ + " AND ".join(where)
     # The printed number may be lower than a previously drawn card.
     sql += " ORDER BY drawn DESC,id DESC"
@@ -314,8 +363,11 @@ def receipts(db, actor, eid, code=0, before=0, pending=False, export=False):
         sql += " LIMIT 100"
     data = []
     for row in db.execute(sql, args):
-        idx = row["outcome"]
-        record = dict(row, name=ev["config"]["prizes"][idx]["name"] if idx >= 0 else "未中奖")
+        award = original_award(row, ev["config"])
+        record = dict(row, name=award["name"] if row["outcome"] >= 0 else "未中奖",
+                      event_name=award["event_name"], claim_by=award["claim_by"],
+                      location=award["location"], price=award["price"])
+        record.pop("award")
         if not admin:
             record.pop("issued_by")
             record.pop("claimed_by")
@@ -333,8 +385,9 @@ def audit(db, name, message, eid=None, entry=None):
     return {"notice": message}
 
 
-def invalidate(db):
-    db.execute("UPDATE lottery_entries SET token=NULL,expires=NULL WHERE drawn IS NULL AND token IS NOT NULL")
+def invalidate(db, eid=None):
+    db.execute("""UPDATE lottery_entries SET token=NULL,expires=NULL
+                  WHERE drawn IS NULL AND token IS NOT NULL AND (? IS NULL OR event=?)""", (eid, eid))
 
 
 def release(db, body):
@@ -354,6 +407,60 @@ def after_restore(db):
                   frozen=EXISTS(SELECT 1 FROM lottery_events WHERE status<>'draft')""")
 
 
+def confirmed_counts(db, ev, body):
+    # Draws and printing do not increment the admin configuration revision.
+    check(body.get("confirm") is True, "请确认本次操作")
+    stats = summary(db, ev)
+    batch = cards(db, ev["id"])
+    check(integer(body.get("total")) == stats["total"] and integer(body.get("printed")) == batch["printed"],
+          "抽奖或制卡数量已变化，请重新核对后再确认", 409)
+    return stats, batch
+
+
+def revise(db, ev, body, folder, edition):
+    check(ev["status"] in ("live", "paused"), "只能修改已发布或暂停中的活动", 409)
+    stats, batch = confirmed_counts(db, ev, body)
+    raw = body.get("config")
+    config = validate(db, raw, folder, True)
+    check(config["capacity"] >= stats["total"] + batch["unused"],
+          "总次数不能小于已抽次数与未使用活动卡之和", 409)
+    check(not batch["unused"] or config["access"] == "card", "有未使用活动卡，请先作废后再切换参与方式", 409)
+    old = ev["config"]
+    awarded = {p["slot"]: n for p, n in zip(old["prizes"], stats["counts"]) if n}
+    # Keep the identity of awarded tiers even if earlier unused rows are removed.
+    slots = [integer(p["slot"], 0, 11) if "slot" in p else None for p in raw["prizes"]]
+    used = {s for s in slots if s is not None}
+    check(len(used) == len(slots) - slots.count(None), "奖项编号重复")
+    check(awarded.keys() <= used, "已中奖的档位不能移除，可修改后续奖品内容", 409)
+    free = (n for n in range(12) if n not in used)
+    pool = config["mode"] == "pool"
+    for i, (prize, slot) in enumerate(zip(config["prizes"], slots), 1):
+        prize["slot"] = next(free) if slot is None else slot
+        limit = config["capacity"] * prize["rate"] // BASIS if pool else prize["stock"]
+        check(limit >= awarded.get(prize["slot"], 0), f"第 {i} 档可发份数不能少于已中奖份数", 409)
+    if pool:
+        blanks = config["capacity"] * (BASIS - config["rate"]) // BASIS
+        check(blanks >= stats["total"] - stats["won"], "未中奖份数不能少于已有未中奖记录", 409)
+    # Backfill only pre-v6 receipts, within the same transaction as the first edit.
+    eid = ev["id"]
+    for row in db.execute("""SELECT DISTINCT outcome FROM lottery_entries
+                             WHERE event=? AND drawn IS NOT NULL AND award IS NULL""", (eid,)).fetchall():
+        snapshot = json.dumps(award_for(old, row["outcome"]), ensure_ascii=False)
+        db.execute("UPDATE lottery_entries SET award=? WHERE event=? AND outcome=? AND award IS NULL",
+                   (snapshot, eid, row["outcome"]))
+    config["edition"] = edition
+    db.execute("UPDATE lottery_events SET config=? WHERE id=?", (json.dumps(config, ensure_ascii=False), eid))
+    invalidate(db, eid)
+    changes = []
+    if old["capacity"] != config["capacity"]:
+        changes.append(f"次数 {old['capacity']} → {config['capacity']}")
+    if old["rate"] != config["rate"]:
+        changes.append(f"中奖率 {old['rate'] / 100:.2f}% → {config['rate'] / 100:.2f}%")
+    if old["prizes"] != config["prizes"]:
+        changes.append("奖项已调整")
+    return " · ".join([f"已更新活动，保留 {stats['total']} 条抽奖记录", *changes])
+
+
 def edit(db, actor, body, folder):
     check(actor["role"] == "admin", "仅管理员可配置抽奖", 403)
     meta = settings(db)
@@ -362,6 +469,9 @@ def edit(db, actor, body, folder):
     eid = integer(body.get("id", 0))
     name = actor["name"]
     now = time.time()
+    # Rules are refreshed on every device poll. Toggling them must not
+    # reject a reveal made with the previous display options.
+    visible = action not in ("save", "discard", "access", "restore_event", "rules")
     check(not meta["frozen"] or action == "review", "恢复后请先核对记录再继续", 409)
     if action == "review":
         check(meta["frozen"] and body.get("confirm") is True, "请先核对恢复前的流水")
@@ -384,11 +494,11 @@ def edit(db, actor, body, folder):
         message = "已开启抽奖入口" if enabled else "已关闭抽奖入口"
     elif action in ("save", "publish"):
         if eid:
-            check(event(db, eid)["status"] == "draft", "已发布的奖池和规则不能修改，请复制新活动", 409)
+            check(event(db, eid)["status"] == "draft", "请使用「修改活动」更新已发布的活动", 409)
         publish = action == "publish"
         config = validate(db, body.get("config"), folder, publish)
         if publish:
-            check(body.get("confirm") is True, "请确认发布及锁定规则")
+            check(body.get("confirm") is True, "请确认发布活动")
             check(not current_event(db), "已有活动，请先结束上一场再发布", 409)
         values = ("live" if publish else "draft", json.dumps(config, ensure_ascii=False), now if publish else None)
         if eid:
@@ -396,7 +506,7 @@ def edit(db, actor, body, folder):
         else:
             eid = db.execute("""INSERT INTO lottery_events(status,config,published,created) VALUES(?,?,?,?)""",
                              (*values, now)).lastrowid
-        message = "已发布活动并锁定奖池" if publish else "已保存抽奖草稿"
+        message = "已发布活动" if publish else "已保存抽奖草稿"
         if publish and not meta["enabled"]:
             message += "，请开启总开关"
     elif action == "discard":
@@ -405,10 +515,31 @@ def edit(db, actor, body, folder):
         db.execute("DELETE FROM lottery_events WHERE id=?", (eid,))
         eid = 0
         message = "已删除未发布草稿"
+    elif action == "revise":
+        message = revise(db, event(db, eid), body, folder, meta["screen_revision"] + 1)
+    elif action == "delete":
+        ev = event(db, eid)
+        check(ev["status"] != "draft" and not ev["deleted_at"], "活动不在当前列表中", 409)
+        stats, _ = confirmed_counts(db, ev, body)
+        visible = ev["status"] != "ended"
+        invalidate(db, eid)
+        db.execute("""UPDATE lottery_events SET status='ended',ended=coalesce(ended,?),deleted_at=?
+                      WHERE id=?""", (now, now, eid))
+        message = f"已删除活动 · 保留 {stats['total']} 条抽奖记录"
+    elif action == "restore_event":
+        ev = event(db, eid)
+        check(ev["deleted_at"] and body.get("confirm") is True, "只能还原已删除的活动", 409)
+        db.execute("UPDATE lottery_events SET deleted_at=NULL WHERE id=?", (eid,))
+        message = "已还原至已结束列表，不会重新开放抽奖"
     else:
         ev = event(db, eid)
         check(ev["status"] in ("live", "paused"), "当前活动无法编辑", 409)
-        if action == "appearance":
+        if action == "rules":
+            enabled = integer(body.get("enabled"), 0, 1)
+            db.execute("UPDATE lottery_events SET config=json_set(config,'$.show_rules',?) WHERE id=?",
+                       (enabled, eid))
+            message = "大屏已开启活动规则" if enabled else "大屏已隐藏活动规则"
+        elif action == "appearance":
             c = ev["config"]
             c.update(presentation(body.get("config"), c["access"]))
             db.execute("UPDATE lottery_events SET config=? WHERE id=?", (json.dumps(c, ensure_ascii=False), eid))
@@ -423,8 +554,6 @@ def edit(db, actor, body, folder):
             message = {"pause": "已暂停抽奖", "resume": "已恢复本场活动", "end": "已结束本场活动"}[action]
         else:
             raise HTTPException(400, "未知的活动操作")
-    # An unrelated draft or staff list must not invalidate a guest's choice.
-    visible = action not in ("save", "discard", "access")
     db.execute("UPDATE lottery_settings SET revision=revision+1,screen_revision=screen_revision+?", (int(visible),))
     return dict(audit(db, name, message, eid or None), selected=eid)
 
@@ -436,16 +565,17 @@ def pin_digest(salt, pin):
 def card_batch(db, actor, body):
     check(actor["role"] == "admin", "仅管理员可制作活动卡", 403)
     ev = event(db, body.get("id"))
-    check(not settings(db)["frozen"] and ev["status"] in ("live", "paused")
+    meta = settings(db)
+    check(not meta["frozen"] and ev["status"] in ("live", "paused")
           and ev["config"]["access"] == "card", "当前活动无法制卡", 409)
+    check(integer(body.get("revision")) == meta["revision"], "活动已更新，请核对后重新制卡", 409)
     eid = ev["id"]
-    count = db.execute("SELECT count(*) FROM lottery_entries WHERE event=? AND pin_hash IS NOT NULL",
-                       (eid,)).fetchone()[0]
-    check(count == integer(body.get("printed")), "制卡数量已变化，请先核对", 409)
+    batch = cards(db, eid)
+    check(batch["printed"] == integer(body.get("printed")), "制卡数量已变化，请先核对", 409)
     if body.get("action") == "void":
         return eid, 0
     qty = integer(body.get("count"), 1, 100)
-    check(count + qty <= ev["config"]["capacity"], "制卡数量超过剩余活动名额")
+    check(summary(db, ev)["total"] + batch["unused"] + qty <= ev["config"]["capacity"], "制卡数量超过剩余活动名额")
     return eid, qty
 
 
@@ -492,6 +622,7 @@ def operate(db, actor, body, playable):
     now = time.time()
     check(ev["status"] != "draft", "草稿不能用于真实抽奖", 409)
     if action == "grant":
+        check(integer(body.get("revision")) == meta["revision"], "活动已更新，请核对后重新放行", 409)
         stats = summary(db, ev)
         block = reason(meta, ev, stats, now)
         check(not block, block, 409)
@@ -527,7 +658,8 @@ def operate(db, actor, body, playable):
         return audit(db, name, "核销更正 · " + note, eid, code)
     check(action == "claim" and body.get("confirm") is True, "请确认交付并核销")
     check(not record["claimed"], "该奖品已经核销，不能重复交付", 409)
-    check(not config["claim_by"] or now < config["claim_by"], "已超过兑奖期限", 409)
+    deadline = original_award(record, config)["claim_by"]
+    check(not deadline or now < deadline, "已超过兑奖期限", 409)
     if record["pin_hash"]:
         pin = text(body.get("pin"), 8)
         check(re.fullmatch("[0-9]{8}", pin), "请输入原卡上的 8 位核销码")

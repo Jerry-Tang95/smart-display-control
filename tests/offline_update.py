@@ -16,6 +16,7 @@ from playwright.sync_api import sync_playwright
 
 from acceptance import wait
 from hall_api import item
+from lottery_api import single
 from player_update import run
 from scene_media import card
 from support import EDGE, ROOT
@@ -229,7 +230,7 @@ def check(base, tag, kit_zip, *, simulate_failure=False):
             before, original = read("catalog"), read("hall")
             wait(lambda: read("status")["screen"]["online"], 30)
             old_letters = None
-            if tag in ("v2.6.0", "v2.6.1"):
+            if tag in ("v2.6.0", "v2.6.1", "v2.7.0"):
                 # Existing installations with guest messages must preserve non-default
                 # choices and unapproved records even when the module is off.
                 post("pair", dict(code=(data / "pair.txt").read_text()))
@@ -242,6 +243,18 @@ def check(base, tag, kit_zip, *, simulate_failure=False):
                                      enabled=False, falling=False, tapMode=True, skin=3))
                 old_letters = read("letters")
                 assert {"草稿", "待审核", "仅院内查看"} <= {row["status"] for row in old_letters["records"]}
+            if tag == "v2.7.0":
+                def configure(action, **fields):
+                    post("lottery", dict(action=action, revision=read("lottery")["revision"], **fields))
+
+                configure("publish", config=single(), confirm=True)
+                configure("toggle", enabled=1)
+                eid = read("lottery")["events"][0]["id"]
+                configure("grant", id=eid, total=0)
+                offer = read("lottery/display")
+                post("lottery/draw", dict(id=eid, ticket=offer["ticket"], revision=offer["revision"],
+                                           request=secrets.token_hex(16), style="kapok"))
+                assert read("lottery")["events"][0]["stats"]["won"] == 1
             pid = (data / "server.pid").read_text()
             if tag != "v2.1.0":
                 wait(lambda: len(list((data / "media").glob("*.cover-v1.jpg"))) == len(before["media"]), 30)
@@ -298,9 +311,21 @@ def check(base, tag, kit_zip, *, simulate_failure=False):
                     assert digest(data / "display.sqlite") == db
                 run(root, f"Start.cmd --port {PORT}")
             post("login", credentials)
-            assert check_database(root) == 5
+            assert check_database(root) == 6
             lottery = read("lottery")
-            assert not lottery["enabled"] and not lottery["events"] and not lottery["frozen"]
+            assert not lottery["frozen"] and not lottery["deleted"]
+            if tag == "v2.7.0":
+                event = lottery["events"][0]
+                assert lottery["enabled"] and event["id"] == eid and not event["config"]["show_rules"]
+                assert event["stats"]["pending"] == 1
+                event["config"]["prizes"][0].update(name="醒狮玩偶", art="lion", stock=2)
+                configure("revise", id=eid, confirm=True, total=1, printed=0, config=dict(event["config"], capacity=2))
+                assert read(f"lottery/records?event={eid}")["records"][0]["name"] == "小花"
+                assert read("lottery")["events"][0]["stats"]["left"] == [1]
+                configure("toggle", enabled=0)
+                print("Published lottery, old prize and pending redemption preserved after actual v5 upgrade PASS")
+            else:
+                assert not lottery["enabled"] and not lottery["events"]
             letters = read("letters")
             if old_letters:
                 assert letters == old_letters and not read("letters/display")["items"]

@@ -22,7 +22,7 @@ def run(lab):
     sizes = [(320, 640), (390, 844), (768, 1024), (1024, 1024), (854, 390),
              (1366, 768), (1080, 1920), (3840, 2160)]
     n = len(sizes)+1
-    cfg = single(capacity=n, seconds=20, rules="演练说明。"*160, location="临时接待席"*15,
+    cfg = single(capacity=n, seconds=20, show_rules=1, rules="演练说明。"*160, location="临时接待席"*15,
                  prizes=[dict(art="bookmark", stock=n, price=0, rate=10000,
                               name="纪念木棉书签"*6, message="祝你今天心情愉快。"*8)])
     eid = publish(lab, cfg)

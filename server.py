@@ -2465,11 +2465,18 @@ def restore_tables(db, saved_version):
         db.execute("INSERT INTO lottery_settings(id) VALUES(1)")
     for table in ("sessions", "upload_receipts", *reversed(tables)):
         db.execute(f"DELETE FROM main.{table}")
+
+    def available(table, column):
+        if saved_version < 2 and column.startswith("music_"):
+            return False
+        return saved_version >= 6 or (table, column) not in (
+            ("lottery_events", "deleted_at"), ("lottery_entries", "award"))
+
     for table in tables:
         if saved_version == 1 and table == "music":
             continue
         columns = ",".join(r["name"] for r in rows(db, f"PRAGMA main.table_info({table})")
-                           if saved_version >= 2 or not r["name"].startswith("music_"))
+                           if available(table, r["name"]))
         db.execute(f"INSERT INTO main.{table} ({columns}) SELECT {columns} FROM saved.{table}")
     initialize_letters(db)
     lottery.after_restore(db)

@@ -96,7 +96,7 @@ def check(lab):
     uid = lab.get("lottery")["staff"][0]["id"]
     manage(lab, "access", staff=[uid])
     assert operator.get("/api/lottery").ok
-    for action in ("save", "publish", "toggle", "access", "cards"):
+    for action in ("save", "publish", "toggle", "access", "cards", "revise", "delete", "restore_event", "rules"):
         assert operator.post("/api/lottery", data=dict(action=action)).status == 403
     pic = lab.upload(ROOT / "demo/0.jpg", "示意礼品.jpg", "image/jpeg")
     config = sample()
@@ -104,7 +104,7 @@ def check(lab):
     for invalid in (sample(rate=10001), sample(rate=0), sample(capacity=201), sample(rate=2500),
                     sample(ends=int(time()) - 1), sample(style="unknown"), sample(fast=True),
                     sample(prizes=[]), sample(x=-2), sample(visibility="unknown"),
-                    sample(access="self", visibility="grant")):
+                    sample(show_rules=True), sample(show_rules=2), sample(access="self", visibility="grant")):
         manage(lab, "publish", 400, config=invalid, confirm=True)
     bad = deepcopy(config)
     bad["prizes"][0]["stock"] = 1
@@ -135,7 +135,7 @@ def check(lab):
     # Consume a real finite pool, including blanks. All guest/staff operations use the HTTP boundary.
     results = []
     for i in range(200):
-        grant(lab, eid, i, revision=0)
+        grant(lab, eid, i)
         payload = selection(lab, ["kapok", "silk", "window", "moon"][i % 4])
         if i in (0, 199):
             codes = race(lab, lab.tv.request, "/draw", [dict(payload, request=token_hex(16)) for _ in range(6)])
@@ -203,7 +203,7 @@ def check(lab):
     manage(lab, "claim", id=paper, code=card["id"], pin=card["pin"], confirm=True)
     manage(lab, "toggle", enabled=1)
     backup = lab.post("backup", {})["name"]
-    assert lab.post("backup/verify", dict(name=backup))["version"] == 5
+    assert lab.post("backup/verify", dict(name=backup))["version"] == 6
     lab.post("restore", dict(name=backup, confirm=True))
     lab.post("login", lab.credentials)
     assert lab.tv.request.get("/api/lottery/display").status == 401
@@ -215,7 +215,7 @@ def check(lab):
     manage(lab, "toggle", 409, enabled=1)
     manage(lab, "review", confirm=True)
     assert not lab.get("lottery")["frozen"]
-    print("Paper card, hidden PIN, shutdown with pending claim, v5 backup/restore and reconciliation PASS")
+    print("Paper card, hidden PIN, shutdown with pending claim, v6 backup/restore and reconciliation PASS")
     manage(lab, "end", id=paper, confirm=True)
     manage(lab, "toggle", enabled=1)
     future = int(time()) + 3600
